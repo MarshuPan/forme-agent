@@ -8,7 +8,8 @@
 | --- | --- |
 | 分支 | `main` |
 | P0 evidence source baseline | `4832e1783ef755168c28989521974bb71366cde4` |
-| Current HEAD | `735cb82` |
+| Product code HEAD | `735cb82` |
+| Current repository HEAD | `7008018`，本次提交仅更新验收文档 |
 | 采集时工作树 | clean |
 | crate 图 | 18 crates |
 | EventKind | 99，前 97 个保持严格前缀 |
@@ -22,7 +23,7 @@
 | local-dev signed bundle | `target/product-bundles/forme-windows-x86_64-20261130-735cb82-signed-local-dev-20261130` |
 | local-dev 离线验签 | PASS，release digest `sha256:d9544dd47e7262d81deb9a08421db9d5748656739fce2f4d0289e06fd961e2f1` |
 
-当前源码对应的 release audit 需要在 `735cb82` clean tree 上重新生成。P0 四波工件仍绑定 `4832e17`，本报告不把它们归因给当前 HEAD。core brain closure 仍受真实 Provider C24 Unavailable 和历史 closure inventory 阻断。
+当前产品代码对应的 release audit 需要在 `7008018` clean tree 上重新生成。P0 四波工件仍绑定 `4832e17`，本报告不把它们归因给当前产品代码。core brain closure 仍受真实 Provider C24 Unavailable 和历史 closure inventory 阻断。
 
 当前工作树另有并发进程留下的 `docs/acceptance/installed-product-implementation-progress.md` 修改和 macOS workflow 文档，未纳入本次提交或当前证据。
 
