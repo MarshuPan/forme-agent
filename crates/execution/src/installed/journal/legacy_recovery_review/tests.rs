@@ -461,6 +461,11 @@ fn legacy_review_interruption_requires_explicit_same_review_verification() {
         .journal
         .commit_legacy_recovery_review(changed_revision, request.evidence_digest.clone(), 10_003,)
         .is_err());
+    let changed_deadline = verification(&request, intent.revision, 30_001);
+    assert!(fixture
+        .journal
+        .commit_legacy_recovery_review(changed_deadline, request.evidence_digest.clone(), 10_003,)
+        .is_err());
 }
 
 #[test]
