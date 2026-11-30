@@ -190,6 +190,7 @@ pub(super) fn runtime_readiness_view(
     configuration_revision: Option<u64>,
 ) -> p::Result<p::BrainReadiness> {
     let manifest = runtime.manifest();
+    manifest.validate()?;
     let doctor = runtime.doctor();
     let provider = readiness_component(&manifest.service_states, |state| {
         state.name == "model-selection" || state.name.starts_with("model:")
