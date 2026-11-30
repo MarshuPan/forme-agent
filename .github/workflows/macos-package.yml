@@ -91,15 +91,17 @@ jobs:
           bundle="$RUNNER_TEMP/forme-bundle-${{ matrix.target }}"
           output="$RUNNER_TEMP/forme-package-${{ matrix.target }}"
           toolchain="$RUNNER_TEMP/forme-${{ matrix.target }}-toolchain.json"
+          log="$RUNNER_TEMP/forme-${{ matrix.target }}-package.log"
           release_id="${{ matrix.target }}-${GITHUB_SHA:0:12}"
 
-          node tools/build-product-bundle.mjs \
-            --target '${{ matrix.target }}' \
-            --release-id "$release_id" \
-            --binary-dir "$CARGO_TARGET_DIR/${{ matrix.rust_target }}/release" \
-            --output "$bundle"
+          {
+            node tools/build-product-bundle.mjs \
+              --target '${{ matrix.target }}' \
+              --release-id "$release_id" \
+              --binary-dir "$CARGO_TARGET_DIR/${{ matrix.rust_target }}/release" \
+              --output "$bundle"
 
-          python3 - "$toolchain" "$(command -v pkgbuild)" "$(command -v productbuild)" <<'PY'
+            python3 - "$toolchain" "$(command -v pkgbuild)" "$(command -v productbuild)" <<'PY'
           import hashlib
           import json
           import sys
@@ -113,25 +115,42 @@ jobs:
                   "id": tool_id,
                   "path": str(path),
                   "sha256": digest,
-                  "version_label": "macOS 14 system package tool",
+                  "version_label": "macOS 15 system package tool",
               })
           output.write_text(json.dumps({"schema_version": 1, "tools": tools}, indent=2) + "\n")
           PY
 
-          node tools/build-native-package.mjs \
-            --bundle "$bundle" \
-            --output "$output" \
-            --toolchain "$toolchain" \
-            --version "$version"
+            node tools/build-native-package.mjs \
+              --bundle "$bundle" \
+              --output "$output" \
+              --toolchain "$toolchain" \
+              --version "$version"
 
-          package=$(find "$output/artifacts" -maxdepth 1 -type f -name '*.pkg' -print -quit)
-          test -n "$package"
-          shasum -a 256 "$package" > "$output/SHA256SUMS"
-          cp "$toolchain" "$output/toolchain.json"
-          cp "$bundle/bundle-inventory.json" "$output/bundle-inventory.json"
-          cp "$bundle/SHA256SUMS" "$output/bundle-SHA256SUMS"
+            package=$(find "$output/artifacts" -maxdepth 1 -type f -name '*.pkg' -print -quit)
+            test -n "$package"
+            shasum -a 256 "$package" > "$output/SHA256SUMS"
+            cp "$toolchain" "$output/toolchain.json"
+            cp "$bundle/bundle-inventory.json" "$output/bundle-inventory.json"
+            cp "$bundle/SHA256SUMS" "$output/bundle-SHA256SUMS"
+          } 2>&1 | tee "$log"
+
+      - name: Surface package diagnostics
+        if: always()
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/forme-${{ matrix.target }}-package.log"
+          if [ -f "$log" ]; then
+            {
+              echo '### macOS package diagnostics'
+              echo
+              echo '```text'
+              tail -n 120 "$log"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Upload macOS package candidate
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: forme-${{ matrix.target }}-${{ github.sha }}
@@ -143,3 +162,12 @@ jobs:
             ${{ runner.temp }}/forme-package-${{ matrix.target }}/toolchain.json
             ${{ runner.temp }}/forme-package-${{ matrix.target }}/bundle-inventory.json
             ${{ runner.temp }}/forme-package-${{ matrix.target }}/bundle-SHA256SUMS
+
+      - name: Upload macOS package diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: forme-${{ matrix.target }}-${{ github.sha }}-diagnostics
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/forme-${{ matrix.target }}-package.log
