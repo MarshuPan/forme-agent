@@ -1,6 +1,6 @@
 # macOS 原生安装包工作流（2026-11-30）
 
-本文件记录 macOS 原生 `.pkg` 的构建入口。Windows 工作站不能伪造 macOS 原生编译，因此本仓库新增 GitHub Actions 工作流 `.github/workflows/macos-package.yml`，在 macOS 14 runner 上分别生成 arm64 和 x86_64 包。
+本文件记录 macOS 原生 `.pkg` 的构建入口。Windows 工作站不能伪造 macOS 原生编译，因此本仓库新增 GitHub Actions 工作流 `.github/workflows/macos-package.yml`，在 macOS 15 arm64 和 Intel runner 上分别生成 arm64 和 x86_64 包。macOS 15 满足项目要求的 macOS 14 或更高版本。
 
 ## 构建范围
 
@@ -12,7 +12,7 @@
 4. 通过 `tools/build-native-package.mjs` 调用真实 `pkgbuild` 和 `productbuild`。
 5. 上传 `.pkg`、bundle 清单、工具链清单和 `native-build-receipt.json`。
 
-工作流使用 `macos-14`，x86_64 目标通过 x64 Node 运行打包器，使仓库的精确 OS/CPU 检查继续生效。安装脚本仍会在目标机器上检查 macOS 版本和实际架构。
+工作流使用 `macos-15` 和 `macos-15-intel`，x86_64 目标通过 x64 Node 运行打包器，使仓库的精确 OS/CPU 检查继续生效。安装脚本仍会在目标机器上检查 macOS 版本和实际架构。
 
 ## 当前状态
 

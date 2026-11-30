@@ -23,16 +23,18 @@ concurrency:
 jobs:
   package:
     name: ${{ matrix.target }}
-    runs-on: macos-14
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         include:
           - target: macos-arm64
+            runner: macos-15
             rust_target: aarch64-apple-darwin
             node_arch: arm64
           - target: macos-x86_64
+            runner: macos-15-intel
             rust_target: x86_64-apple-darwin
             node_arch: x64
 
