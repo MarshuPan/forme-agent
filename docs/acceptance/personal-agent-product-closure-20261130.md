@@ -60,6 +60,8 @@ cargo run -p forme-harness --bin forme-core-brain-d-golden -- --live --out targe
 
 已安装实例基线保留在 `target/product-closure-p1p2-baseline-20261130`。该实例的业务 image 早于当前 HEAD，Host 和 Web 可达，Brain 与 updater 停止。产品组件门和 Web 组件门的结果只作为中间证据，不提升为 IP 通过。
 
+本轮缺口扫描确认，legacy recovery review 目前只有 protocol/journal/replay/CAS 实现，Host trusted evidence collector、生产 checkpoint/history digest seam、Host route、Web typed client 和 Apply/verify route 均未实现。相关 journal focused test 为 5 passed，证明的是产品 journal 隔离行为。Web 工作台的五面和 typed routes 已有组件测试，唯一真实运行预览仍是 ignored 的受控本地模型 fixture，当前没有真实安装包、真实 Provider、worker/helper 和浏览器断线回归的 L3 入口。上述结果分别记录为 P2/P3 的实现缺口，不能关闭 IP14、IP15、IP17–IP24。
+
 ## 下一步闭合顺序
 
 1. 在正式 Web 中完成 Owner 登录并读取 installation、active release、pending operation、Brain 和 Provider 状态。
