@@ -166,6 +166,60 @@ impl LocalConfigurationClient {
         )
     }
 
+    pub(super) fn legacy_recovery_evidence(
+        &self,
+        id: &str,
+    ) -> p::Result<p::LegacyReleaseRecoveryEvidence> {
+        p::validate_product_id(id)?;
+        self.request(
+            "GET",
+            &format!("/v1/host/configuration/legacy-release-recovery/evidence/{id}"),
+            None::<&()>,
+        )
+    }
+
+    pub(super) fn legacy_recovery_reviews(&self) -> p::Result<p::LegacyReleaseRecoveryReviewList> {
+        self.request(
+            "GET",
+            "/v1/host/configuration/legacy-release-recovery/reviews",
+            None::<&()>,
+        )
+    }
+
+    pub(super) fn legacy_recovery_review_operation(
+        &self,
+        id: &str,
+    ) -> p::Result<p::LegacyReleaseRecoveryReviewView> {
+        p::validate_product_id(id)?;
+        self.request(
+            "GET",
+            &format!("/v1/host/configuration/legacy-release-recovery/operations/{id}"),
+            None::<&()>,
+        )
+    }
+
+    pub(super) fn apply_legacy_recovery(
+        &self,
+        request: p::LegacyReleaseRecoveryApply,
+    ) -> p::Result<p::LegacyReleaseRecoveryReviewView> {
+        self.request(
+            "POST",
+            "/v1/host/configuration/legacy-release-recovery",
+            Some(&request),
+        )
+    }
+
+    pub(super) fn verify_legacy_recovery(
+        &self,
+        request: p::LegacyReleaseRecoveryReviewVerification,
+    ) -> p::Result<p::LegacyReleaseRecoveryReviewView> {
+        self.request(
+            "POST",
+            "/v1/host/configuration/legacy-release-recovery/verify",
+            Some(&request),
+        )
+    }
+
     pub(super) fn verify_backup(
         &self,
         request: p::ProductBackupVerificationRequest,
@@ -214,6 +268,15 @@ impl LocalConfigurationClient {
                 | ("POST", "/v1/host/configuration/release-recovery")
                 | ("POST", "/v1/host/configuration/release-recovery/verify")
                 | ("GET", "/v1/host/configuration/release-recovery/operations")
+                | (
+                    "GET",
+                    "/v1/host/configuration/legacy-release-recovery/reviews"
+                )
+                | ("POST", "/v1/host/configuration/legacy-release-recovery")
+                | (
+                    "POST",
+                    "/v1/host/configuration/legacy-release-recovery/verify"
+                )
         ) && !(method == "GET"
             && path
                 .strip_prefix("/v1/host/configuration/operations/")
@@ -223,6 +286,12 @@ impl LocalConfigurationClient {
                 })
                 .or_else(|| {
                     path.strip_prefix("/v1/host/configuration/release-recovery/candidates/")
+                })
+                .or_else(|| {
+                    path.strip_prefix("/v1/host/configuration/legacy-release-recovery/evidence/")
+                })
+                .or_else(|| {
+                    path.strip_prefix("/v1/host/configuration/legacy-release-recovery/operations/")
                 })
                 .is_some_and(|id| p::validate_product_id(id).is_ok()))
         {

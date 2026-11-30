@@ -280,7 +280,8 @@ impl ProductJournal {
         Ok(writer.projection.sequence)
     }
 
-    #[cfg(test)]
+    /// Return the writer-authoritative checkpoint used by Host-only evidence
+    /// collection.  This never exposes journal bytes or permits a write.
     pub(crate) fn checkpoint(&self) -> p::Result<(u64, p::SchemaDigest, p::SchemaDigest)> {
         let writer = self.writer.lock().map_err(|_| storage_error())?;
         if writer.poisoned {

@@ -12,6 +12,8 @@ mod host_maintenance;
 #[path = "host_network.rs"]
 mod host_network;
 pub use host_network::PreparedOwnerNetwork;
+#[path = "host_legacy_recovery.rs"]
+mod host_legacy_recovery;
 #[path = "host_native.rs"]
 mod host_native;
 #[path = "host_operations.rs"]
@@ -20,6 +22,9 @@ mod host_operations;
 mod host_release;
 #[path = "host_release_recovery.rs"]
 mod host_release_recovery;
+pub use host_legacy_recovery::{
+    LegacyRecoveryEvidenceCollector, UnavailableLegacyRecoveryEvidence,
+};
 #[path = "host_release_takeover.rs"]
 mod host_release_takeover;
 pub use host_release_takeover::PreparedOwnerRelease;
@@ -190,6 +195,9 @@ pub struct ProductHostBroker<M = SystemServiceManager> {
     release_worker: Option<Arc<dyn ReleaseWorkerProvider>>,
     release_updater: Option<Arc<super::InstalledReleaseUpdater>>,
     restore_worker: Option<Arc<dyn super::RestoreWorkerProvider>>,
+    legacy_recovery_collector: Option<Arc<dyn LegacyRecoveryEvidenceCollector>>,
+    legacy_recovery_evidence:
+        std::sync::Mutex<std::collections::BTreeMap<String, p::LegacyReleaseRecoveryEvidence>>,
     target: p::ProductTarget,
     install_id: String,
     initial_release: String,
@@ -292,6 +300,8 @@ impl<M: NativeServiceManager> ProductHostBroker<M> {
             release_worker: None,
             release_updater: None,
             restore_worker: None,
+            legacy_recovery_collector: Some(Arc::new(UnavailableLegacyRecoveryEvidence)),
+            legacy_recovery_evidence: std::sync::Mutex::new(std::collections::BTreeMap::new()),
             target,
             install_id: install_id.into(),
             initial_release,
@@ -327,6 +337,17 @@ impl<M: NativeServiceManager> ProductHostBroker<M> {
         }
         self.restore_worker = Some(worker);
         Ok(self)
+    }
+
+    /// Attach a fixed Host-owned historical evidence collector.  The Web
+    /// surface can only use evidence produced by this collector and retained
+    /// under its digest.  No request payload can install or replace it.
+    pub fn with_legacy_recovery_collector(
+        mut self,
+        collector: Arc<dyn LegacyRecoveryEvidenceCollector>,
+    ) -> Self {
+        self.legacy_recovery_collector = Some(collector);
+        self
     }
 
     /// Attach a preflighted administrator-owned staging layout; never enables

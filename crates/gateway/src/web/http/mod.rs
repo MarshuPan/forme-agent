@@ -275,6 +275,26 @@ fn router(state: Arc<WebState>) -> Router {
             post(release_recovery::verify),
         )
         .route(
+            "/api/v1/product/legacy-release-recovery/evidence/{id}",
+            get(release_recovery::legacy_evidence),
+        )
+        .route(
+            "/api/v1/product/legacy-release-recovery/reviews",
+            get(release_recovery::legacy_reviews),
+        )
+        .route(
+            "/api/v1/product/legacy-release-recovery/operations/{id}",
+            get(release_recovery::legacy_operation),
+        )
+        .route(
+            "/api/v1/product/legacy-release-recovery",
+            post(release_recovery::legacy_apply),
+        )
+        .route(
+            "/api/v1/product/legacy-release-recovery/verify",
+            post(release_recovery::legacy_verify),
+        )
+        .route(
             "/api/v1/brain/artifacts/upload",
             post(core_routes::upload).layer(DefaultBodyLimit::max(
                 p::ArtifactUploadCommand::MAX_REQUEST_BYTES,

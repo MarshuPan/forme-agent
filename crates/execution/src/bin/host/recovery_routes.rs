@@ -36,6 +36,31 @@ pub(super) fn route(
         ("POST", "/v1/host/configuration/release-recovery/verify") => decode(&request.body)
             .and_then(|body| broker.verify_owner_release_recovery(auth, body, workers, now))
             .and_then(encode),
+        ("GET", "/v1/host/configuration/legacy-release-recovery/reviews") => {
+            broker.owner_legacy_recovery_reviews(auth).and_then(encode)
+        }
+        ("GET", path)
+            if path.starts_with("/v1/host/configuration/legacy-release-recovery/evidence/") =>
+        {
+            path.strip_prefix("/v1/host/configuration/legacy-release-recovery/evidence/")
+                .ok_or_else(invalid)
+                .and_then(|id| broker.owner_legacy_recovery_evidence(auth, id, workers, now))
+                .and_then(encode)
+        }
+        ("GET", path)
+            if path.starts_with("/v1/host/configuration/legacy-release-recovery/operations/") =>
+        {
+            path.strip_prefix("/v1/host/configuration/legacy-release-recovery/operations/")
+                .ok_or_else(invalid)
+                .and_then(|id| broker.owner_legacy_recovery_review_operation(auth, id))
+                .and_then(encode)
+        }
+        ("POST", "/v1/host/configuration/legacy-release-recovery") => decode(&request.body)
+            .and_then(|body| broker.owner_legacy_recovery(auth, body, workers, now))
+            .and_then(encode),
+        ("POST", "/v1/host/configuration/legacy-release-recovery/verify") => decode(&request.body)
+            .and_then(|body| broker.verify_owner_legacy_recovery(auth, body, workers, now))
+            .and_then(encode),
         _ => return None,
     };
     Some(result)

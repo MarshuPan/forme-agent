@@ -392,6 +392,43 @@ impl LegacyReleaseRecoveryReviewRequest {
     }
 }
 
+/// Web/Host apply input.  The evidence body is deliberately absent.  The
+/// trusted Host collector resolves `evidence_digest` from its protected
+/// evidence cache and reconstructs the full review request.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LegacyReleaseRecoveryApply {
+    pub schema_version: SchemaVersion,
+    pub review_id: String,
+    pub original_operation_id: String,
+    pub idempotency_key: String,
+    pub expected_revision: u64,
+    pub owner: OwnerPrincipalRef,
+    pub evidence_digest: SchemaDigest,
+    pub requested_deadline: Timestamp,
+}
+
+impl LegacyReleaseRecoveryApply {
+    pub fn validate(&self) -> Result<()> {
+        if self.schema_version != SchemaVersion(1)
+            || self.expected_revision == 0
+            || self.requested_deadline <= 0
+        {
+            return Err(invalid());
+        }
+        validate_product_id(&self.review_id)?;
+        validate_product_id(&self.original_operation_id)?;
+        validate_product_id(&self.idempotency_key)?;
+        self.owner.validate()?;
+        validate_product_digest(&self.evidence_digest)
+    }
+
+    pub fn digest(&self) -> Result<SchemaDigest> {
+        self.validate()?;
+        canonical_digest(&("forme-legacy-release-recovery-apply-v1", self))
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LegacyReleaseRecoveryReviewStage {
@@ -497,4 +534,27 @@ impl LegacyReleaseRecoveryReviewList {
 
 fn invalid() -> Error {
     Error("release recovery binding is invalid or unverifiable".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn legacy_apply_is_opaque_and_has_no_evidence_payload() {
+        let request = LegacyReleaseRecoveryApply {
+            schema_version: SchemaVersion(1),
+            review_id: "review:legacy".into(),
+            original_operation_id: "upgrade:legacy".into(),
+            idempotency_key: "key:legacy".into(),
+            expected_revision: 4,
+            owner: OwnerPrincipalRef("owner:legacy".into()),
+            evidence_digest: canonical_digest(&"evidence").unwrap(),
+            requested_deadline: 10_000,
+        };
+        request.validate().unwrap();
+        let value = serde_json::to_value(request).unwrap();
+        assert!(value.get("evidence").is_none());
+        assert!(value.get("status").is_none());
+    }
 }
