@@ -2,6 +2,16 @@
 
 本记录承接 requirements/17–18、architecture/10、prd/24–26。它只记录新的产品化施工与证据，不改写 M0–M5、C1–C24 的历史验收；宿主组件测试不等于 IP01–IP24 或安装包验收。
 
+## 2026-11-30 Windows x64 安装包交付收尾
+
+本轮按 owner 确定的交付边界完成 Windows x64 安装包、文件摘要和 Authenticode 签名交付。真实安装、UAC、SCM 服务、普通用户桌面、重启和升级运行由 owner 按安装包自行验收，不再作为本轮安装包交付的前置条件。
+
+- 交付目录为 [`target/installer-delivery/20261130-package-only-r64`](../../target/installer-delivery/20261130-package-only-r64/README.md)。
+- 安装包为 `forme-0.1.0-windows-x86_64-local-dev-signed.exe`，SHA-256 为 `d79d7fd8669448b3bb8b6c4700b5e434d563e67aac3296aa24798d870de2dd30`。
+- 当前 Windows 用户的 `Get-AuthenticodeSignature` 返回 `Valid`，签名信任状态为 `trusted`。签名证书指纹为 `3A6241B8942F2CB07A342C76FB9A5D5CF68CB2B1`，根证书指纹为 `4DBFCBD7C761E46AA63E210839B662E853F0EE9B`。
+- 随包提供公开根证书、`SHA256SUMS` 和 [签名回执](../../target/installer-delivery/20261130-package-only-r64/authenticode-verification.json)。证书属于本机 ForMe 开发证书，其他 Windows 机器需要导入随包根证书才能建立本地信任。
+- `native_installation` 保持 `not_performed`，用于准确记录 owner 尚未执行运行验收的事实。
+
 ## 2026-11-03 升级中断裁决：实现与隔离验证
 
 owner 已批准并回填 `AbortBeforeSwitch` 契约（`f3f2e74`、`af0a73e`）。实现包括升级前源基线、独立恢复 intent/commit、原升级 Aborted、v1 原 hash 保留/v2 版本下限、固定 updater 真实能力探测，以及正式认证 Web 的裁决/原号核实/刷新找回。实现提交为 `fbca8ab`；源码质量门、238 项永久宿主门、配置/多进程组件门和前端门均已通过，详见[本轮验收](installed-release-recovery-20261103.md)。这些实现没有修改本机安装或关闭 IP14–15/IP24。
