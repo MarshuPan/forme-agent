@@ -12,6 +12,17 @@
 - 随包提供公开根证书、`SHA256SUMS` 和 [签名回执](../../target/installer-delivery/20261130-package-only-r64/authenticode-verification.json)。证书属于本机 ForMe 开发证书，其他 Windows 机器需要导入随包根证书才能建立本地信任。
 - `native_installation` 保持 `not_performed`，用于准确记录 owner 尚未执行运行验收的事实。
 
+## 2026-11-30 三平台安装包交付
+
+三平台安装包已整理到 [`target/installer-delivery/20261130-three-platform-r65`](../../target/installer-delivery/20261130-three-platform-r65/README.md)。Windows x64 和 Ubuntu 24.04 x86_64 使用本机已有候选，macOS arm64 与 x86_64 由 GitHub Actions run #5 在 macOS 15 runner 原生生成。
+
+- Windows x64：本地开发证书 Authenticode `Valid/trusted`，SHA-256 为 `d79d7fd8669448b3bb8b6c4700b5e434d563e67aac3296aa24798d870de2dd30`。
+- Ubuntu 24.04 x86_64：原生 `dpkg-deb` 已完成，SHA-256 为 `0531b04ad70168533a6a2f25953c8e47a12f86157ecfa1689dcc94f483b39e74`，构建回执保留 `development=true`。
+- macOS arm64：原生 `pkgbuild`/`productbuild` 已完成，SHA-256 为 `ac4081ebf1016421407ce9a510cc0f5892869c4fce619dae3512574d2facf996`。
+- macOS x86_64：原生 `pkgbuild`/`productbuild` 已完成，SHA-256 为 `48bae9e6ca67211adb3467dabe6b01da273602febd8394e797b32a4886219d1d`。
+
+三平台包的签名、公证、安装、系统服务观察和 IP01–IP24 运行验收仍按各平台独立记录。当前 Linux/macOS 没有发行签名，macOS 也没有 Developer ID 或 notarization 凭据，因此这些包保持候选状态，不能标记为 `release_ready`。
+
 ## 2026-11-03 升级中断裁决：实现与隔离验证
 
 owner 已批准并回填 `AbortBeforeSwitch` 契约（`f3f2e74`、`af0a73e`）。实现包括升级前源基线、独立恢复 intent/commit、原升级 Aborted、v1 原 hash 保留/v2 版本下限、固定 updater 真实能力探测，以及正式认证 Web 的裁决/原号核实/刷新找回。实现提交为 `fbca8ab`；源码质量门、238 项永久宿主门、配置/多进程组件门和前端门均已通过，详见[本轮验收](installed-release-recovery-20261103.md)。这些实现没有修改本机安装或关闭 IP14–15/IP24。
