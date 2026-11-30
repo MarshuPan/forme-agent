@@ -8,7 +8,7 @@
 
 已基于当前工作树的现有 release binaries 生成新的 Windows 本地候选。bundle 为 `target/product-bundles/forme-windows-x86_64-20261201-87292f0`，18 个产品文件的 content digest 为 `sha256:63ae787d939ccc828b3b34250a4b4e11e46144d39b7e2aa401996bd8a3fac75a`。Inno Setup 6.6.1 编译回执为 `target/product-bundles/forme-windows-x86_64-20261201-87292f0-package/native-build-receipt.json`，安装器 SHA-256 为 `sha256:97197590f85cf97f8b672f6acaf170f11e797a18cce39545390638e7188128ac`。该候选仍未正式签名、未安装，`release_ready=false`，不能关闭 IP01 或任何安装后 IP。
 
-`925734a` 完成 BrainReadiness 协议与正式 Web probe。`cargo fmt --all -- --check`、`cargo check -p forme-protocol -p forme-gateway --all-targets --locked`、protocol readiness 单测 2/2、Gateway 单测 104 passed/1 ignored、Web TypeScript/Vite build 和开发 Web lifecycle readiness 负向场景均通过。该实现只收紧状态判定和产品入口，没有新增 crate、依赖或脑事件。
+`925734a` 完成 BrainReadiness 协议与正式 Web probe。当前树的 `cargo fmt --all -- --check`、`cargo check --workspace --all-targets --locked`、workspace test（1150 passed，15 ignored）、strict Clippy、protocol readiness 单测 2/2、Gateway 单测 104 passed/1 ignored、Web TypeScript/Vite build 和开发 Web lifecycle readiness 负向场景均通过。该实现只收紧状态判定和产品入口，没有新增 crate、依赖或脑事件。
 
 当前完整 core release audit 工件为 `target/product-closure-p0-current-head/core-brain-audit-current-363fd73/release-audit-52aadf9f6f355d696f2e807b014149d5ecd0df391901b6f2fd1b7624865b35ae.json`。本次 `release_tree`、`license_notice`、依赖、借用、原创性、验收工件、漏洞和生态威胁检查全部通过，`core_brain_closure` 仍因 C24 source mismatch 与 closure evidence invalid fail-closed。该审计退出码为 1，不能写成 core closure 或产品发布通过。
 
