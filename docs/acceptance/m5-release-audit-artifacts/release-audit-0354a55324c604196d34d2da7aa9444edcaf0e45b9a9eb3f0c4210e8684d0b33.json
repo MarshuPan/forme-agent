@@ -1,0 +1,130 @@
+{
+  "artifact_type": "forme-m5-release-audit",
+  "body": {
+    "blocking": false,
+    "checks": [
+      {
+        "blocking": false,
+        "check_id": "release_tree",
+        "findings": [],
+        "input_digest": "sha256:5a6c622b1de6a95a404abb7994f1fe0c8b7d5b29806f5b0cc00458f4b8c23f0a",
+        "observations": [],
+        "outcome": "pass",
+        "tool": "git",
+        "tool_version": "git version 2.54.0.windows.1"
+      },
+      {
+        "blocking": false,
+        "check_id": "license_notice",
+        "findings": [],
+        "input_digest": "sha256:5dc033f622bef5c78c51478a9ad326bbc2ed2a0e57b1f22ad2533a8ac2e5561a",
+        "observations": [],
+        "outcome": "pass",
+        "tool": "forme-license-review",
+        "tool_version": "forme-release-audit/5"
+      },
+      {
+        "blocking": false,
+        "check_id": "direct_dependencies",
+        "findings": [],
+        "input_digest": "sha256:1ee203867b36751e8326987dd292e68b53078fde2511d53a6f5c9e2edb2e3192",
+        "observations": [],
+        "outcome": "pass",
+        "tool": "cargo-metadata",
+        "tool_version": "cargo 1.97.0 (c980f4866 2026-06-30)"
+      },
+      {
+        "blocking": false,
+        "check_id": "borrowing_records",
+        "findings": [],
+        "input_digest": "sha256:8c5e4d2787629263d83b9bebfd17ec307059520a21d6953df4cc66910970eff3",
+        "observations": [],
+        "outcome": "pass",
+        "tool": "forme-borrowing-review",
+        "tool_version": "forme-release-audit/5"
+      },
+      {
+        "blocking": false,
+        "check_id": "upstream_copy",
+        "findings": [],
+        "input_digest": "sha256:ece6cb04626083be0eb722a49cacff86707d1773f09584906a3016b802d97347",
+        "observations": [],
+        "outcome": "pass",
+        "tool": "compliance-doctor",
+        "tool_version": "forme-compliance-doctor/2"
+      },
+      {
+        "blocking": false,
+        "check_id": "acceptance_artifacts",
+        "findings": [],
+        "input_digest": "sha256:0b10d2f293bcc29e6bddf55fb27546e7ef9bc664231ef16ef38bb3c91212476a",
+        "observations": [],
+        "outcome": "pass",
+        "tool": "forme-artifact-scan",
+        "tool_version": "forme-release-audit/5"
+      },
+      {
+        "blocking": false,
+        "check_id": "vulnerability_audit",
+        "findings": [],
+        "input_digest": "sha256:b734754f3754809572fc7102bfc39fbe21c5765ffbe075283b5d3700724c5e6f",
+        "observations": [],
+        "outcome": "pass",
+        "tool": "cargo-audit",
+        "tool_version": "cargo-audit 0.22.2"
+      },
+      {
+        "blocking": false,
+        "check_id": "ecosystem_threat_profile",
+        "findings": [],
+        "input_digest": "sha256:ddb1bb177f7df99e228bfa78fadba675de93ac59fb5698ac81ddd83b37e05129",
+        "observations": [
+          {
+            "code": "ECOSYSTEM_THREAT_FIXTURE_PASSED",
+            "detail": "typed ecosystem threat fixture passed",
+            "path": "test -p forme-protocol --test m5_contract"
+          },
+          {
+            "code": "ECOSYSTEM_THREAT_FIXTURE_PASSED",
+            "detail": "typed ecosystem threat fixture passed",
+            "path": "test -p forme-capabilities --test m5_ecosystem_contract"
+          },
+          {
+            "code": "ECOSYSTEM_THREAT_FIXTURE_PASSED",
+            "detail": "typed ecosystem threat fixture passed",
+            "path": "test -p forme-store --test m5_ecosystem_contract"
+          },
+          {
+            "code": "ECOSYSTEM_THREAT_FIXTURE_PASSED",
+            "detail": "typed ecosystem threat fixture passed",
+            "path": "test -p forme-harness --test m5_ecosystem_contract"
+          },
+          {
+            "code": "ECOSYSTEM_THREAT_FIXTURE_PASSED",
+            "detail": "typed ecosystem threat fixture passed",
+            "path": "test -p forme-harness --test m5_distribution_contract"
+          },
+          {
+            "code": "ECOSYSTEM_THREAT_FIXTURE_PASSED",
+            "detail": "typed ecosystem threat fixture passed",
+            "path": "test -p forme-eval --test m5_artifact_contract"
+          },
+          {
+            "code": "ECOSYSTEM_THREAT_FIXTURE_PASSED",
+            "detail": "typed ecosystem threat fixture passed",
+            "path": "run -p forme-eval --bin forme-m5-artifact-verify -- docs/acceptance/m5-artifacts"
+          }
+        ],
+        "outcome": "pass",
+        "tool": "cargo",
+        "tool_version": "cargo 1.97.0 (c980f4866 2026-06-30)"
+      }
+    ],
+    "outcome": "pass",
+    "root_digest": "sha256:8205af392ca841a3db87c51bf9f4733824da9c4bc284419aed982c9aab6e1d54",
+    "schema_version": 1,
+    "tool_version": "forme-release-audit/5"
+  },
+  "digest": "sha256:0354a55324c604196d34d2da7aa9444edcaf0e45b9a9eb3f0c4210e8684d0b33",
+  "schema_version": 1
+}
