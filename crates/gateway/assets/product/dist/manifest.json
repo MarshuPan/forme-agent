@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "source_digest": "284a979dca1b97d90a506ffa7294e28d0966eb8ac6c2e34086b201935ca013f0",
+  "source_digest": "1fb6d1ff2840ae7834a9c6d7a839d21f1b74d5d752de734df04ee4c9920c8a8d",
   "sources": [
     {
       "path": "frontend/index.html",
@@ -20,11 +20,11 @@
     },
     {
       "path": "frontend/src/App.tsx",
-      "sha256": "c7bbf7d176f1608b02fe4b0257e3765eaad52def540cd85a0373a96723520f62"
+      "sha256": "36765c1e538e3157d344ebdaa78dbf2a83087126b74bd4d0bd0aa41b0b5241f2"
     },
     {
       "path": "frontend/src/api/client.ts",
-      "sha256": "33e1d203a1be2bc855f0ed74ddb165bbf3958b7edb632c182a4e3f94d6cae90f"
+      "sha256": "e726d1418a0bf76046e3927d18d6cae245d6eb257b312093496aeaebfbf03ee1"
     },
     {
       "path": "frontend/src/artifacts.ts",
@@ -288,7 +288,7 @@
     },
     {
       "path": "frontend/src/types.ts",
-      "sha256": "288adcc4857872d7f788bc21c070b8be79c5ea4997ec86e34ac365ed60596bab"
+      "sha256": "dd19959460c2434931baecd94a6f19575314cf8475232730ade740ce89d9286f"
     },
     {
       "path": "frontend/src/workbench.ts",
@@ -314,9 +314,9 @@
       "bytes": 14769
     },
     {
-      "path": "assets/index-fTIydv6n.js",
-      "sha256": "efa4598a85b65ca1eb826a39689ec101dffa91da8423dd86287e16425af5fe7e",
-      "bytes": 382732
+      "path": "assets/index-CQib9lNI.js",
+      "sha256": "f53fc64e9c44e75e476575485531437d6d0e104eefcbd8d0ae59e582a807e045",
+      "bytes": 382940
     },
     {
       "path": "dependencies.json",
@@ -330,7 +330,7 @@
     },
     {
       "path": "index.html",
-      "sha256": "5d28e3acdf6f08880c8baf49c7b1767ac630c9eb53b9b1bd790e8c12cf4c7373",
+      "sha256": "d008ff002b00b2cd5e1cb3fda6614c05471a68d154f1840fb8996792db30220b",
       "bytes": 595
     },
     {
