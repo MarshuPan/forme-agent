@@ -7,29 +7,30 @@
 | 项目 | 当前值 |
 | --- | --- |
 | 分支 | `main` |
-| Source baseline | `4832e1783ef755168c28989521974bb71366cde4` |
+| P0 evidence source baseline | `4832e1783ef755168c28989521974bb71366cde4` |
+| Current HEAD | `735cb82` |
 | 采集时工作树 | clean |
 | crate 图 | 18 crates |
 | EventKind | 99，前 97 个保持严格前缀 |
 | workspace contract | PASS |
-| Windows bundle | `20261130-4832e17` |
+| Windows bundle | `20261130-735cb82` |
 | bundle 状态 | unsigned，native installation not performed，release_ready false |
-| Windows native installer candidate | `target/product-bundles/forme-windows-x86_64-20261130-4832e17-package/artifacts/forme-0.1.0-windows-x86_64.exe` |
-| native compilation | PASS，pinned Inno Setup 6.6.1，artifact SHA-256 `2d65658ea5023013b8fa108bc31e7cca73b42cb1ce83baf2071d388ba12a0b7d` |
-| local-dev Authenticode installer | `target/product-bundles/forme-windows-x86_64-20261130-4832e17-package/artifacts/forme-0.1.0-windows-x86_64-local-dev-signed.exe` |
-| local-dev Authenticode | PASS，`Valid/trusted`，signed SHA-256 `5e7a978a821bb7168caf50c1e40099e7c037979662bca17821fc210b24e4957c`，独立观察 `target/product-closure-p1p2-baseline-20261130/windows-installer-authenticode-current.json` |
-| local-dev signed bundle | `target/product-bundles/forme-windows-x86_64-20261130-4832e17-signed-local-dev-20261130` |
-| local-dev 离线验签 | PASS，release digest `sha256:75b9a8824b8b7e39140dfabdb6fe14b707f9eb9d81e6a35eb2c4675038a98391` |
+| Windows native installer candidate | `target/product-bundles/forme-windows-x86_64-20261130-735cb82-package/artifacts/forme-0.1.0-windows-x86_64.exe` |
+| native compilation | PASS，pinned Inno Setup 6.6.1，artifact SHA-256 `0b05b76489e1e9a3599186036437771cf736c0dc29f60ec5c83b1ffbfc4a0ae8` |
+| local-dev Authenticode installer | `target/product-bundles/forme-windows-x86_64-20261130-735cb82-package/artifacts/forme-0.1.0-windows-x86_64-local-dev-signed.exe` |
+| local-dev Authenticode | PASS，`Valid/trusted`，signed SHA-256 `00a93f73b6654ae753aeca26ac6160ba7ca2df57b0106cdfda452fcf52642b23`，独立观察 `target/product-closure-p1p2-baseline-20261130/windows-signed-bundle-head-735cb82.json` |
+| local-dev signed bundle | `target/product-bundles/forme-windows-x86_64-20261130-735cb82-signed-local-dev-20261130` |
+| local-dev 离线验签 | PASS，release digest `sha256:d9544dd47e7262d81deb9a08421db9d5748656739fce2f4d0289e06fd961e2f1` |
 
-当前源码对应的 release audit 位于 `target/product-closure-p0-20261130-r2/core-brain-current-audit-main-clean`。release tree、license/NOTICE、direct dependencies、borrowing records、upstream copy、acceptance artifact scan、vulnerability audit 和 ecosystem threat profile 均通过。core brain closure 仍失败，原因是仓库内 C24 product-golden 与当前源码不匹配，四波 closure inventory 仍绑定历史源码。之后的 `d726bab` 只增加本文档，未改变 crates、tools、Cargo.toml 或 Cargo.lock，因此运行证据仍以源码基线绑定。
+当前源码对应的 release audit 需要在 `735cb82` clean tree 上重新生成。P0 四波工件仍绑定 `4832e17`，本报告不把它们归因给当前 HEAD。core brain closure 仍受真实 Provider C24 Unavailable 和历史 closure inventory 阻断。
 
 当前工作树另有并发进程留下的 `docs/acceptance/installed-product-implementation-progress.md` 修改和 macOS workflow 文档，未纳入本次提交或当前证据。
 
-local-dev bundle 签名回执位于 `target/product-closure-p1p2-baseline-20261130/windows-signed-bundle-current.json`。原生安装器的编译回执为 `target/product-bundles/forme-windows-x86_64-20261130-4832e17-package/native-build-receipt.json`，Authenticode 回执为 `target/product-bundles/forme-windows-x86_64-20261130-4832e17-package/artifacts/forme-0.1.0-windows-x86_64-local-dev-signed.exe.signing-receipt.json`。签名使用本机开发证书和信任根，安装状态仍为未执行，候选的 `release_ready` 仍为 false。
+当前 HEAD 的 bundle 与安装候选回执分别位于 `target/product-closure-p1p2-baseline-20261130/windows-signed-bundle-head-735cb82.json`、`target/product-bundles/forme-windows-x86_64-20261130-735cb82-package/native-build-receipt.json` 和 `target/product-bundles/forme-windows-x86_64-20261130-735cb82-package/artifacts/forme-0.1.0-windows-x86_64-local-dev-signed.exe.signing-receipt.json`。签名使用本机开发证书和信任根，安装状态仍为未执行，候选的 `release_ready` 仍为 false。
 
 ## P0 当前证据
 
-四波运行证据均由当前 HEAD 重新采集，统一输入摘要为 `sha256:36cb168e4c2452c4d935861191610c090b98ecfaa9e923743a500df150737b45`。
+四波运行证据均在 `4832e1783ef755168c28989521974bb71366cde4` 重新采集，统一输入摘要为 `sha256:36cb168e4c2452c4d935861191610c090b98ecfaa9e923743a500df150737b45`。随后加入 Host recovery seam 和 Gateway/Web boundary code，当前 HEAD 为 `735cb82`，因此这些 P0 波次不能作为当前 HEAD 的 release receipt。
 
 | 波次 | 场景数 | 通过 | 失败 | 证据目录 |
 | --- | ---: | ---: | ---: | --- |
@@ -38,7 +39,7 @@ local-dev bundle 签名回执位于 `target/product-closure-p1p2-baseline-202611
 | C | 36 | 36 | 0 | `target/product-closure-p0-20261130-r2/core-brain-wave-current/c` |
 | D RuntimeOnly | 71 | 71 | 0 | `target/product-closure-p0-20261130-r2/core-brain-wave-current/d` |
 
-四波共 204 个场景全部绑定当前 HEAD。D RuntimeOnly 只证明实现、治理和恢复场景可重放，不能代替 C24 真实 Provider 任务。
+四波共 204 个场景绑定旧源码基线。D RuntimeOnly 只证明实现、治理和恢复场景可重放，不能代替 C24 真实 Provider 任务，也不能覆盖本次新增的 recovery seam。
 
 当前 C24 真实任务命令为：
 
