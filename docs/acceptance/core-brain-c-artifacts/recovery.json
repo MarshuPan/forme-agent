@@ -3,10 +3,10 @@
   "kind": "forme-core-brain-c",
   "case": "Recovery",
   "evidence_grade": "controlled-http-real-runtime-sqlite-files",
-  "source_commit": "5b3ce3e90eea114f72ce9c7d5d93e8fb4fbdeab5",
-  "composition_digest": "sha256:7b55cd965441b11c59d45878bf135cc0463751aa738b9e07f30c26faee77ff07",
+  "source_commit": "b0b8a59a6b68badb9583afb2b8f18613513029ad",
+  "composition_digest": "sha256:474456e4b45136382342b18132f1acccb9a011a53bf84b9c7c6a347083c42bdc",
   "taxonomy_digest": "sha256:653675e926e44858cbe7a8ece29173a17a1ac1a7e2b0db961a3a2f0cd9249cbc",
-  "charter_stream": "brain:charter:8bb9076cfe2fa52786a9f617946b924337ad34b3b593fad99a469f9095d69fe2",
+  "charter_stream": "brain:charter:897ca7f3affef2b8fdc2bbd75076d0313a7183f8b69d19584228a7b625c42c52",
   "model_profiles": [
     "core-b-provider:core-b-model"
   ],
@@ -14,22 +14,22 @@
     "model:core-b": "core-b-provider:core-b-model"
   },
   "stream_heads": {
-    "brain:charter:8bb9076cfe2fa52786a9f617946b924337ad34b3b593fad99a469f9095d69fe2": 6,
-    "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed": 30,
+    "brain:charter:897ca7f3affef2b8fdc2bbd75076d0313a7183f8b69d19584228a7b625c42c52": 6,
+    "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9": 30,
     "child:project-segment:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:node-0:attempt:1": 4,
     "project-segment:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529": 4
   },
   "witnesses": [
     {
       "schema_version": 1,
-      "run": "brain:charter:8bb9076cfe2fa52786a9f617946b924337ad34b3b593fad99a469f9095d69fe2",
+      "run": "brain:charter:897ca7f3affef2b8fdc2bbd75076d0313a7183f8b69d19584228a7b625c42c52",
       "seq": 1,
       "id": "charter-command:sha256:1ffe83b212eb0ec34d3da95fa4d5d6ec144d4ee706f52159230b43cf93d541b1",
       "kind": "WorkspaceCharterChanged",
-      "digest": "sha256:bcf8ad6783e0a5b03a8e903a45c3b5b031ce11285862179614d9754489dab5fb",
+      "digest": "sha256:2c0c9d0437a8f394437074fa0a48582b1b345e210de6fd554208134100c090fe",
       "event": {
         "event_id": "charter-command:sha256:1ffe83b212eb0ec34d3da95fa4d5d6ec144d4ee706f52159230b43cf93d541b1",
-        "run_id": "brain:charter:8bb9076cfe2fa52786a9f617946b924337ad34b3b593fad99a469f9095d69fe2",
+        "run_id": "brain:charter:897ca7f3affef2b8fdc2bbd75076d0313a7183f8b69d19584228a7b625c42c52",
         "stream_seq": 1,
         "turn_id": null,
         "kind": "WorkspaceCharterChanged",
@@ -54,7 +54,7 @@
           }
         },
         "schema_version": 1,
-        "ts_unix_ms": 1796070353251,
+        "ts_unix_ms": 1796077200711,
         "provenance": {
           "source": "OwnerControl",
           "actor": "Owner",
@@ -65,14 +65,14 @@
     },
     {
       "schema_version": 1,
-      "run": "brain:charter:8bb9076cfe2fa52786a9f617946b924337ad34b3b593fad99a469f9095d69fe2",
+      "run": "brain:charter:897ca7f3affef2b8fdc2bbd75076d0313a7183f8b69d19584228a7b625c42c52",
       "seq": 2,
-      "id": "orchestration-command:sha256:ff7f5fdd047357c014b589b1b8e9840382ab9fc6062665715dbbdd6018c77659",
+      "id": "orchestration-command:sha256:ca9a351be149be2fb85fd70e6997b48891addfc021c103eced752f6a830ad4a9",
       "kind": "DecisionTraceRecorded",
-      "digest": "sha256:d0bba3c00619873b2e6358c7fe36f27bd6b762c6e69eac501f540cad680dd06f",
+      "digest": "sha256:3b6526e70d59260f9b0d8e897095c91728dafe636b803eefa10e0e80136f0440",
       "event": {
-        "event_id": "orchestration-command:sha256:ff7f5fdd047357c014b589b1b8e9840382ab9fc6062665715dbbdd6018c77659",
-        "run_id": "brain:charter:8bb9076cfe2fa52786a9f617946b924337ad34b3b593fad99a469f9095d69fe2",
+        "event_id": "orchestration-command:sha256:ca9a351be149be2fb85fd70e6997b48891addfc021c103eced752f6a830ad4a9",
+        "run_id": "brain:charter:897ca7f3affef2b8fdc2bbd75076d0313a7183f8b69d19584228a7b625c42c52",
         "stream_seq": 2,
         "turn_id": null,
         "kind": "DecisionTraceRecorded",
@@ -130,7 +130,7 @@
           }
         },
         "schema_version": 1,
-        "ts_unix_ms": 1796070353287,
+        "ts_unix_ms": 1796077200740,
         "provenance": {
           "source": "OwnerControl",
           "actor": "Owner",
@@ -141,20 +141,20 @@
     },
     {
       "schema_version": 1,
-      "run": "brain:charter:8bb9076cfe2fa52786a9f617946b924337ad34b3b593fad99a469f9095d69fe2",
+      "run": "brain:charter:897ca7f3affef2b8fdc2bbd75076d0313a7183f8b69d19584228a7b625c42c52",
       "seq": 3,
-      "id": "orchestration-command:sha256:cc7146a3e4b8ebbda0a98f9f1375365139d0eaf85b61f0b5b9c396ac18b8402a",
+      "id": "orchestration-command:sha256:56b4c987b2805a0ce8d7b7d4224501d2eaa0e53973b8d9fa11b038c2fe8ab77e",
       "kind": "DecisionTraceRecorded",
-      "digest": "sha256:74f2fb572874773a7532b16e0c2aa9ee6a063058edffee0a8c1de8a19513a615",
+      "digest": "sha256:dcbff2020d46d07eba780108863f16bdcd938b70f5dd4623d2623b7217aa727d",
       "event": {
-        "event_id": "orchestration-command:sha256:cc7146a3e4b8ebbda0a98f9f1375365139d0eaf85b61f0b5b9c396ac18b8402a",
-        "run_id": "brain:charter:8bb9076cfe2fa52786a9f617946b924337ad34b3b593fad99a469f9095d69fe2",
+        "event_id": "orchestration-command:sha256:56b4c987b2805a0ce8d7b7d4224501d2eaa0e53973b8d9fa11b038c2fe8ab77e",
+        "run_id": "brain:charter:897ca7f3affef2b8fdc2bbd75076d0313a7183f8b69d19584228a7b625c42c52",
         "stream_seq": 3,
         "turn_id": null,
         "kind": "DecisionTraceRecorded",
         "payload": {
           "DecisionTraceRecorded": {
-            "trace_ref": "orchestration:sha256:1b15f47f02c933c854aaae7d2c65d3cb35b964c1014f00fc25ce1c055b604033",
+            "trace_ref": "orchestration:sha256:049f3a670f83f23c0e91c376df42967c6bf1b08a853ab9ecaf8c8f5842e0a989",
             "refs": {
               "map": null,
               "user": null,
@@ -386,15 +386,15 @@
                   "charter_digest": "sha256:3e610feecaa87a00e622aefa2b36ee7e7a817f0f7f8372d89e3b2214c09ff41e",
                   "input_digest": "sha256:617a7c16240c268901fd1615daea018aae32aa5dd83962cbafee84df603cf36f",
                   "review_digest": "sha256:cf76fa4eb70bd8d76fdf692902f1321670fc0821eed68055a08a73d38eaf4309",
-                  "created_at": 1796070353321
+                  "created_at": 1796077200771
                 }
               },
-              "digest": "sha256:1b15f47f02c933c854aaae7d2c65d3cb35b964c1014f00fc25ce1c055b604033"
+              "digest": "sha256:049f3a670f83f23c0e91c376df42967c6bf1b08a853ab9ecaf8c8f5842e0a989"
             }
           }
         },
         "schema_version": 1,
-        "ts_unix_ms": 1796070353321,
+        "ts_unix_ms": 1796077200771,
         "provenance": {
           "source": "Internal",
           "actor": "System",
@@ -405,14 +405,14 @@
     },
     {
       "schema_version": 1,
-      "run": "brain:charter:8bb9076cfe2fa52786a9f617946b924337ad34b3b593fad99a469f9095d69fe2",
+      "run": "brain:charter:897ca7f3affef2b8fdc2bbd75076d0313a7183f8b69d19584228a7b625c42c52",
       "seq": 4,
       "id": "raw:crash-node",
       "kind": "DecisionTraceRecorded",
-      "digest": "sha256:e0007d3e62fed1d5cadd34ab16bf2d9f37df4acb270bb103b0e9cb65b0ca428f",
+      "digest": "sha256:2701e02781dfc5b655172b629dbf73cdd8a14ea9eaf05420f962c79e5df4d84e",
       "event": {
         "event_id": "raw:crash-node",
-        "run_id": "brain:charter:8bb9076cfe2fa52786a9f617946b924337ad34b3b593fad99a469f9095d69fe2",
+        "run_id": "brain:charter:897ca7f3affef2b8fdc2bbd75076d0313a7183f8b69d19584228a7b625c42c52",
         "stream_seq": 4,
         "turn_id": null,
         "kind": "DecisionTraceRecorded",
@@ -445,7 +445,7 @@
           }
         },
         "schema_version": 1,
-        "ts_unix_ms": 1796070353446,
+        "ts_unix_ms": 1796077200896,
         "provenance": {
           "source": "Internal",
           "actor": "System",
@@ -456,20 +456,20 @@
     },
     {
       "schema_version": 1,
-      "run": "brain:charter:8bb9076cfe2fa52786a9f617946b924337ad34b3b593fad99a469f9095d69fe2",
+      "run": "brain:charter:897ca7f3affef2b8fdc2bbd75076d0313a7183f8b69d19584228a7b625c42c52",
       "seq": 5,
-      "id": "orchestration-command:sha256:bdf64e979518e5b59141e79c8cac66f2a1e55b2f56a821c2fad981c101517e59",
+      "id": "orchestration-command:sha256:a6eca58de7c5f5fb9365437a22cd2b0cebcdb0e9830e1568d90ab43f6f51df3e",
       "kind": "DecisionTraceRecorded",
-      "digest": "sha256:78d0c45f66a07fa3656e2c8c9bded1ee9948dfc5f56a5094693264f68d251df1",
+      "digest": "sha256:bc97dc4bbe56664daa272869cc27c2f13a747ed1ecdbdcf4e63f0cd0c76aa645",
       "event": {
-        "event_id": "orchestration-command:sha256:bdf64e979518e5b59141e79c8cac66f2a1e55b2f56a821c2fad981c101517e59",
-        "run_id": "brain:charter:8bb9076cfe2fa52786a9f617946b924337ad34b3b593fad99a469f9095d69fe2",
+        "event_id": "orchestration-command:sha256:a6eca58de7c5f5fb9365437a22cd2b0cebcdb0e9830e1568d90ab43f6f51df3e",
+        "run_id": "brain:charter:897ca7f3affef2b8fdc2bbd75076d0313a7183f8b69d19584228a7b625c42c52",
         "stream_seq": 5,
         "turn_id": null,
         "kind": "DecisionTraceRecorded",
         "payload": {
           "DecisionTraceRecorded": {
-            "trace_ref": "orchestration:sha256:84701a423bcb3333988735dcffcdf778fbea6c7c16ca5fe288909663d61c41f7",
+            "trace_ref": "orchestration:sha256:8487df7f322c7fdcc8192b34209c971b7639f34707ec36d40d49ec3b0c70d1cd",
             "refs": {
               "map": null,
               "user": null,
@@ -496,18 +496,18 @@
                   "evidence": [
                     "crash:accepted",
                     "crash:started",
-                    "harness:1796070353567989600:1",
-                    "harness:1796070353592944200:2"
+                    "harness:1796077201033148400:1",
+                    "harness:1796077201056551800:2"
                   ],
                   "effects_absent": false
                 }
               },
-              "digest": "sha256:84701a423bcb3333988735dcffcdf778fbea6c7c16ca5fe288909663d61c41f7"
+              "digest": "sha256:8487df7f322c7fdcc8192b34209c971b7639f34707ec36d40d49ec3b0c70d1cd"
             }
           }
         },
         "schema_version": 1,
-        "ts_unix_ms": 1796070353673,
+        "ts_unix_ms": 1796077201134,
         "provenance": {
           "source": "Internal",
           "actor": "System",
@@ -518,14 +518,14 @@
     },
     {
       "schema_version": 1,
-      "run": "brain:charter:8bb9076cfe2fa52786a9f617946b924337ad34b3b593fad99a469f9095d69fe2",
+      "run": "brain:charter:897ca7f3affef2b8fdc2bbd75076d0313a7183f8b69d19584228a7b625c42c52",
       "seq": 6,
-      "id": "orchestration-command:sha256:a8f4e8171b8650d630bc99c636c505831da96d14249d49751ce29c5d87f212cf",
+      "id": "orchestration-command:sha256:75ccc79d4b3d77521399fdccbeef94e61083d993c5d76f4403d83d1aa93b126f",
       "kind": "DecisionTraceRecorded",
-      "digest": "sha256:31814b560618a54dbb7c55ef670e1ef575e3b0d327e26b0bd95bd96843a793ce",
+      "digest": "sha256:f327787957feb6fe3a7b570e6442bb23f47f3e29ede3cd6a89e9e8c0c72ee7f0",
       "event": {
-        "event_id": "orchestration-command:sha256:a8f4e8171b8650d630bc99c636c505831da96d14249d49751ce29c5d87f212cf",
-        "run_id": "brain:charter:8bb9076cfe2fa52786a9f617946b924337ad34b3b593fad99a469f9095d69fe2",
+        "event_id": "orchestration-command:sha256:75ccc79d4b3d77521399fdccbeef94e61083d993c5d76f4403d83d1aa93b126f",
+        "run_id": "brain:charter:897ca7f3affef2b8fdc2bbd75076d0313a7183f8b69d19584228a7b625c42c52",
         "stream_seq": 6,
         "turn_id": null,
         "kind": "DecisionTraceRecorded",
@@ -557,7 +557,7 @@
           }
         },
         "schema_version": 1,
-        "ts_unix_ms": 1796070353726,
+        "ts_unix_ms": 1796077201188,
         "provenance": {
           "source": "Internal",
           "actor": "System",
@@ -568,32 +568,32 @@
     },
     {
       "schema_version": 1,
-      "run": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+      "run": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
       "seq": 1,
       "id": "runtime-doctor:sha256:6e6575577e4b2769f4880edabfed79c7ab22717a36207bcd62895cbc3dec942a",
       "kind": "ConfigDoctorReport",
-      "digest": "sha256:7be8b746a829cad2760f7740499804e02e9631df4fc4ba76fe59f1f30472647a",
+      "digest": "sha256:fb1ebbd0f155cf578a21f72780f0ab6eb95a9e8dfd9a5833640fde2cc30d86f2",
       "event": null
     },
     {
       "schema_version": 1,
-      "run": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+      "run": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
       "seq": 2,
-      "id": "production-strategy:sha256:b2921afd5b508ffa207197ee4013d9baf48d56dd6d7f227df7e692ee1f8703b3",
+      "id": "production-strategy:sha256:3799340f4a124fa221aa5aed00661920a775912617056b54aad8b761b9563937",
       "kind": "MemoryNodeAppended",
-      "digest": "sha256:59843c0a36c04c52fb5723f8f6310323b5220312afbe4ded55213ad7c17542e4",
+      "digest": "sha256:4b21d035ee0d5e9eb6d714d7bf6d9da10681cdfe8a58da233aff9da5215c39bb",
       "event": null
     },
     {
       "schema_version": 1,
-      "run": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+      "run": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
       "seq": 3,
       "id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:0",
       "kind": "MemoryNodeAppended",
-      "digest": "sha256:68a49c06153e728da90c03f9208fad5e5daae5edc9b83acfd9d382077161a7ae",
+      "digest": "sha256:31152c1394891ec5d09eb7a599ff71fba1719f80fb19d019bf6a0dbc2acdbefe",
       "event": {
         "event_id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:0",
-        "run_id": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+        "run_id": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
         "stream_seq": 3,
         "turn_id": null,
         "kind": "MemoryNodeAppended",
@@ -606,11 +606,11 @@
             "confidence": 0.4,
             "scope": "workspace:core-b",
             "resting_activation": 0.1,
-            "recency": 1796070353321
+            "recency": 1796077200771
           }
         },
         "schema_version": 1,
-        "ts_unix_ms": 1796070353321,
+        "ts_unix_ms": 1796077200771,
         "provenance": {
           "source": "Internal",
           "actor": "System",
@@ -621,14 +621,14 @@
     },
     {
       "schema_version": 1,
-      "run": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+      "run": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
       "seq": 4,
       "id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:1",
       "kind": "MemoryNodeAppended",
-      "digest": "sha256:0a42350253542cc9f904fe0657eec671275563a6ca1cb272ea14180c9ef8c3a3",
+      "digest": "sha256:8c9892ff9d9ba700ba07d921b7e18776a7a3bc73cc7eae74b2199bb8e8592e75",
       "event": {
         "event_id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:1",
-        "run_id": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+        "run_id": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
         "stream_seq": 4,
         "turn_id": null,
         "kind": "MemoryNodeAppended",
@@ -641,11 +641,11 @@
             "confidence": 0.4,
             "scope": "workspace:core-b",
             "resting_activation": 0.1,
-            "recency": 1796070353321
+            "recency": 1796077200771
           }
         },
         "schema_version": 1,
-        "ts_unix_ms": 1796070353321,
+        "ts_unix_ms": 1796077200771,
         "provenance": {
           "source": "Internal",
           "actor": "System",
@@ -656,14 +656,14 @@
     },
     {
       "schema_version": 1,
-      "run": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+      "run": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
       "seq": 5,
       "id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:2",
       "kind": "MemoryEdgeAppended",
-      "digest": "sha256:0021b792295731f14dda35d2c2c8694dbcdae71a4321b10dcb95290c1480870f",
+      "digest": "sha256:ed0cbd110beb3f002f098025d1ea26acee048cd8621942c073b53ace325277fd",
       "event": {
         "event_id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:2",
-        "run_id": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+        "run_id": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
         "stream_seq": 5,
         "turn_id": null,
         "kind": "MemoryEdgeAppended",
@@ -677,7 +677,7 @@
           }
         },
         "schema_version": 1,
-        "ts_unix_ms": 1796070353321,
+        "ts_unix_ms": 1796077200771,
         "provenance": {
           "source": "Internal",
           "actor": "System",
@@ -688,14 +688,14 @@
     },
     {
       "schema_version": 1,
-      "run": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+      "run": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
       "seq": 6,
       "id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:3",
       "kind": "MemoryNodeAppended",
-      "digest": "sha256:cfdfe7738290ccd5dbf59ad36b027d6ce70d0b864ab9ba452941c72de51cc1fb",
+      "digest": "sha256:7e8c81db18d0b02b1be1131172256447c6b04d066fd4b0b915f12e425582df49",
       "event": {
         "event_id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:3",
-        "run_id": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+        "run_id": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
         "stream_seq": 6,
         "turn_id": null,
         "kind": "MemoryNodeAppended",
@@ -708,11 +708,11 @@
             "confidence": 0.4,
             "scope": "workspace:core-b",
             "resting_activation": 0.1,
-            "recency": 1796070353321
+            "recency": 1796077200771
           }
         },
         "schema_version": 1,
-        "ts_unix_ms": 1796070353321,
+        "ts_unix_ms": 1796077200771,
         "provenance": {
           "source": "Internal",
           "actor": "System",
@@ -723,14 +723,14 @@
     },
     {
       "schema_version": 1,
-      "run": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+      "run": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
       "seq": 7,
       "id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:4",
       "kind": "MemoryEdgeAppended",
-      "digest": "sha256:67481afc2caa135f476691e0798a8cdeb459a635e0e213142a45ff72d56c17b4",
+      "digest": "sha256:de37e85af3cc1651a3c44c25006e520e983305aa46c747c776974c301c4ce558",
       "event": {
         "event_id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:4",
-        "run_id": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+        "run_id": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
         "stream_seq": 7,
         "turn_id": null,
         "kind": "MemoryEdgeAppended",
@@ -744,7 +744,7 @@
           }
         },
         "schema_version": 1,
-        "ts_unix_ms": 1796070353321,
+        "ts_unix_ms": 1796077200771,
         "provenance": {
           "source": "Internal",
           "actor": "System",
@@ -755,14 +755,14 @@
     },
     {
       "schema_version": 1,
-      "run": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+      "run": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
       "seq": 8,
       "id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:5",
       "kind": "MemoryNodeAppended",
-      "digest": "sha256:ea8146ff412608703cd13ee18e971f065a5abc22c4ca9c100f602f1d2e278ddb",
+      "digest": "sha256:59fcbebd9ec5adad0546a58f5a187c376011d09a9aa2822304c65419c6f6e9e7",
       "event": {
         "event_id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:5",
-        "run_id": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+        "run_id": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
         "stream_seq": 8,
         "turn_id": null,
         "kind": "MemoryNodeAppended",
@@ -775,11 +775,11 @@
             "confidence": 0.4,
             "scope": "workspace:core-b",
             "resting_activation": 0.1,
-            "recency": 1796070353321
+            "recency": 1796077200771
           }
         },
         "schema_version": 1,
-        "ts_unix_ms": 1796070353321,
+        "ts_unix_ms": 1796077200771,
         "provenance": {
           "source": "Internal",
           "actor": "System",
@@ -790,14 +790,14 @@
     },
     {
       "schema_version": 1,
-      "run": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+      "run": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
       "seq": 9,
       "id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:6",
       "kind": "MemoryEdgeAppended",
-      "digest": "sha256:68fb9455a785d9fce4ae02ee644032e906646b79277ce5840c6315489bb4d261",
+      "digest": "sha256:ff3dde41fff1e2aa3093343eeb720caed1c0cf49e65ef539cef04395b72a8068",
       "event": {
         "event_id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:6",
-        "run_id": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+        "run_id": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
         "stream_seq": 9,
         "turn_id": null,
         "kind": "MemoryEdgeAppended",
@@ -811,7 +811,7 @@
           }
         },
         "schema_version": 1,
-        "ts_unix_ms": 1796070353321,
+        "ts_unix_ms": 1796077200771,
         "provenance": {
           "source": "Internal",
           "actor": "System",
@@ -822,14 +822,14 @@
     },
     {
       "schema_version": 1,
-      "run": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+      "run": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
       "seq": 10,
       "id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:7",
       "kind": "MemoryNodeAppended",
-      "digest": "sha256:28d055d77e0bea0af60be2abd5c64ff5334200de81fdef0f8ed9706088841a29",
+      "digest": "sha256:ecf659186b8074d6a222be7ec5a0ec9d8f8d2cb136052f6b518ca5665259bd89",
       "event": {
         "event_id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:7",
-        "run_id": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+        "run_id": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
         "stream_seq": 10,
         "turn_id": null,
         "kind": "MemoryNodeAppended",
@@ -842,11 +842,11 @@
             "confidence": 0.4,
             "scope": "workspace:core-b",
             "resting_activation": 0.1,
-            "recency": 1796070353321
+            "recency": 1796077200771
           }
         },
         "schema_version": 1,
-        "ts_unix_ms": 1796070353321,
+        "ts_unix_ms": 1796077200771,
         "provenance": {
           "source": "Internal",
           "actor": "System",
@@ -857,14 +857,14 @@
     },
     {
       "schema_version": 1,
-      "run": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+      "run": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
       "seq": 11,
       "id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:8",
       "kind": "MemoryEdgeAppended",
-      "digest": "sha256:8496245cfe6a27c31c37b92bcfa1215692381dfc3e57037d3460897bc7157b43",
+      "digest": "sha256:26bbc45a5b9ddeea3707e3153292d9989cb38cc5f7dc27bd593a8fdf231e79bf",
       "event": {
         "event_id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:8",
-        "run_id": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+        "run_id": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
         "stream_seq": 11,
         "turn_id": null,
         "kind": "MemoryEdgeAppended",
@@ -878,7 +878,7 @@
           }
         },
         "schema_version": 1,
-        "ts_unix_ms": 1796070353321,
+        "ts_unix_ms": 1796077200771,
         "provenance": {
           "source": "Internal",
           "actor": "System",
@@ -889,14 +889,14 @@
     },
     {
       "schema_version": 1,
-      "run": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+      "run": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
       "seq": 12,
       "id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:9",
       "kind": "MemoryNodeAppended",
-      "digest": "sha256:34a2f25d8857d2341d5bcacdb0882168883150c449d5bba31d1ddfd32241f68d",
+      "digest": "sha256:bf0a11ef2a715bf656d5683ed39384a1429a5b926beb0621525b2002472f69cc",
       "event": {
         "event_id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:9",
-        "run_id": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+        "run_id": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
         "stream_seq": 12,
         "turn_id": null,
         "kind": "MemoryNodeAppended",
@@ -909,11 +909,11 @@
             "confidence": 0.4,
             "scope": "workspace:core-b",
             "resting_activation": 0.1,
-            "recency": 1796070353321
+            "recency": 1796077200771
           }
         },
         "schema_version": 1,
-        "ts_unix_ms": 1796070353321,
+        "ts_unix_ms": 1796077200771,
         "provenance": {
           "source": "Internal",
           "actor": "System",
@@ -924,14 +924,14 @@
     },
     {
       "schema_version": 1,
-      "run": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+      "run": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
       "seq": 13,
       "id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:10",
       "kind": "MemoryEdgeAppended",
-      "digest": "sha256:01998052f2c07beede8f5b6f0c40ed3f36ab75a4cc98e9630e9f787a63edcf90",
+      "digest": "sha256:a6746b7cbf8a8bb396bc92c871c69774f184eefb2ce0969ce7854e078a3e12d7",
       "event": {
         "event_id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:10",
-        "run_id": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+        "run_id": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
         "stream_seq": 13,
         "turn_id": null,
         "kind": "MemoryEdgeAppended",
@@ -945,7 +945,7 @@
           }
         },
         "schema_version": 1,
-        "ts_unix_ms": 1796070353321,
+        "ts_unix_ms": 1796077200771,
         "provenance": {
           "source": "Internal",
           "actor": "System",
@@ -956,14 +956,14 @@
     },
     {
       "schema_version": 1,
-      "run": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+      "run": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
       "seq": 14,
       "id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:11",
       "kind": "MemoryNodeAppended",
-      "digest": "sha256:048be4588cd26e846c2fa1cec607c76717360e9899065fb4a23fbba867c3eae2",
+      "digest": "sha256:d11737ab45537ca21d7f2e71475083f55eba83ae66c5049c1dce94fc3f04b875",
       "event": {
         "event_id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:11",
-        "run_id": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+        "run_id": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
         "stream_seq": 14,
         "turn_id": null,
         "kind": "MemoryNodeAppended",
@@ -976,11 +976,11 @@
             "confidence": 0.4,
             "scope": "workspace:core-b",
             "resting_activation": 0.1,
-            "recency": 1796070353321
+            "recency": 1796077200771
           }
         },
         "schema_version": 1,
-        "ts_unix_ms": 1796070353321,
+        "ts_unix_ms": 1796077200771,
         "provenance": {
           "source": "Internal",
           "actor": "System",
@@ -991,14 +991,14 @@
     },
     {
       "schema_version": 1,
-      "run": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+      "run": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
       "seq": 15,
       "id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:12",
       "kind": "MemoryEdgeAppended",
-      "digest": "sha256:745bbd9879f7021c7c0fc79de9c1520d5a3a5b2012828fdb1e2c0221028f3e31",
+      "digest": "sha256:313f6cfc0a0fb55416480f790966eb2fb367cadaca42bb9d8282f53800b99a9f",
       "event": {
         "event_id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:12",
-        "run_id": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+        "run_id": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
         "stream_seq": 15,
         "turn_id": null,
         "kind": "MemoryEdgeAppended",
@@ -1012,7 +1012,7 @@
           }
         },
         "schema_version": 1,
-        "ts_unix_ms": 1796070353321,
+        "ts_unix_ms": 1796077200771,
         "provenance": {
           "source": "Internal",
           "actor": "System",
@@ -1023,14 +1023,14 @@
     },
     {
       "schema_version": 1,
-      "run": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+      "run": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
       "seq": 16,
       "id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:13",
       "kind": "MemoryNodeAppended",
-      "digest": "sha256:6ba6489d5d93626a97b7496c0211ae54f223dce345822289a2518e56d32f5456",
+      "digest": "sha256:e0cef559921b0e718c95d6934554a1febe426b4779b44067895a253eb9681567",
       "event": {
         "event_id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:13",
-        "run_id": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+        "run_id": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
         "stream_seq": 16,
         "turn_id": null,
         "kind": "MemoryNodeAppended",
@@ -1043,11 +1043,11 @@
             "confidence": 0.4,
             "scope": "workspace:core-b",
             "resting_activation": 0.1,
-            "recency": 1796070353321
+            "recency": 1796077200771
           }
         },
         "schema_version": 1,
-        "ts_unix_ms": 1796070353321,
+        "ts_unix_ms": 1796077200771,
         "provenance": {
           "source": "Internal",
           "actor": "System",
@@ -1058,14 +1058,14 @@
     },
     {
       "schema_version": 1,
-      "run": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+      "run": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
       "seq": 17,
       "id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:14",
       "kind": "MemoryEdgeAppended",
-      "digest": "sha256:2a2f6ebd43ccac80ea834c57acc664bf30d2f4ebce797bb79a289927e7d7d7d9",
+      "digest": "sha256:837bf72817631392c373cc8b2b409bc566fed06d0e04ccbedba5a3bdbe5d69c5",
       "event": {
         "event_id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:14",
-        "run_id": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+        "run_id": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
         "stream_seq": 17,
         "turn_id": null,
         "kind": "MemoryEdgeAppended",
@@ -1079,7 +1079,7 @@
           }
         },
         "schema_version": 1,
-        "ts_unix_ms": 1796070353321,
+        "ts_unix_ms": 1796077200771,
         "provenance": {
           "source": "Internal",
           "actor": "System",
@@ -1090,14 +1090,14 @@
     },
     {
       "schema_version": 1,
-      "run": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+      "run": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
       "seq": 18,
       "id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:15",
       "kind": "MemoryNodeAppended",
-      "digest": "sha256:fb9293c345c2b0c89f982b4c8abaa0126e3bd031db013d0a7f1e6bbe2965c5f5",
+      "digest": "sha256:15235e1c47cc20448e3997c48d4b6306e9297a0092df1ca7fcac2d129c99ca0a",
       "event": {
         "event_id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:15",
-        "run_id": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+        "run_id": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
         "stream_seq": 18,
         "turn_id": null,
         "kind": "MemoryNodeAppended",
@@ -1110,11 +1110,11 @@
             "confidence": 0.4,
             "scope": "workspace:core-b",
             "resting_activation": 0.1,
-            "recency": 1796070353321
+            "recency": 1796077200771
           }
         },
         "schema_version": 1,
-        "ts_unix_ms": 1796070353321,
+        "ts_unix_ms": 1796077200771,
         "provenance": {
           "source": "Internal",
           "actor": "System",
@@ -1125,14 +1125,14 @@
     },
     {
       "schema_version": 1,
-      "run": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+      "run": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
       "seq": 19,
       "id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:16",
       "kind": "MemoryEdgeAppended",
-      "digest": "sha256:5fabe7b40b39321a43b65cb91b2765dc831084bc83611489b4df0c5da49310ad",
+      "digest": "sha256:e2c99fcad85daa5c2f7d357f3cc242ce24655cea814df5c3599148492ae8ec67",
       "event": {
         "event_id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:16",
-        "run_id": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+        "run_id": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
         "stream_seq": 19,
         "turn_id": null,
         "kind": "MemoryEdgeAppended",
@@ -1146,7 +1146,7 @@
           }
         },
         "schema_version": 1,
-        "ts_unix_ms": 1796070353321,
+        "ts_unix_ms": 1796077200771,
         "provenance": {
           "source": "Internal",
           "actor": "System",
@@ -1157,14 +1157,14 @@
     },
     {
       "schema_version": 1,
-      "run": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+      "run": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
       "seq": 20,
       "id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:17",
       "kind": "MemoryNodeAppended",
-      "digest": "sha256:c294bfb899e3c3e780e3ed1b105b0da1b47a0db976cc5c67986217bed4d6b5a4",
+      "digest": "sha256:463579b59cd96f943fd25872931a855669d4bb8b1088a2064ff15a98e2d745af",
       "event": {
         "event_id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:17",
-        "run_id": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+        "run_id": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
         "stream_seq": 20,
         "turn_id": null,
         "kind": "MemoryNodeAppended",
@@ -1172,16 +1172,16 @@
           "MemoryNodeAppended": {
             "node_id": "route-lineage:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:sha256:ba038f47065d718ca3c4bc171743319db5599e941993377dfe8d63a622be13f8",
             "kind": "event",
-            "content_ref": "harness:1796070353567989600:1",
+            "content_ref": "harness:1796077201033148400:1",
             "tier": "Working",
             "confidence": 0.4,
             "scope": "workspace:core-b",
             "resting_activation": 0.1,
-            "recency": 1796070353321
+            "recency": 1796077200771
           }
         },
         "schema_version": 1,
-        "ts_unix_ms": 1796070353321,
+        "ts_unix_ms": 1796077200771,
         "provenance": {
           "source": "Internal",
           "actor": "System",
@@ -1192,14 +1192,14 @@
     },
     {
       "schema_version": 1,
-      "run": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+      "run": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
       "seq": 21,
       "id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:18",
       "kind": "MemoryEdgeAppended",
-      "digest": "sha256:5e80a23d34bcda26518deecfab22c01fdfa50ae88649d84322f0d42eec7333cc",
+      "digest": "sha256:b662eaa15659eb12b3706698379ce63d6f9c53f6b3faa766914eb7accf184809",
       "event": {
         "event_id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:18",
-        "run_id": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+        "run_id": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
         "stream_seq": 21,
         "turn_id": null,
         "kind": "MemoryEdgeAppended",
@@ -1213,7 +1213,7 @@
           }
         },
         "schema_version": 1,
-        "ts_unix_ms": 1796070353321,
+        "ts_unix_ms": 1796077200771,
         "provenance": {
           "source": "Internal",
           "actor": "System",
@@ -1224,14 +1224,14 @@
     },
     {
       "schema_version": 1,
-      "run": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+      "run": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
       "seq": 22,
       "id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:19",
       "kind": "MemoryNodeAppended",
-      "digest": "sha256:02d350650648b404cc1c562f75854868a1aef7a86d0be104a3f18c27ac28eb7c",
+      "digest": "sha256:79faf11661600a732f42e2118984225c48d1298cc6fc43234b066203345eeeff",
       "event": {
         "event_id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:19",
-        "run_id": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+        "run_id": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
         "stream_seq": 22,
         "turn_id": null,
         "kind": "MemoryNodeAppended",
@@ -1239,16 +1239,16 @@
           "MemoryNodeAppended": {
             "node_id": "route-lineage:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:sha256:ea112677912f9a6710a19d2b6c91a0acfd9d6dd1aeac992ba3a30351aa3ef9b9",
             "kind": "event",
-            "content_ref": "harness:1796070353592944200:2",
+            "content_ref": "harness:1796077201056551800:2",
             "tier": "Working",
             "confidence": 0.4,
             "scope": "workspace:core-b",
             "resting_activation": 0.1,
-            "recency": 1796070353321
+            "recency": 1796077200771
           }
         },
         "schema_version": 1,
-        "ts_unix_ms": 1796070353321,
+        "ts_unix_ms": 1796077200771,
         "provenance": {
           "source": "Internal",
           "actor": "System",
@@ -1259,14 +1259,14 @@
     },
     {
       "schema_version": 1,
-      "run": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+      "run": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
       "seq": 23,
       "id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:20",
       "kind": "MemoryEdgeAppended",
-      "digest": "sha256:f9faedb8f831fdb5fa944bfd4ec4d711363033607feb54db7ff4dfffe7481afe",
+      "digest": "sha256:aec77de4f1b88b3ea5839ec203653b7d0353f2ac02a497266bff2cdc2d0e6dd8",
       "event": {
         "event_id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:20",
-        "run_id": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+        "run_id": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
         "stream_seq": 23,
         "turn_id": null,
         "kind": "MemoryEdgeAppended",
@@ -1280,7 +1280,7 @@
           }
         },
         "schema_version": 1,
-        "ts_unix_ms": 1796070353321,
+        "ts_unix_ms": 1796077200771,
         "provenance": {
           "source": "Internal",
           "actor": "System",
@@ -1291,14 +1291,14 @@
     },
     {
       "schema_version": 1,
-      "run": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+      "run": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
       "seq": 24,
       "id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:21",
       "kind": "MemoryNodeAppended",
-      "digest": "sha256:8084c75eb6ebe3caec3e2443662d9ed347a07ac5fb26d812c206af4f80b3354d",
+      "digest": "sha256:de5ee25e63b63ed0a4ea8267350d3d4d9ab0063f1a957ba504df8343940f5af6",
       "event": {
         "event_id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:21",
-        "run_id": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+        "run_id": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
         "stream_seq": 24,
         "turn_id": null,
         "kind": "MemoryNodeAppended",
@@ -1311,11 +1311,11 @@
             "confidence": 0.4,
             "scope": "workspace:core-b",
             "resting_activation": 0.1,
-            "recency": 1796070353321
+            "recency": 1796077200771
           }
         },
         "schema_version": 1,
-        "ts_unix_ms": 1796070353321,
+        "ts_unix_ms": 1796077200771,
         "provenance": {
           "source": "Internal",
           "actor": "System",
@@ -1326,14 +1326,14 @@
     },
     {
       "schema_version": 1,
-      "run": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+      "run": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
       "seq": 25,
       "id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:22",
       "kind": "MemoryEdgeAppended",
-      "digest": "sha256:b3fc5378e5f1a6caa4edeb2dd2161892a950f9226b2236a0096dab38d3655774",
+      "digest": "sha256:fa6ce934a3fdff621d903a42a5bae55f4c72bfce36755152ab8504e0d252fd60",
       "event": {
         "event_id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:22",
-        "run_id": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+        "run_id": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
         "stream_seq": 25,
         "turn_id": null,
         "kind": "MemoryEdgeAppended",
@@ -1347,7 +1347,7 @@
           }
         },
         "schema_version": 1,
-        "ts_unix_ms": 1796070353321,
+        "ts_unix_ms": 1796077200771,
         "provenance": {
           "source": "Internal",
           "actor": "System",
@@ -1358,14 +1358,14 @@
     },
     {
       "schema_version": 1,
-      "run": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+      "run": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
       "seq": 26,
       "id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:23",
       "kind": "MemoryNodeAppended",
-      "digest": "sha256:638b5818716e690f9898fb20a6f1a6366a8147124669c68b760c076bf69d332a",
+      "digest": "sha256:b5c2a854f699f9e13fc8d1d2b60b5395591fcc8202d0620ad29789853d1f25d8",
       "event": {
         "event_id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:23",
-        "run_id": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+        "run_id": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
         "stream_seq": 26,
         "turn_id": null,
         "kind": "MemoryNodeAppended",
@@ -1378,11 +1378,11 @@
             "confidence": 0.4,
             "scope": "workspace:core-b",
             "resting_activation": 0.1,
-            "recency": 1796070353321
+            "recency": 1796077200771
           }
         },
         "schema_version": 1,
-        "ts_unix_ms": 1796070353321,
+        "ts_unix_ms": 1796077200771,
         "provenance": {
           "source": "Internal",
           "actor": "System",
@@ -1393,14 +1393,14 @@
     },
     {
       "schema_version": 1,
-      "run": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+      "run": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
       "seq": 27,
       "id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:24",
       "kind": "MemoryEdgeAppended",
-      "digest": "sha256:4d3984c6ca016e26666ca00acc78e31d5eb06eed980a99c16651a031689bdbfe",
+      "digest": "sha256:92e646428a57fe9845148e72b77570ec6b61effc3f53a46b1dcbfbdf5aa9752a",
       "event": {
         "event_id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:24",
-        "run_id": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+        "run_id": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
         "stream_seq": 27,
         "turn_id": null,
         "kind": "MemoryEdgeAppended",
@@ -1414,7 +1414,7 @@
           }
         },
         "schema_version": 1,
-        "ts_unix_ms": 1796070353321,
+        "ts_unix_ms": 1796077200771,
         "provenance": {
           "source": "Internal",
           "actor": "System",
@@ -1425,21 +1425,21 @@
     },
     {
       "schema_version": 1,
-      "run": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+      "run": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
       "seq": 28,
       "id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:25",
       "kind": "CandidateCreated",
-      "digest": "sha256:b38c29c50b79bb5db0a04ea9e28f7e9f2b1ca3475a1516726118bd8b6a5264d3",
+      "digest": "sha256:7816e93663559ebc61dd7eb5c1d2aedb662667f99f877e921ec02d3df05303eb",
       "event": {
         "event_id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:25",
-        "run_id": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+        "run_id": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
         "stream_seq": 28,
         "turn_id": null,
         "kind": "CandidateCreated",
         "payload": {
           "CandidateCreated": {
             "candidate_id": "route-strategy:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529",
-            "target": "strategy:coordination:route-proposal:sha256:a6af4880c93aff714c7697f1ab377392238dca1f789a3c103207a73497a47409",
+            "target": "strategy:coordination:route-proposal:sha256:663a90e25265aa6964c1c6cf7f4885a49a0432ba4e0c86b0ef91fc317796c1ea",
             "evidence_refs": [
               "route-episode:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529",
               "route-outcome:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:OutcomeUnknown"
@@ -1458,10 +1458,10 @@
               "domain": "Coordination",
               "scope": "workspace:core-b",
               "target_tier": "Stable",
-              "proposed_version": "route-proposal:sha256:a6af4880c93aff714c7697f1ab377392238dca1f789a3c103207a73497a47409",
+              "proposed_version": "route-proposal:sha256:663a90e25265aa6964c1c6cf7f4885a49a0432ba4e0c86b0ef91fc317796c1ea",
               "baseline": "repository-seed:Coordination:sha256:4b0c2774cc9b93e4b4a4179cf3b4a44c903089975848a2aedf30b443ecc3cef7",
-              "spec_ref": "content:sha256:0171854dcb660e1f19228daa9c41592c116825ebc8f1bd30502abc7f99482ee4",
-              "spec_digest": "sha256:631e828d97c44fff1c757d85a745f9c3502c3237263091671524c0f42d0c6188",
+              "spec_ref": "content:sha256:c8d77ae749ac42d0df9d24105d2d9d352a077e0a101ed9253942143039f91e90",
+              "spec_digest": "sha256:1572b0ff49ccb2b31005edbae110abba343569c47d3422cf8e4967c63ca9095d",
               "evidence": [
                 "route-episode:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529",
                 "route-outcome:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:OutcomeUnknown"
@@ -1483,7 +1483,7 @@
           }
         },
         "schema_version": 1,
-        "ts_unix_ms": 1796070353321,
+        "ts_unix_ms": 1796077200771,
         "provenance": {
           "source": "Internal",
           "actor": "System",
@@ -1494,14 +1494,14 @@
     },
     {
       "schema_version": 1,
-      "run": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+      "run": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
       "seq": 29,
       "id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:26",
       "kind": "FailureEvidenceRecorded",
-      "digest": "sha256:f9d02bfb4df9543b56f625b62e9d8c0a52501bc0faf133b74444545a1ac479c5",
+      "digest": "sha256:533348b8199069e4da1b9c63ee1f96f4fe54fd178def31597e54b83561e268af",
       "event": {
         "event_id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:26",
-        "run_id": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+        "run_id": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
         "stream_seq": 29,
         "turn_id": null,
         "kind": "FailureEvidenceRecorded",
@@ -1518,7 +1518,7 @@
           }
         },
         "schema_version": 1,
-        "ts_unix_ms": 1796070353321,
+        "ts_unix_ms": 1796077200771,
         "provenance": {
           "source": "Internal",
           "actor": "System",
@@ -1529,14 +1529,14 @@
     },
     {
       "schema_version": 1,
-      "run": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+      "run": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
       "seq": 30,
       "id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:27",
       "kind": "FailureDigestUpdated",
-      "digest": "sha256:b3adc0bab6ae20a08b863040c2de9e95c3ccf5da5483090bd47a4b4f4ba9050c",
+      "digest": "sha256:723a59f6460ce0f43fca6aa3950365dce7e94c34d09b933e4c370c28b1264f38",
       "event": {
         "event_id": "route-learning:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:27",
-        "run_id": "brain:memory_cognition:8b063e70dd0c355476a1de641613adbbbfc179cdd8e1f4d41d32574126ac51ed",
+        "run_id": "brain:memory_cognition:22abd2d460374a3a5d5c8dc7c2ee178da5d567a0812b2638564335f5c0184ec9",
         "stream_seq": 30,
         "turn_id": null,
         "kind": "FailureDigestUpdated",
@@ -1550,7 +1550,7 @@
           }
         },
         "schema_version": 1,
-        "ts_unix_ms": 1796070353321,
+        "ts_unix_ms": 1796077200771,
         "provenance": {
           "source": "Internal",
           "actor": "System",
@@ -1565,7 +1565,7 @@
       "seq": 1,
       "id": "crash:accepted",
       "kind": "RunAccepted",
-      "digest": "sha256:61182906b27ace50d014f21a787935005c27539a745bbfe4e0f1dd9d2712e651",
+      "digest": "sha256:39a16d492eb6a4346d57b7ef57298c9353a8483d0bcd4d3a51dcf61a75f90504",
       "event": null
     },
     {
@@ -1574,7 +1574,7 @@
       "seq": 2,
       "id": "crash:started",
       "kind": "ActionStarted",
-      "digest": "sha256:e71abb56e5dce98cd74e1cef5056d0048a3c6364806dc6a11bac0a01fe9cb199",
+      "digest": "sha256:f40e49f9fd9181ebc67e094e94c97583cacb09e902ffc865edfdb37cc05596f0",
       "event": {
         "event_id": "crash:started",
         "run_id": "child:project-segment:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:node-0:attempt:1",
@@ -1589,7 +1589,7 @@
           }
         },
         "schema_version": 1,
-        "ts_unix_ms": 1796070353492,
+        "ts_unix_ms": 1796077200954,
         "provenance": {
           "source": "Subagent",
           "actor": "System",
@@ -1602,11 +1602,11 @@
       "schema_version": 1,
       "run": "child:project-segment:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:node-0:attempt:1",
       "seq": 3,
-      "id": "harness:1796070353567989600:1",
+      "id": "harness:1796077201033148400:1",
       "kind": "ActionOutcomeUnknown",
-      "digest": "sha256:cec0a8e0ebe7beb541f90836ac52feeae45031327b354501534e18ae0f442a1c",
+      "digest": "sha256:e482d52d068fc1d44f092f8613853f9030abe5c135d42502a0bb763ad98b2eef",
       "event": {
-        "event_id": "harness:1796070353567989600:1",
+        "event_id": "harness:1796077201033148400:1",
         "run_id": "child:project-segment:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:node-0:attempt:1",
         "stream_seq": 3,
         "turn_id": null,
@@ -1618,7 +1618,7 @@
           }
         },
         "schema_version": 1,
-        "ts_unix_ms": 1796070353567,
+        "ts_unix_ms": 1796077201033,
         "provenance": {
           "source": "Internal",
           "actor": "System",
@@ -1631,9 +1631,9 @@
       "schema_version": 1,
       "run": "child:project-segment:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:node-0:attempt:1",
       "seq": 4,
-      "id": "harness:1796070353592944200:2",
+      "id": "harness:1796077201056551800:2",
       "kind": "RunWaiting",
-      "digest": "sha256:a36f82a5a112f0a1c0251b35c3c29a727f1818bd5dc7f54c96e5f707156099ba",
+      "digest": "sha256:7932f74c79cbc9347ef7a347013ea446fa68745123c64e0b6f522ccd8d1cc1a7",
       "event": null
     },
     {
@@ -1642,7 +1642,7 @@
       "seq": 1,
       "id": "project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:goal",
       "kind": "GoalFramed",
-      "digest": "sha256:169c6d8016c342388b4850b488d067fffb78be6030608da295e1f3b913866e08",
+      "digest": "sha256:934c2990f3edc5a20b698627046347298aec14b46a4500c9d3b68964aeedc17f",
       "event": null
     },
     {
@@ -1651,7 +1651,7 @@
       "seq": 2,
       "id": "project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:done",
       "kind": "DoneContractSet",
-      "digest": "sha256:4fecea9908a3959f70f6d5af9e047f1470e5ce00519b9390cbc38a6ab2b3794b",
+      "digest": "sha256:31190dd8b37242bfed833c2b4157ad574b29a81db242c598f8d87c55434da9be",
       "event": null
     },
     {
@@ -1660,7 +1660,7 @@
       "seq": 3,
       "id": "project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529:route",
       "kind": "OrchestrationRouteCreated",
-      "digest": "sha256:adf8260b048d80b2fb7fe662a5b436026dac2e97b643828234346a58c94c410e",
+      "digest": "sha256:2767020866a1e92941052efd879410df097a1495ecb44fdcf2db46aa3e55b9d9",
       "event": null
     },
     {
@@ -1669,11 +1669,11 @@
       "seq": 4,
       "id": "route-parent-wait:project-route:sha256:5ccd0496e395d8c5e1f544726a3697faba32e7cc41ead97fba502bfd15959529",
       "kind": "RunWaiting",
-      "digest": "sha256:53bee0ccc43215937d568e0296de3fe9a54cf32a0aa48ca618be6ebb9be679dc",
+      "digest": "sha256:38bb5da8cbd5baeee3acd054afcbdb2a10f95780029163702cdd6788a3073fda",
       "event": null
     }
   ],
-  "online_ledger_digest": "sha256:ee6746f8a5f8850d59a06200e33431361f0dbceb9113dd7cac761e0982873e40",
+  "online_ledger_digest": "sha256:81bf596631fe0ac5b72310225019e2bc2c51806b9b1a773cd55d6bde44b6be8e",
   "files": [],
-  "digest": "sha256:45b6f32476162c368f147df68786886b7fd8e6fce536762a6f32fb404968ca59"
+  "digest": "sha256:b9a93ebc2e08d606fc49c25e3870e38f33bb663d7b5bca4399be499d08918545"
 }
