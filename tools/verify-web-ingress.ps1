@@ -15,7 +15,10 @@ try {
         "web_cancelled_request_keeps_password_capacity_until_real_work_finishes",
         "web_idle_socket_capacity_is_bounded_and_recovers_when_a_connection_closes",
         "backup_verification::offline_verification_requires_authenticated_owner_and_csrf_before_configuration_io",
-        "proposals::web_unknown_proposal_preserves_exact_command_and_only_explicit_verification_forwards"
+        "proposals::web_unknown_proposal_preserves_exact_command_and_only_explicit_verification_forwards",
+        "release_recovery::release_recovery_http_owner_csrf_reauthentication_and_closed_input_precede_host_io",
+        "release_recovery::release_recovery_verification_is_separate_closed_owner_action_and_plain_maintenance_cannot_adjudicate",
+        "release_recovery::transport::release_recovery_http_forwards_only_session_owner_and_bound_request_after_password_then_reads_original"
     )
     $ErrorActionPreference = "Continue"
     $output = @(& cargo test -p forme-gateway --lib web::http::tests:: -- --test-threads=2 2>&1 | ForEach-Object { "$_" })
