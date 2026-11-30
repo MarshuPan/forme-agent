@@ -225,11 +225,6 @@ impl<M: NativeServiceManager> ProductHostBroker<M> {
             return Err(invalid());
         }
         if view.stage == p::LegacyReleaseRecoveryReviewStage::Committed {
-            if verification.expected_revision != view.request.expected_revision.saturating_add(1)
-                || verification.requested_deadline != view.request.requested_deadline
-            {
-                return Err(invalid());
-            }
             return Ok(view);
         }
         let deadline = recovery_deadline(now, verification.requested_deadline)?;

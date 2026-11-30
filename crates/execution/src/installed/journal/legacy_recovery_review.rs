@@ -175,7 +175,6 @@ impl ProductJournal {
             if view.request.evidence_digest != expected_evidence
                 || verification.expected_revision
                     != view.request.expected_revision.saturating_add(1)
-                || verification.requested_deadline != view.request.requested_deadline
             {
                 return Err(invalid_journal());
             }
