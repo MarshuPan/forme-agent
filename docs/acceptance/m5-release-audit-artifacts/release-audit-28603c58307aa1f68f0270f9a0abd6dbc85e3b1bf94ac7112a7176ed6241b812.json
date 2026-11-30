@@ -7,7 +7,7 @@
         "blocking": false,
         "check_id": "release_tree",
         "findings": [],
-        "input_digest": "sha256:47d4c983fcd4dad3af2aaaadf780f7137a0e24d1febc0c02b20fee09d344fc16",
+        "input_digest": "sha256:b635cbba8327966c6a246d937ac5d978f55276e2c4447198f307d7cd38fb8007",
         "observations": [],
         "outcome": "pass",
         "tool": "git",
@@ -17,7 +17,7 @@
         "blocking": false,
         "check_id": "license_notice",
         "findings": [],
-        "input_digest": "sha256:5de4850cc3b972308799483cf3726c5a4243db021d51ef4e889a19030036ba25",
+        "input_digest": "sha256:5dc033f622bef5c78c51478a9ad326bbc2ed2a0e57b1f22ad2533a8ac2e5561a",
         "observations": [],
         "outcome": "pass",
         "tool": "forme-license-review",
@@ -27,7 +27,7 @@
         "blocking": false,
         "check_id": "direct_dependencies",
         "findings": [],
-        "input_digest": "sha256:4d31ce114966d3ece6f93cc26f70ca16fcf4cc41be45221cfa17ac97e165a9a6",
+        "input_digest": "sha256:1ee203867b36751e8326987dd292e68b53078fde2511d53a6f5c9e2edb2e3192",
         "observations": [],
         "outcome": "pass",
         "tool": "cargo-metadata",
@@ -47,7 +47,7 @@
         "blocking": false,
         "check_id": "upstream_copy",
         "findings": [],
-        "input_digest": "sha256:a14a9f9855279549612c31cc570f925a56c7e707768137417ab937a9a73d098d",
+        "input_digest": "sha256:2c47bb895d088f28e4fd97f3756dd3380fb9a6ec9163b0b9ed17dd5ee3733966",
         "observations": [],
         "outcome": "pass",
         "tool": "compliance-doctor",
@@ -57,7 +57,7 @@
         "blocking": false,
         "check_id": "acceptance_artifacts",
         "findings": [],
-        "input_digest": "sha256:db781a3d7105fbc39da13c26e88d25dab9503dd361a3002398fe564f67a52aa1",
+        "input_digest": "sha256:0b10d2f293bcc29e6bddf55fb27546e7ef9bc664231ef16ef38bb3c91212476a",
         "observations": [],
         "outcome": "pass",
         "tool": "forme-artifact-scan",
@@ -67,49 +67,8 @@
         "blocking": false,
         "check_id": "vulnerability_audit",
         "findings": [],
-        "input_digest": "sha256:ce5dc5ccb02d76eb20db64d1615b65b2c8d981db12fc9804b837a14be7fc65c8",
-        "observations": [
-          {
-            "code": "TARGET_UNREACHABLE_ADVISORY",
-            "detail": "RUSTSEC-2026-0194 affects locked quick-xml 0.30.0 only outside x86_64-pc-windows-gnu",
-            "path": "Cargo.lock"
-          },
-          {
-            "code": "TARGET_UNREACHABLE_ADVISORY",
-            "detail": "RUSTSEC-2026-0195 affects locked quick-xml 0.30.0 only outside x86_64-pc-windows-gnu",
-            "path": "Cargo.lock"
-          },
-          {
-            "code": "TARGET_UNREACHABLE_ADVISORY",
-            "detail": "RUSTSEC-2026-0194 affects locked quick-xml 0.39.4 only outside x86_64-pc-windows-gnu",
-            "path": "Cargo.lock"
-          },
-          {
-            "code": "TARGET_UNREACHABLE_ADVISORY",
-            "detail": "RUSTSEC-2026-0195 affects locked quick-xml 0.39.4 only outside x86_64-pc-windows-gnu",
-            "path": "Cargo.lock"
-          },
-          {
-            "code": "TARGET_UNREACHABLE_INFORMATIONAL_WARNING",
-            "detail": "cargo-audit unmaintained warning affects locked zbus_names 4.3.3 only outside x86_64-pc-windows-gnu",
-            "path": "Cargo.lock"
-          },
-          {
-            "code": "TARGET_UNREACHABLE_INFORMATIONAL_WARNING",
-            "detail": "cargo-audit unmaintained warning affects locked zvariant 5.13.0 only outside x86_64-pc-windows-gnu",
-            "path": "Cargo.lock"
-          },
-          {
-            "code": "TARGET_UNREACHABLE_INFORMATIONAL_WARNING",
-            "detail": "cargo-audit unmaintained warning affects locked zvariant_derive 5.13.0 only outside x86_64-pc-windows-gnu",
-            "path": "Cargo.lock"
-          },
-          {
-            "code": "TARGET_UNREACHABLE_YANKED_PACKAGE",
-            "detail": "cargo-audit yanked warning affects locked async-executor 1.14.0 only outside x86_64-pc-windows-gnu",
-            "path": "Cargo.lock"
-          }
-        ],
+        "input_digest": "sha256:b734754f3754809572fc7102bfc39fbe21c5765ffbe075283b5d3700724c5e6f",
+        "observations": [],
         "outcome": "pass",
         "tool": "cargo-audit",
         "tool_version": "cargo-audit 0.22.2"
@@ -118,7 +77,7 @@
         "blocking": false,
         "check_id": "ecosystem_threat_profile",
         "findings": [],
-        "input_digest": "sha256:2ac097632a11757de3794e7ae25ad642b49fcac521c2e36242901d937ff4e88f",
+        "input_digest": "sha256:ddb1bb177f7df99e228bfa78fadba675de93ac59fb5698ac81ddd83b37e05129",
         "observations": [
           {
             "code": "ECOSYSTEM_THREAT_FIXTURE_PASSED",
@@ -162,10 +121,10 @@
       }
     ],
     "outcome": "pass",
-    "root_digest": "sha256:8d5b60565c16d47ac875b86a2bb5d52b10ff5e8e4bf2a295b6d4c39a34b63709",
+    "root_digest": "sha256:238d152a3e077dde9a5db6a13d9ceaad1333a602b3b9e5c3ae87caf4adf8dbb0",
     "schema_version": 1,
     "tool_version": "forme-release-audit/5"
   },
-  "digest": "sha256:ca71acb09ebda81ed4143a85effb7d15858258167991547d4a7972dafb4a4b1a",
+  "digest": "sha256:28603c58307aa1f68f0270f9a0abd6dbc85e3b1bf94ac7112a7176ed6241b812",
   "schema_version": 1
 }
