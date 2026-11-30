@@ -8,6 +8,8 @@
 
 已基于当前工作树的现有 release binaries 生成新的 Windows 本地候选。bundle 为 `target/product-bundles/forme-windows-x86_64-20261201-87292f0`，18 个产品文件的 content digest 为 `sha256:63ae787d939ccc828b3b34250a4b4e11e46144d39b7e2aa401996bd8a3fac75a`。Inno Setup 6.6.1 编译回执为 `target/product-bundles/forme-windows-x86_64-20261201-87292f0-package/native-build-receipt.json`，安装器 SHA-256 为 `sha256:97197590f85cf97f8b672f6acaf170f11e797a18cce39545390638e7188128ac`。该候选仍未正式签名、未安装，`release_ready=false`，不能关闭 IP01 或任何安装后 IP。
 
+`925734a` 完成 BrainReadiness 协议与正式 Web probe。`cargo fmt --all -- --check`、`cargo check -p forme-protocol -p forme-gateway --all-targets --locked`、protocol readiness 单测 2/2、Gateway 单测 104 passed/1 ignored、Web TypeScript/Vite build 和开发 Web lifecycle readiness 负向场景均通过。该实现只收紧状态判定和产品入口，没有新增 crate、依赖或脑事件。
+
 ## 当前源码输入
 
 | 项目 | 当前值 |
@@ -77,7 +79,7 @@ cargo run -p forme-harness --bin forme-core-brain-d-golden -- --live --out targe
 
 本轮组件门已重新收口。`target/product-closure-p0-current-head/web-ingress-latest.log` 为 Web ingress 15/15 命名测试和进程 smoke PASS，`web-identity-latest.log` 为 25/25 PASS，`web-workbench-latest.log` 为 8 个组件场景 PASS，产品配置与 installed-host foundation 组件门 PASS。它们都明确标记 native installer、真实 Provider、claimed-session browser 和 IP01–IP24 为 NOT_RUN。Web ingress 验证脚本此前漏列 1 个 opaque legacy recovery 测试，已补齐并重跑通过。
 
-HostStatus 的 `Ready` 目前只表示 Host 控制面服务运行且当前配置已 acknowledgement。它没有读取 BrainReady、ProductionRuntime doctor、AgentExecution peer、managed worker binding、notification backend 或真实 Provider profile。Gateway 的 runtime manifest 也不以 doctor 的 blocking 状态作为连接门，因此 Host/Web 可达、manifest HTTP 200 和组件 doctor 通过都不能升级为 BrainReady。该项需要先定义独立的权威 readiness DTO/probe，再进入实现和浏览器联合验收，本轮保持为未闭合缺口。
+HostStatus 的 `Ready` 仍只表示 Host 控制面服务运行且当前配置已 acknowledgement，尚未把 BrainReady 映射回 Host 状态，也没有读取 AgentExecution peer、managed worker binding、notification backend 或真实 Provider 的安装后证据。当前已在 canonical contract、protocol、Gateway 和 Web 中落地版本化 `BrainReadiness` DTO 及认证只读 `/api/v1/brain/runtime/readiness`。该 probe 绑定 owner、store、composition、doctor、config revision 和 model profile，Web 只有在 `state=ready` 时才读取完整 runtime manifest。开发 runtime 的负向生命周期测试已验证未 acknowledgement 时返回 `state=unavailable`，真实 managed core、Provider、worker/helper 和浏览器联合回归仍未闭合。
 
 本轮已完成 legacy recovery 的 Host-only evidence seam、生产 checkpoint/history digest 读取、Host route、Gateway typed client 和 Web Apply/verify route。默认运行时仍注入 `UnavailableLegacyRecoveryEvidence`，因此没有历史档案 reader 时会 fail closed，不能生成 `Verified` evidence 或提交 review。相关 journal focused test 为 5 passed，Host unavailable collector test 为 1 passed，证明的是边界和拒绝行为。Web 工作台的五面和 typed routes 已有组件测试，唯一真实运行预览仍是 ignored 的受控本地模型 fixture，当前没有真实安装包、真实 Provider、worker/helper 和浏览器断线回归的 L3 入口。上述结果分别记录为 P2/P3 的剩余证据缺口，不能关闭 IP14、IP15、IP17–IP24。
 
