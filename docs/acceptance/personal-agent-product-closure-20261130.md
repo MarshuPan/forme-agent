@@ -10,6 +10,8 @@
 
 `925734a` 完成 BrainReadiness 协议与正式 Web probe。`cargo fmt --all -- --check`、`cargo check -p forme-protocol -p forme-gateway --all-targets --locked`、protocol readiness 单测 2/2、Gateway 单测 104 passed/1 ignored、Web TypeScript/Vite build 和开发 Web lifecycle readiness 负向场景均通过。该实现只收紧状态判定和产品入口，没有新增 crate、依赖或脑事件。
 
+当前完整 core release audit 工件为 `target/product-closure-p0-current-head/core-brain-audit-current-363fd73/release-audit-52aadf9f6f355d696f2e807b014149d5ecd0df391901b6f2fd1b7624865b35ae.json`。本次 `release_tree`、`license_notice`、依赖、借用、原创性、验收工件、漏洞和生态威胁检查全部通过，`core_brain_closure` 仍因 C24 source mismatch 与 closure evidence invalid fail-closed。该审计退出码为 1，不能写成 core closure 或产品发布通过。
+
 ## 当前源码输入
 
 | 项目 | 当前值 |
