@@ -58,7 +58,14 @@ export function App() {
       } catch (problem) {
         if (!controller.signal.aborted) setIssue(problem instanceof Error ? problem.message : '产品状态暂不可用。');
       }
-      const next = await waitForCoreReady(() => api.runtime(), { signal: controller.signal });
+      await waitForCoreReady(async () => {
+        const readiness = await api.runtimeReadiness();
+        if (readiness.state !== 'ready') {
+          throw new ApiError(503, 'CoreNotReady', '主脑尚未完成就绪检查。');
+        }
+        return readiness;
+      }, { signal: controller.signal });
+      const next = await api.runtime();
       if (controller.signal.aborted) return;
       setRuntime(next); setIssue('');
       try { setProductStatus(await api.productStatus()); }

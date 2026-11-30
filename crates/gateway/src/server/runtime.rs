@@ -1,6 +1,12 @@
 //! HTTP runtime responsibilities; no independent runtime or writer.
 use super::*;
 
+struct ServingState {
+    admission: Arc<WorkAdmission>,
+    release_health: Option<super::release_health::ReleaseHealth>,
+    configuration_revision: Option<u64>,
+}
+
 pub(super) async fn shutdown_signal() -> p::Result<()> {
     #[cfg(unix)]
     {
@@ -145,6 +151,7 @@ where
             super::release_health::ReleaseHealth::new(readiness.clone(), &transport.token)
         })
         .transpose()?;
+    let configuration_revision = configuration_ack.as_ref().map(|ack| ack.revision);
     serve_with_admission_until(
         transport,
         runtime,
@@ -166,8 +173,11 @@ where
             Ok(())
         },
         shutdown,
-        Arc::new(admission),
-        release_health,
+        ServingState {
+            admission: Arc::new(admission),
+            release_health,
+            configuration_revision,
+        },
     )
     .await
 }
@@ -189,8 +199,11 @@ where
         lifecycle,
         on_bound,
         shutdown,
-        Arc::new(WorkAdmission::default()),
-        None,
+        ServingState {
+            admission: Arc::new(WorkAdmission::default()),
+            release_health: None,
+            configuration_revision: None,
+        },
     )
     .await
 }
@@ -201,8 +214,7 @@ async fn serve_with_admission_until<F, S>(
     lifecycle: GatewayLifecycleConfig,
     on_bound: F,
     shutdown: S,
-    admission: Arc<WorkAdmission>,
-    release_health: Option<super::release_health::ReleaseHealth>,
+    serving: ServingState,
 ) -> p::Result<()>
 where
     F: FnOnce(SocketAddr) -> p::Result<()>,
@@ -243,6 +255,7 @@ where
             "local gateway resolved to a non-loopback address".into(),
         ));
     }
+    let admission = serving.admission;
     let _close_on_drop = CloseAdmissionOnDrop(admission.clone());
     let state = Arc::new(HttpState {
         gateway,
@@ -254,7 +267,8 @@ where
         max_requests_per_minute: config.max_requests_per_minute,
         max_body_bytes: config.max_body_bytes,
         admission: admission.clone(),
-        release_health,
+        release_health: serving.release_health,
+        configuration_revision: serving.configuration_revision,
         web_bridge: super::web_bridge::WebBridgeState::open(
             config.install_ref.clone(),
             config.web_bridge_token.clone(),

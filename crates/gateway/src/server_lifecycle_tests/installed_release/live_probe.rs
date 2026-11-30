@@ -94,6 +94,7 @@ async fn listener(
         admission: Arc::new(WorkAdmission::default()),
         web_bridge: web_bridge::WebBridgeState::open(None, None, None, None, &owner).unwrap(),
         release_health: health,
+        configuration_revision: None,
     });
     state.admission.close().unwrap();
     let app = router(state.clone(), &fixture.gateway_config());

@@ -36,6 +36,14 @@ export interface RuntimeView {
   service_states: { schema_version: 1; name: string; status: string; reason: string | null }[];
   digest: string;
 }
+export type BrainReadinessState = 'ready' | 'unavailable' | 'blocking';
+export type BrainReadinessComponent = 'ready' | 'disabled' | 'unavailable' | 'blocking';
+export interface BrainReadiness {
+  schema_version: 1; state: BrainReadinessState; owner_digest: string; store_identity: string;
+  composition_digest: string; doctor_digest: string; config_revision: number | null;
+  model_profiles: string[]; provider: BrainReadinessComponent; worker: BrainReadinessComponent;
+  notification: BrainReadinessComponent; issue_refs: string[];
+}
 export type ProductState = 'unclaimed' | 'configuration_required' | 'starting' | 'ready' | 'degraded' | 'maintenance' | 'recovery_required' | 'stopped';
 export type CoreHealth = 'unconfigured' | 'stopped' | 'starting' | 'ready' | 'degraded' | 'unreachable';
 export interface HostStatus {

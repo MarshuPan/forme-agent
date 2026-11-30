@@ -50,6 +50,32 @@ pub(super) async fn verify(
         }
         assert!(!reply.body.contains(BRIDGE_TOKEN));
     }
+    let readiness_path = "/api/v1/brain/runtime/readiness";
+    assert_eq!(
+        request(address, "GET", readiness_path, vec![], String::new())
+            .await
+            .status,
+        401
+    );
+    let readiness = request(
+        address,
+        "GET",
+        readiness_path,
+        vec![("Cookie", cookie.into())],
+        String::new(),
+    )
+    .await;
+    assert_eq!(readiness.status, 200, "{}", readiness.body);
+    let readiness_view = readiness.json();
+    assert_eq!(readiness_view["schema_version"], 1);
+    assert_eq!(readiness_view["state"], "unavailable");
+    assert_eq!(readiness_view["config_revision"], serde_json::Value::Null);
+    assert!(readiness_view["issue_refs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|value| value == "product-configuration-unacknowledged"));
+    assert!(!readiness.body.contains(BRIDGE_TOKEN));
     let denied = request(
         address,
         "POST",

@@ -378,6 +378,7 @@ fn allowlisted_core_path(
     let (core_path, methods) = match segments.as_slice() {
         ["profile"] => ("/v1/profile".to_owned(), RouteMethods::Get),
         ["runtime", "manifest"] => ("/v1/runtime/manifest".to_owned(), RouteMethods::Get),
+        ["runtime", "readiness"] => ("/v1/runtime/readiness".to_owned(), RouteMethods::Get),
         ["runtime", "doctor"] => ("/v1/runtime/doctor".to_owned(), RouteMethods::Get),
         ["runs"] => ("/v1/runs".to_owned(), RouteMethods::GetPost),
         ["runs", run] => (format!("/v1/runs/{run}"), RouteMethods::Get),
@@ -460,6 +461,7 @@ fn allowlisted_core_path(
             "profile"
                 | "runtime"
                 | "manifest"
+                | "readiness"
                 | "doctor"
                 | "runs"
                 | "events"

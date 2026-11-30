@@ -158,6 +158,98 @@ pub(super) fn runtime_doctor_view(
     }
 }
 
+fn readiness_component(
+    states: &[RuntimeServiceState],
+    mut include: impl FnMut(&RuntimeServiceState) -> bool,
+) -> p::BrainReadinessComponent {
+    let matching = states.iter().filter(|state| include(state));
+    let mut disabled = false;
+    let mut ready = false;
+    let mut blocking = false;
+    for state in matching {
+        match state.status {
+            RuntimeServiceStatus::Blocking => blocking = true,
+            RuntimeServiceStatus::Ready => ready = true,
+            RuntimeServiceStatus::Disabled => disabled = true,
+            RuntimeServiceStatus::Unsupported => {}
+        }
+    }
+    if blocking {
+        p::BrainReadinessComponent::Blocking
+    } else if ready {
+        p::BrainReadinessComponent::Ready
+    } else if disabled {
+        p::BrainReadinessComponent::Disabled
+    } else {
+        p::BrainReadinessComponent::Unavailable
+    }
+}
+
+pub(super) fn runtime_readiness_view(
+    runtime: &forme_harness::ProductionRuntime,
+    configuration_revision: Option<u64>,
+) -> p::Result<p::BrainReadiness> {
+    let manifest = runtime.manifest();
+    let doctor = runtime.doctor();
+    let provider = readiness_component(&manifest.service_states, |state| {
+        state.name == "model-selection" || state.name.starts_with("model:")
+    });
+    let worker = readiness_component(&manifest.service_states, |state| {
+        matches!(
+            state.name.as_str(),
+            "file-backend"
+                | "shell-backend"
+                | "mcp-registry"
+                | "app-api-registry"
+                | "browser-backend"
+                | "computer-backend"
+                | "pty-backend"
+        )
+    });
+    let notification = readiness_component(&manifest.service_states, |state| {
+        state.name == "notification-backend"
+    });
+    let mut issue_refs = Vec::new();
+    if configuration_revision.is_none() {
+        issue_refs.push(p::ReasonRef("product-configuration-unacknowledged".into()));
+    }
+    if doctor.blocking {
+        issue_refs.push(p::ReasonRef("runtime-doctor-blocking".into()));
+    }
+    if provider != p::BrainReadinessComponent::Ready {
+        issue_refs.push(p::ReasonRef("provider-profile-unavailable".into()));
+    }
+    if worker == p::BrainReadinessComponent::Blocking {
+        issue_refs.push(p::ReasonRef("managed-worker-unavailable".into()));
+    }
+    if notification == p::BrainReadinessComponent::Blocking {
+        issue_refs.push(p::ReasonRef("notification-backend-unavailable".into()));
+    }
+    let state = if configuration_revision.is_none() {
+        p::BrainReadinessState::Unavailable
+    } else if doctor.blocking || provider != p::BrainReadinessComponent::Ready {
+        p::BrainReadinessState::Blocking
+    } else {
+        p::BrainReadinessState::Ready
+    };
+    let readiness = p::BrainReadiness {
+        schema_version: p::SchemaVersion(1),
+        state,
+        owner_digest: manifest.owner_digest.clone(),
+        store_identity: manifest.store_identity.clone(),
+        composition_digest: manifest.digest.clone(),
+        doctor_digest: doctor.digest,
+        config_revision: configuration_revision,
+        model_profiles: manifest.model_profiles.clone(),
+        provider,
+        worker,
+        notification,
+        issue_refs,
+    };
+    readiness.validate()?;
+    Ok(readiness)
+}
+
 pub(super) async fn runtime_manifest(
     State(state): State<Arc<HttpState>>,
     headers: HeaderMap,
@@ -172,6 +264,17 @@ pub(super) async fn runtime_doctor(
 ) -> Result<Json<RuntimeDoctorView>, ApiError> {
     state.authorize(&headers, false)?;
     Ok(Json(runtime_doctor_view(&state.runtime.doctor())))
+}
+
+pub(super) async fn runtime_readiness(
+    State(state): State<Arc<HttpState>>,
+    headers: HeaderMap,
+) -> Result<Json<p::BrainReadiness>, ApiError> {
+    state.authorize(&headers, false)?;
+    Ok(Json(runtime_readiness_view(
+        &state.runtime,
+        state.configuration_revision,
+    )?))
 }
 
 pub(super) async fn runtime_tick(

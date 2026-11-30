@@ -209,6 +209,7 @@ fn router(state: Arc<HttpState>, config: &GatewayServerConfig) -> Router {
             post(release_health::probe).layer(DefaultBodyLimit::max(4096)),
         )
         .route("/v1/runtime/manifest", get(runtime_manifest))
+        .route("/v1/runtime/readiness", get(runtime_readiness))
         .route(
             "/v1/web/session-fence",
             post(web_bridge::apply_session_fence),
@@ -303,6 +304,7 @@ struct HttpState {
     admission: Arc<WorkAdmission>,
     web_bridge: WebBridgeState,
     release_health: Option<release_health::ReleaseHealth>,
+    configuration_revision: Option<u64>,
 }
 
 struct RateWindow {
