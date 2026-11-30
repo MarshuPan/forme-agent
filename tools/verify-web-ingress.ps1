@@ -18,6 +18,7 @@ try {
         "proposals::web_unknown_proposal_preserves_exact_command_and_only_explicit_verification_forwards",
         "release_recovery::release_recovery_http_owner_csrf_reauthentication_and_closed_input_precede_host_io",
         "release_recovery::release_recovery_verification_is_separate_closed_owner_action_and_plain_maintenance_cannot_adjudicate",
+        "release_recovery::legacy_recovery_http_accepts_only_opaque_evidence_digest",
         "release_recovery::transport::release_recovery_http_forwards_only_session_owner_and_bound_request_after_password_then_reads_original"
     )
     $ErrorActionPreference = "Continue"
