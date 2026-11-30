@@ -7,4 +7,4 @@ publish.workspace = true
 
 [dependencies]
 forme-protocol = { path = "../protocol" }
-url = "=2.5.8"
+url = "=2.5.9"

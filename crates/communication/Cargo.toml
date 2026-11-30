@@ -9,4 +9,4 @@ publish.workspace = true
 forme-protocol = { path = "../protocol" }
 forme-policy = { path = "../policy" }
 forme-harness = { path = "../harness" }
-url = "=2.5.8"
+url = "=2.5.9"

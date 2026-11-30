@@ -48,7 +48,11 @@ impl BackupService {
         prepare_new_target(&target)?;
         let connection = read_only_connection(&source)?;
         connection
-            .backup(rusqlite::MAIN_DB, &target, None)
+            .backup(
+                rusqlite::MAIN_DB,
+                &target,
+                None::<fn(rusqlite::backup::Progress)>,
+            )
             .map_err(|_| p::Error("restore copy failed; inspect the original operation".into()))?;
         drop(connection);
         let before = self.manifest_for(&target)?;
