@@ -7,22 +7,22 @@
 | 项目 | 当前值 |
 | --- | --- |
 | branch | `main` |
-| source HEAD | `3bc661cb` (`docs(acceptance): reseal m5 receipt at current tree`) |
+| source HEAD | `c313781e` (`docs(acceptance): reseal m5 receipt after ledger update`) |
 | crate graph | 18 crates |
 | EventKind | 99，前 97 项保持严格前缀 |
-| M5 current-tree receipt | `sha256:80b4d87355afccb4138ef353380a0b920d759d240af7c8312d094c8700266d1f` |
+| M5 current-tree receipt | `sha256:f36a6cfd3a80347ddffeb8d551413cf928fe36cbcb5d65f6da1a66b4eb365877` |
 | M5 receipt directory | `docs/acceptance/m5-release-audit-artifacts/` |
 | M5 receipt verification | `PASS`，独立 `--verify` 和 `--compare` 已通过 |
 | Windows bundle | `target/product-bundles/forme-windows-x86_64-20261201-b0b8a59` |
 | Windows candidate | 本地开发签名回执见 `installed-product-windows-local-dev-signing-20261201.md` |
 
-`verify-m5.ps1` 在当前 clean HEAD `3bc661cb` 已执行到 workspace tests，但一次并发运行出现 `web::bootstrap::tests::setup_transport_preserves_typed_errors_and_rejects_unknown_reply_versions` 断言 `Unavailable` 而非 `InvalidInput`，脚本退出码为 1。对该精确测试立即重跑为 1 passed、0 failed，日志见 `target/product-closure-p0-current-head/gateway-bootstrap-targeted-3bc661cb.log`。因此本轮不宣称完整 M5 Final acceptance，需在修复或解释该非确定性失败后重跑整套脚本。
+`verify-m5.ps1` 在 clean HEAD `3bc661cb` 已执行到 workspace tests，但一次并发运行出现 `web::bootstrap::tests::setup_transport_preserves_typed_errors_and_rejects_unknown_reply_versions` 断言 `Unavailable` 而非 `InvalidInput`，脚本退出码为 1。对该精确测试立即重跑为 1 passed、0 failed，日志见 `target/product-closure-p0-current-head/gateway-bootstrap-targeted-3bc661cb.log`。因此本轮不宣称完整 M5 Final acceptance，需在修复或解释该非确定性失败后重跑整套脚本。
 
 ## P0 当前树证据
 
 | 检查 | 结果 | 证据 |
 | --- | --- | --- |
-| M5 release audit | `PASS` | `m5-release-audit-artifacts/release-audit-80b4d87355afccb4138ef353380a0b920d759d240af7c8312d094c8700266d1f.json` |
+| M5 release audit | `PASS` | `m5-release-audit-artifacts/release-audit-f36a6cfd3a80347ddffeb8d551413cf928fe36cbcb5d65f6da1a66b4eb365877.json` |
 | M5 audit source/release tree | `PASS` | `py -3 tools/m5_release_audit.py --verify docs/acceptance/m5-release-audit-artifacts` |
 | M5 audit comparison | `PASS` | `py -3 tools/m5_release_audit.py --compare <final-current-tree-output> docs/acceptance/m5-release-audit-artifacts` |
 | Full `verify-m5.ps1` | `FAIL` | `target/product-closure-p0-current-head/verify-m5-final-3bc661cb.log`，workspace gateway bootstrap test 1 项失败 |
@@ -38,7 +38,7 @@ C24 的当前 HEAD 实测使用正式 runner，三个文件摘要如下：`produ
 
 | 阶段 | 状态 | 当前事实和剩余门 |
 | --- | --- | --- |
-| P0 | `PARTIAL` | 当前 HEAD `3bc661cb` 的 A/B/C 为 47/50/36 Pass，D RuntimeOnly 为 Unverifiable。M5 current-tree audit 8/8 Pass，但完整 `verify-m5.ps1` 在 workspace gateway bootstrap 测试出现一次失败，core closure 仍因 C24 live Unavailable 保持 fail-closed。 |
+| P0 | `PARTIAL` | 当前 HEAD `c313781e` 的 A/B/C 为 47/50/36 Pass，D RuntimeOnly 为 Unverifiable。M5 current-tree audit 8/8 Pass，但完整 `verify-m5.ps1` 在 workspace gateway bootstrap 测试出现一次失败，core closure 仍因 C24 live Unavailable 保持 fail-closed。 |
 | P1 | `BLOCKED` | 已有 Host/Web 服务可达，Brain/updater 停止，当前候选未安装。正式签名信任、安装后 SCM、Owner、配置 acknowledgement、BrainReady 和真实 Provider 缺失 |
 | P2 | `BLOCKED` | legacy replay binding 修复已提交。真实历史档案 reader、安装 updater/worker/helper、备份密钥和 L3 恢复证据缺失 |
 | P3 | `BLOCKED` | Web 五面有组件门，未在 BrainReady、真实 Provider 和 claimed browser session 上联合回归 |
