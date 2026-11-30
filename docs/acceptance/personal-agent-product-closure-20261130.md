@@ -8,7 +8,7 @@
 | --- | --- |
 | 分支 | `main` |
 | P0 evidence source | `c36b13ec1cfae1e56452f11c721702fbbcc6caaa` |
-| Repository HEAD | `80301af` |
+| Repository HEAD (source baseline) | `cc7518c` |
 | Product code commit | `735cb82` |
 | Last clean audit tree | `cbfb79e`，工件路径见下文 |
 | P0 采集时工作树 | clean |
@@ -67,7 +67,9 @@ cargo run -p forme-harness --bin forme-core-brain-d-golden -- --live --out targe
 | P3 | BLOCKED | 正式 Web 工作台尚未在 BrainReady 和真实 Provider 条件下完成联合回归 |
 | P4 | NOT RUN | IP01 到 IP24 尚无一项可由当前证据关闭 |
 
-已安装实例基线保留在 `target/product-closure-p1p2-baseline-20261130`。该实例的业务 image 早于当前 HEAD，Host 和 Web 可达，Brain 与 updater 停止。产品组件门和 Web 组件门的结果只作为中间证据，不提升为 IP 通过。
+已安装实例基线保留在 `target/product-closure-p1p2-baseline-20261130`。该实例的业务 image 早于当前源码基线，Host 和 Web 可达，Brain 与 updater 停止。产品组件门和 Web 组件门的结果只作为中间证据，不提升为 IP 通过。
+
+本轮组件门已重新收口。`target/product-closure-p0-current-head/web-ingress-latest.log` 为 Web ingress 15/15 命名测试和进程 smoke PASS，`web-identity-latest.log` 为 25/25 PASS，`web-workbench-latest.log` 为 8 个组件场景 PASS，产品配置与 installed-host foundation 组件门 PASS。它们都明确标记 native installer、真实 Provider、claimed-session browser 和 IP01–IP24 为 NOT_RUN。Web ingress 验证脚本此前漏列 1 个 opaque legacy recovery 测试，已补齐并重跑通过。
 
 本轮已完成 legacy recovery 的 Host-only evidence seam、生产 checkpoint/history digest 读取、Host route、Gateway typed client 和 Web Apply/verify route。默认运行时仍注入 `UnavailableLegacyRecoveryEvidence`，因此没有历史档案 reader 时会 fail closed，不能生成 `Verified` evidence 或提交 review。相关 journal focused test 为 5 passed，Host unavailable collector test 为 1 passed，证明的是边界和拒绝行为。Web 工作台的五面和 typed routes 已有组件测试，唯一真实运行预览仍是 ignored 的受控本地模型 fixture，当前没有真实安装包、真实 Provider、worker/helper 和浏览器断线回归的 L3 入口。上述结果分别记录为 P2/P3 的剩余证据缺口，不能关闭 IP14、IP15、IP17–IP24。
 
@@ -75,7 +77,7 @@ cargo run -p forme-harness --bin forme-core-brain-d-golden -- --live --out targe
 
 1. 在正式 Web 中完成 Owner 登录并读取 installation、active release、pending operation、Brain 和 Provider 状态。
 2. 通过正式设置入口配置一个真实 Provider，完成 config acknowledgement、Brain start 和 BrainReady。
-3. 使用当前 `20261130-4832e17` bundle 走签名、安装或升级维护链，重新取得安装后 Host、Web、Brain、worker 和 helper 证据。
+3. 使用当前 `20261130-735cb82` bundle 走签名、安装或升级维护链，重新取得安装后 Host、Web、Brain、worker 和 helper 证据。
 4. 在同一源码、同一 Provider 配置下重跑 C24，只有六类任务各两次且独立 verifier 通过时才关闭 C24。
 5. 将当前 A、B、C、D 和新的 C24 工件捕获到正式 `docs/acceptance/core-brain-{a,b,c,d}-artifacts`，重新 assemble、verify 和 release audit。
 6. 按 IP01 到 IP24 逐项记录 source commit、release digest、OS、服务状态、事件序列、stream watermark、反向场景和证据摘要。
