@@ -8,7 +8,7 @@
 | --- | --- |
 | 分支 | `main` |
 | Source baseline | `4832e1783ef755168c28989521974bb71366cde4` |
-| 工作树 | clean |
+| 采集时工作树 | clean |
 | crate 图 | 18 crates |
 | EventKind | 99，前 97 个保持严格前缀 |
 | workspace contract | PASS |
@@ -16,6 +16,8 @@
 | bundle 状态 | unsigned，native installation not performed，release_ready false |
 
 当前源码对应的 release audit 位于 `target/product-closure-p0-20261130-r2/core-brain-current-audit-main-clean`。release tree、license/NOTICE、direct dependencies、borrowing records、upstream copy、acceptance artifact scan、vulnerability audit 和 ecosystem threat profile 均通过。core brain closure 仍失败，原因是仓库内 C24 product-golden 与当前源码不匹配，四波 closure inventory 仍绑定历史源码。之后的 `d726bab` 只增加本文档，未改变 crates、tools、Cargo.toml 或 Cargo.lock，因此运行证据仍以源码基线绑定。
+
+当前工作树另有并发进程留下的 `docs/acceptance/installed-product-implementation-progress.md` 修改和 macOS workflow 文档，未纳入本次提交或当前证据。
 
 ## P0 当前证据
 
