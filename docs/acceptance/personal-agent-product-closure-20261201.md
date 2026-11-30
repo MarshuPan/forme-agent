@@ -7,10 +7,10 @@
 | 项目 | 当前值 |
 | --- | --- |
 | branch | `main` |
-| source HEAD | `b0b8a59a6b68badb9583afb2b8f18613513029ad` |
+| source HEAD | `442aebea7405f8a6ed1921a3ed190782097bee3f` |
 | crate graph | 18 crates |
 | EventKind | 99，前 97 项保持严格前缀 |
-| M5 current-tree receipt | `sha256:0354a55324c604196d34d2da7aa9444edcaf0e45b9a9eb3f0c4210e8684d0b33` |
+| M5 current-tree receipt | `sha256:38fcfd6f5e68998b7707eb6b23ebf2de0e7fe579dff78b50ca914fb4152f6e88` |
 | M5 receipt directory | `docs/acceptance/m5-release-audit-artifacts/` |
 | M5 receipt verification | `PASS`，独立 `--verify` 和 `--compare` 已通过 |
 | Windows bundle | `target/product-bundles/forme-windows-x86_64-20261201-b0b8a59` |
@@ -22,9 +22,9 @@
 
 | 检查 | 结果 | 证据 |
 | --- | --- | --- |
-| M5 release audit | `PASS` | `m5-release-audit-artifacts/release-audit-0354a55324c604196d34d2da7aa9444edcaf0e45b9a9eb3f0c4210e8684d0b33.json` |
+| M5 release audit | `PASS` | `m5-release-audit-artifacts/release-audit-38fcfd6f5e68998b7707eb6b23ebf2de0e7fe579dff78b50ca914fb4152f6e88.json` |
 | M5 audit source/release tree | `PASS` | `py -3 tools/m5_release_audit.py --verify docs/acceptance/m5-release-audit-artifacts` |
-| M5 audit comparison | `PASS` | `py -3 tools/m5_release_audit.py --compare target/product-closure-p0-current-head/m5-audit-b0b8a59-run docs/acceptance/m5-release-audit-artifacts` |
+| M5 audit comparison | `PASS` | `py -3 tools/m5_release_audit.py --compare <final-current-tree-output> docs/acceptance/m5-release-audit-artifacts` |
 | focused P2 replay regression | `PASS` | `cargo test -p forme-execution --lib --locked`，182 passed，1 ignored |
 | release compilation | `PASS` | `cargo build --locked --release --workspace --bins`，37 crates compiled |
 | C24 live | `UNVERIFIABLE` | `target/product-closure-p0-current-head/c24-live-2835be4`，runner exit 2，六类任务均 `unverifiable=1` |
@@ -36,7 +36,7 @@ C24 的当前 HEAD 实测使用正式 runner，三个文件摘要如下：`produ
 
 | 阶段 | 状态 | 当前事实和剩余门 |
 | --- | --- | --- |
-| P0 | `BLOCKED` | M5 audit 和 release compilation 已通过，当前 core A/B/C/D receipt 需重封到 `b0b8a59`，完整 M5 需在最终 clean tree 重跑，C24 仍不可验证 |
+| P0 | `PARTIAL` | 当前 HEAD `442aebea` 的 A/B/C 为 47/50/36 Pass，D RuntimeOnly 为 Unverifiable。M5 current-tree audit 8/8 Pass，core closure 仍因 C24 live Unavailable 保持 fail-closed。 |
 | P1 | `BLOCKED` | 已有 Host/Web 服务可达，Brain/updater 停止，当前候选未安装。正式签名信任、安装后 SCM、Owner、配置 acknowledgement、BrainReady 和真实 Provider 缺失 |
 | P2 | `BLOCKED` | legacy replay binding 修复已提交。真实历史档案 reader、安装 updater/worker/helper、备份密钥和 L3 恢复证据缺失 |
 | P3 | `BLOCKED` | Web 五面有组件门，未在 BrainReady、真实 Provider 和 claimed browser session 上联合回归 |
