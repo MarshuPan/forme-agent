@@ -56,7 +56,7 @@ M2 不新增内部 crate，也不新增内部依赖边。
 | `memory` | C 波 goal/artifact、hot/cold/sync projection 和 candidate lineage。 | store 仍唯一事实源。 |
 | `store` | C 波 expected-version/CAS、sync cursor、tier projection。 | 不接受 adapter 直写。 |
 
-M2-A 的直接第三方实现候选固定在 driver 边界：`headless_chrome = 1.0.22`（MIT）、`enigo = 0.6.1`（MIT）、`xcap = 0.9.6`（Apache-2.0）、`portable-pty = 0.9.0`（MIT）；URL 边界校验使用 `url = 2.5.9`（MIT OR Apache-2.0，与 headless_chrome 1.0.22 的解析依赖一致），不以字符串前缀代替 origin 解析。Cargo 必须精确 pin，借助公开 API 自主实现 adapter，不复制示例、错误文案或 fixture；正式记录进入 `docs/compliance/third-party-dependencies.md`。
+M2-A 的直接第三方实现候选固定在 driver 边界：`headless_chrome = 1.0.22`（MIT）、`enigo = 0.6.1`（MIT）、`xcap = 0.9.11`（Apache-2.0）、`portable-pty = 0.9.0`（MIT）；URL 边界校验使用 `url = 2.5.9`（MIT OR Apache-2.0，与 headless_chrome 1.0.22 的解析依赖一致），不以字符串前缀代替 origin 解析。Cargo 必须精确 pin，借助公开 API 自主实现 adapter，不复制示例、错误文案或 fixture；正式记录进入 `docs/compliance/third-party-dependencies.md`。
 
 ## 3. M2 协议增量
 
