@@ -14,10 +14,14 @@
 | workspace contract | PASS |
 | Windows bundle | `20261130-4832e17` |
 | bundle 状态 | unsigned，native installation not performed，release_ready false |
+| local-dev signed bundle | `target/product-bundles/forme-windows-x86_64-20261130-4832e17-signed-local-dev-20261130` |
+| local-dev 离线验签 | PASS，release digest `sha256:75b9a8824b8b7e39140dfabdb6fe14b707f9eb9d81e6a35eb2c4675038a98391` |
 
 当前源码对应的 release audit 位于 `target/product-closure-p0-20261130-r2/core-brain-current-audit-main-clean`。release tree、license/NOTICE、direct dependencies、borrowing records、upstream copy、acceptance artifact scan、vulnerability audit 和 ecosystem threat profile 均通过。core brain closure 仍失败，原因是仓库内 C24 product-golden 与当前源码不匹配，四波 closure inventory 仍绑定历史源码。之后的 `d726bab` 只增加本文档，未改变 crates、tools、Cargo.toml 或 Cargo.lock，因此运行证据仍以源码基线绑定。
 
 当前工作树另有并发进程留下的 `docs/acceptance/installed-product-implementation-progress.md` 修改和 macOS workflow 文档，未纳入本次提交或当前证据。
+
+local-dev 签名回执位于 `target/product-closure-p1p2-baseline-20261130/windows-signed-bundle-current.json`。信任根仍是本机开发信任根，原生包签名和安装状态继续为未执行。
 
 ## P0 当前证据
 
