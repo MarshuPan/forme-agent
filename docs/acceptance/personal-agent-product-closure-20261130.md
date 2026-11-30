@@ -7,9 +7,10 @@
 | 项目 | 当前值 |
 | --- | --- |
 | 分支 | `main` |
-| P0 evidence source baseline | `4832e1783ef755168c28989521974bb71366cde4` |
-| Product code HEAD | `735cb82` |
-| Release audit tree | `cbd9261`，之后仅追加本验收文档更新 |
+| P0 evidence source | `c36b13ec1cfae1e56452f11c721702fbbcc6caaa` |
+| Repository HEAD | `c36b13e` |
+| Product code commit | `735cb82` |
+| Release audit tree | `c36b13e` 之前的代码审计已通过，A/B/C 工件刷新后需在干净提交树复跑 |
 | 采集时工作树 | clean |
 | crate 图 | 18 crates |
 | EventKind | 99，前 97 个保持严格前缀 |
@@ -23,26 +24,26 @@
 | local-dev signed bundle | `target/product-bundles/forme-windows-x86_64-20261130-735cb82-signed-local-dev-20261130` |
 | local-dev 离线验签 | PASS，release digest `sha256:d9544dd47e7262d81deb9a08421db9d5748656739fce2f4d0289e06fd961e2f1` |
 
-当前产品代码对应的 release audit 已在 clean tree `cbd9261` 上生成，结果为 release tree、license/NOTICE、依赖、借用、原创性、验收工件、漏洞和威胁画像全部 PASS。core brain closure 仍受真实 Provider C24 Unavailable 和历史 closure inventory 阻断。P0 四波工件仍绑定 `4832e17`，本报告不把它们归因给当前产品代码。
+当前代码审计在工件刷新前的 clean tree 上通过了 release tree、license/NOTICE、依赖、借用、原创性、验收工件、漏洞和威胁画像检查。A/B/C 工件现已重新绑定当前 HEAD，提交后会再次执行 clean-tree release audit。core brain closure 仍受真实 Provider C24 Unavailable 和 D 波历史 live inventory 阻断。
 
 当前代码质量门回执为 `cargo fmt --all -- --check`、workspace check、workspace test（1148 passed，15 ignored）、strict Clippy、`py -3 tools/code-quality.py` 和 `bash tools/compliance-doctor.sh` 全部 PASS。workspace test 包含本轮新增的 opaque recovery transport 边界测试。
 
-当前工作树另有并发进程留下的 `docs/acceptance/installed-product-implementation-progress.md` 修改和 macOS workflow 文档，未纳入本次提交或当前证据。
+当前阶段只更新 A/B/C 的正式证据工件和本验收台账。D 的旧 live 工件保留原样，避免把 RuntimeOnly 结果冒充 C24。
 
 当前 HEAD 的 bundle 与安装候选回执分别位于 `target/product-closure-p1p2-baseline-20261130/windows-signed-bundle-head-735cb82.json`、`target/product-bundles/forme-windows-x86_64-20261130-735cb82-package/native-build-receipt.json` 和 `target/product-bundles/forme-windows-x86_64-20261130-735cb82-package/artifacts/forme-0.1.0-windows-x86_64-local-dev-signed.exe.signing-receipt.json`。签名使用本机开发证书和信任根，安装状态仍为未执行，候选的 `release_ready` 仍为 false。
 
 ## P0 当前证据
 
-四波运行证据均在 `4832e1783ef755168c28989521974bb71366cde4` 重新采集，统一输入摘要为 `sha256:36cb168e4c2452c4d935861191610c090b98ecfaa9e923743a500df150737b45`。随后加入 Host recovery seam 和 Gateway/Web boundary code，当前 HEAD 为 `735cb82`，因此这些 P0 波次不能作为当前 HEAD 的 release receipt。
+A、B、C 和 D RuntimeOnly 已在当前 HEAD 重新采集，A/B/C 工件已经写回正式 acceptance 目录并通过独立 `verify-wave`。统一源码输入为 `c36b13ec1cfae1e56452f11c721702fbbcc6caaa`。
 
 | 波次 | 场景数 | 通过 | 失败 | 证据目录 |
 | --- | ---: | ---: | ---: | --- |
-| A | 47 | 47 | 0 | `target/product-closure-p0-20261130-r2/core-brain-wave-current/a` |
-| B | 50 | 50 | 0 | `target/product-closure-p0-20261130-r2/core-brain-wave-current/b` |
-| C | 36 | 36 | 0 | `target/product-closure-p0-20261130-r2/core-brain-wave-current/c` |
-| D RuntimeOnly | 71 | 71 | 0 | `target/product-closure-p0-20261130-r2/core-brain-wave-current/d` |
+| A | 47 | 47 | 0 | `docs/acceptance/core-brain-a-artifacts` |
+| B | 50 | 50 | 0 | `docs/acceptance/core-brain-b-artifacts` |
+| C | 36 | 36 | 0 | `docs/acceptance/core-brain-c-artifacts` |
+| D RuntimeOnly | 71 | 71 | 0 | `target/product-closure-p0-current-head/d` |
 
-四波共 204 个场景绑定旧源码基线。D RuntimeOnly 只证明实现、治理和恢复场景可重放，不能代替 C24 真实 Provider 任务，也不能覆盖本次新增的 recovery seam。
+四波共 204 个场景均为零失败、零忽略。D RuntimeOnly 只证明实现、治理和恢复场景可重放，不能代替 C24 真实 Provider 任务，也不能覆盖安装后产品链路。
 
 当前 C24 真实任务命令为：
 
@@ -56,7 +57,7 @@ cargo run -p forme-harness --bin forme-core-brain-d-golden -- --live --out targe
 
 | 阶段 | 当前状态 | 可审计事实 |
 | --- | --- | --- |
-| P0 | 部分通过，receipt open | 当前质量与四波运行证据已重采，core closure 仍受 C24 和历史 inventory 阻断 |
+| P0 | 部分通过，receipt open | 当前 HEAD 的 A/B/C 已 sealed 并写回，D 仍只有 RuntimeOnly，core closure 仍受 C24 和正式 D inventory 阻断 |
 | P1 | BLOCKED | 当前源码已完成 Inno Setup 编译和本机开发证书 Authenticode 观察，正式信任、原生安装、BrainReady 与真实 Provider 尚未取得 |
 | P2 | BLOCKED | Host-only legacy recovery seam 已实现并通过拒绝测试，安装 updater、worker、desktop helper、历史档案 reader 和真实恢复链尚未取得 L3 证据 |
 | P3 | BLOCKED | 正式 Web 工作台尚未在 BrainReady 和真实 Provider 条件下完成联合回归 |
