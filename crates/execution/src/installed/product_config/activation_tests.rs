@@ -401,6 +401,41 @@ fn running_brain_is_starting_until_current_configuration_is_acknowledged() {
 }
 
 #[test]
+fn managed_status_never_promotes_ack_without_brain_readiness_fact() {
+    let (directory, _path, store) = fixture();
+    let config = Arc::new(store);
+    let readiness_path = directory.path().join("config/brain-readiness.json");
+    let host = broker(directory.path(), config, Services::default())
+        .with_brain_readiness_path(readiness_path);
+    let auth = host.authenticate_web_configuration(WEB).unwrap();
+
+    host.apply_configuration(&auth, patch("save:readiness-fact", 0))
+        .unwrap();
+
+    let acknowledgement = p::ProductConfigAcknowledgement {
+        schema_version: p::SchemaVersion(1),
+        install_ref: "install:config-test".into(),
+        revision: 1,
+        data_identity: None,
+    };
+    let acknowledgement_path = directory.path().join("config/ack.json");
+    storage::publish(
+        &acknowledgement_path,
+        &storage::encode(&acknowledgement).unwrap(),
+    )
+    .unwrap();
+
+    let status_auth = host.authenticate(ADMIN).unwrap();
+    let status = host.status(&status_auth).unwrap();
+    assert_eq!(status.core_health, p::CoreHealth::Starting);
+    assert_eq!(status.product_state, p::ProductState::Starting);
+    assert!(status
+        .issue_refs
+        .iter()
+        .any(|issue| issue == super::super::ISSUE_CORE_READINESS_UNAVAILABLE));
+}
+
+#[test]
 fn v2_configuration_reconciliation_failure_is_visible_without_losing_saved_configuration() {
     let (directory, _path, store) = fixture();
     let services = Services {
