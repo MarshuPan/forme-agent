@@ -1,0 +1,61 @@
+# forme Personal Agent 产品闭合当前验收
+
+日期为 2026-12-01。本台账按 `docs/prd/27-personal-agent-product-closure-program.md` 记录当前树的可审计事实。状态只取 `PASS`、`FAIL`、`UNVERIFIABLE`、`NOT_RUN` 和 `BLOCKED`。旧 receipt、组件测试和开发服务不提升产品阶段状态。
+
+## 当前源码和产品候选
+
+| 项目 | 当前值 |
+| --- | --- |
+| branch | `main` |
+| source HEAD | `b0b8a59a6b68badb9583afb2b8f18613513029ad` |
+| crate graph | 18 crates |
+| EventKind | 99，前 97 项保持严格前缀 |
+| M5 current-tree receipt | `sha256:0354a55324c604196d34d2da7aa9444edcaf0e45b9a9eb3f0c4210e8684d0b33` |
+| M5 receipt directory | `docs/acceptance/m5-release-audit-artifacts/` |
+| M5 receipt verification | `PASS`，独立 `--verify` 和 `--compare` 已通过 |
+| Windows bundle | `target/product-bundles/forme-windows-x86_64-20261201-b0b8a59` |
+| Windows candidate | 本地开发签名回执见 `installed-product-windows-local-dev-signing-20261201.md` |
+
+最近一次 M5 全量脚本在 `b0b8a59` 之前运行时，S22 的临时 Git fixture 继承了空 `GIT_CONFIG_VALUE_0`，随后旧源码在 M2 阶段出现 replay 修复编译错误。环境变量已在当前进程清除，P2 replay binding 修复已提交并通过 targeted execution tests。完整 `verify-m5.ps1` 需要在本台账和 core 波次全部绑定当前 HEAD 后重新执行，旧日志不作为当前 Final receipt。
+
+## P0 当前树证据
+
+| 检查 | 结果 | 证据 |
+| --- | --- | --- |
+| M5 release audit | `PASS` | `m5-release-audit-artifacts/release-audit-0354a55324c604196d34d2da7aa9444edcaf0e45b9a9eb3f0c4210e8684d0b33.json` |
+| M5 audit source/release tree | `PASS` | `py -3 tools/m5_release_audit.py --verify docs/acceptance/m5-release-audit-artifacts` |
+| M5 audit comparison | `PASS` | `py -3 tools/m5_release_audit.py --compare target/product-closure-p0-current-head/m5-audit-b0b8a59-run docs/acceptance/m5-release-audit-artifacts` |
+| focused P2 replay regression | `PASS` | `cargo test -p forme-execution --lib --locked`，182 passed，1 ignored |
+| release compilation | `PASS` | `cargo build --locked --release --workspace --bins`，37 crates compiled |
+| C24 live | `UNVERIFIABLE` | `target/product-closure-p0-current-head/c24-live-2835be4`，runner exit 2，六类任务均 `unverifiable=1` |
+| core release audit | `BLOCKED` | 当前正式 core audit 仍要求 current-source C24 和完整 closure inventory |
+
+C24 的当前 HEAD 实测使用正式 runner，三个文件摘要如下：`product-golden.json` `sha256:fce526ac6b05d355307b1fbde1bfb6743e430f1b475b67659dc36b896be58d3a`、`score.json` `sha256:f761575e6b75a5be8bb6c9e5c3bb50f2b4b550e881f474c445c1c0828715aafd`、`report.txt` `sha256:1ff14e405616a69dc5a5abe164bdbff3e8bf5192737b6af b2e9a6b7aa9f355dd`。该 runner 发现 Process、User 和 Machine 层均没有可用 `FORME_MODEL_*` 配置，因此保持不可验证，没有伪造成功。
+
+## P1–P4 事实台账
+
+| 阶段 | 状态 | 当前事实和剩余门 |
+| --- | --- | --- |
+| P0 | `BLOCKED` | M5 audit 和 release compilation 已通过，当前 core A/B/C/D receipt 需重封到 `b0b8a59`，完整 M5 需在最终 clean tree 重跑，C24 仍不可验证 |
+| P1 | `BLOCKED` | 已有 Host/Web 服务可达，Brain/updater 停止，当前候选未安装。正式签名信任、安装后 SCM、Owner、配置 acknowledgement、BrainReady 和真实 Provider 缺失 |
+| P2 | `BLOCKED` | legacy replay binding 修复已提交。真实历史档案 reader、安装 updater/worker/helper、备份密钥和 L3 恢复证据缺失 |
+| P3 | `BLOCKED` | Web 五面有组件门，未在 BrainReady、真实 Provider 和 claimed browser session 上联合回归 |
+| P4 | `NOT_RUN` | IP01–IP24 没有可由当前 L3 证据关闭的项目 |
+
+当前安装实例只读状态为 `forme-host=Running/Automatic`、`forme-web=Running/Automatic`、`forme-brain=Stopped/Manual`、`forme-release-updater=Stopped/Manual`。实例 image 为旧的 `forme-windows-x86_64-20261109-36f8662-dev`，与当前候选不同。Product URL `http://127.0.0.1:18765/` 可达并显示登录页，登录、Provider key 和安装器操作仍待 Owner 在同一实例中完成。
+
+## P2 运行恢复结论
+
+本轮修复 `b0b8a59` 让已有 legacy review 的 Apply replay 绑定完整原始请求。重放现在同时校验 request digest、review id、original operation id、idempotency key、expected revision、requested deadline、owner 和 evidence digest，并先校验已存 request 自身 digest。focused execution library tests 为 182 passed、1 ignored。
+
+生产 legacy collector 仍是 `UnavailableLegacyRecoveryEvidence`。仓库没有可受信任的历史档案 reader、输入 archive schema/path、publisher 或当前安装实例兼容证明。正式 reader 设计还必须保留首次 evidence 采集时的 journal checkpoint，不能在 intent 后简单重读 current head。IP14、IP15 和 Unknown 恢复矩阵继续保持 `BLOCKED`。
+
+## 下一步顺序
+
+1. 重封当前 `b0b8a59` 的 A/B/C/D RuntimeOnly artifacts，并独立 verify wave 和 closure inventory。
+2. 将本台账、签名候选回执和当前 receipt 固化后，运行无外部 Git 配置变量的完整 `verify-m5.ps1`。
+3. 在正式产品设置入口完成 Owner 登录、真实 Provider profile、配置 acknowledgement、Brain start 和 BrainReady。
+4. 由受保护 Host 读取 installation binding、active release、pending operation 和 updater capability 后，绑定当前签名候选并取得一次性操作确认。
+5. 在同一 release、Provider、owner 和安装实例上逐项执行 IP01–IP24，保存事件序列、stream watermark、反向场景、OS 服务状态、浏览器结果和证据 hash。
+
+在正式信任、安装后身份、真实 Provider、历史档案 reader 和 L3 联合证据到齐前，产品状态保持“核心内核已闭合，产品化进行中”。
