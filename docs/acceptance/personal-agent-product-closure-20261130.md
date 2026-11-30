@@ -17,7 +17,7 @@
 | Windows native installer candidate | `target/product-bundles/forme-windows-x86_64-20261130-4832e17-package/artifacts/forme-0.1.0-windows-x86_64.exe` |
 | native compilation | PASS，pinned Inno Setup 6.6.1，artifact SHA-256 `2d65658ea5023013b8fa108bc31e7cca73b42cb1ce83baf2071d388ba12a0b7d` |
 | local-dev Authenticode installer | `target/product-bundles/forme-windows-x86_64-20261130-4832e17-package/artifacts/forme-0.1.0-windows-x86_64-local-dev-signed.exe` |
-| local-dev Authenticode | PASS，`Valid/trusted`，signed SHA-256 `5e7a978a821bb7168caf50c1e40099e7c037979662bca17821fc210b24e4957c` |
+| local-dev Authenticode | PASS，`Valid/trusted`，signed SHA-256 `5e7a978a821bb7168caf50c1e40099e7c037979662bca17821fc210b24e4957c`，独立观察 `target/product-closure-p1p2-baseline-20261130/windows-installer-authenticode-current.json` |
 | local-dev signed bundle | `target/product-bundles/forme-windows-x86_64-20261130-4832e17-signed-local-dev-20261130` |
 | local-dev 离线验签 | PASS，release digest `sha256:75b9a8824b8b7e39140dfabdb6fe14b707f9eb9d81e6a35eb2c4675038a98391` |
 
