@@ -90,7 +90,7 @@ try {
         "url" = "=2.5.9"
         "ureq" = "=3.3.0"
         "enigo" = "=0.6.1"
-        "xcap" = "=0.9.6"
+        "xcap" = "=0.9.11"
     }
     foreach ($name in $expectedPins.Keys) {
         $dependency = @($execution.dependencies | Where-Object { $_.name -ceq $name })
