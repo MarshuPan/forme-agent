@@ -1,14 +1,14 @@
 # forme Personal Agent 产品闭合当前验收
 
-日期为 2026-11-30。本文记录 `docs/prd/27-personal-agent-product-closure-program.md` 在当前源码树上的实测状态。产品闭合仍按 P0 到 P4 顺序推进，历史 receipt 不参与当前结论。
+日期为 2026-12-01，延续 2026-11-30 台账。本文记录 `docs/prd/27-personal-agent-product-closure-program.md` 在当前源码树上的实测状态。产品闭合仍按 P0 到 P4 顺序推进，历史 receipt 不参与当前结论。
 
 ## 当前源码输入
 
 | 项目 | 当前值 |
 | --- | --- |
 | 分支 | `main` |
-| P0 evidence source | `c36b13ec1cfae1e56452f11c721702fbbcc6caaa` |
-| Repository HEAD (source baseline) | `cc7518c` |
+| P0 evidence source | `6306fbbfe8505a7bcd59b8cd018119636ba60247` |
+| Repository HEAD (source baseline) | `6306fbb` |
 | Product code commit | `735cb82` |
 | Last clean audit tree | `cbfb79e`，工件路径见下文 |
 | P0 采集时工作树 | clean |
@@ -26,7 +26,7 @@
 
 最近一次 clean tree `cbfb79e` 上的 release/M5 audit 已通过 release tree、license/NOTICE、依赖、借用、原创性、验收工件、漏洞和威胁画像检查。随后只有本验收台账发生文档更新。core brain closure 仍受真实 Provider C24 Unavailable 和 D 波历史 live inventory 阻断。
 
-当前代码质量门回执为 `cargo fmt --all -- --check`、workspace check、workspace test（1148 passed，15 ignored）、strict Clippy、`py -3 tools/code-quality.py` 和 `bash tools/compliance-doctor.sh` 全部 PASS。workspace test 包含本轮新增的 opaque recovery transport 边界测试。
+当前代码质量门回执为 `cargo fmt --all -- --check`、workspace check、workspace test（1148 passed，15 ignored）、strict Clippy、`py -3 tools/code-quality.py`、`bash tools/compliance-doctor.sh` 和 `cargo audit` 全部 PASS。workspace test 包含本轮新增的 opaque recovery transport 边界测试。当前基线将 xcap 固定到 0.9.11、rustix 固定到 1.1.6，并刷新 xcb/Wayland/sha2 传递依赖，M2 18-crate/no-new-edge 门同步通过。
 
 当前阶段只更新 A/B/C 的正式证据工件和本验收台账。D 的旧 live 工件保留原样，避免把 RuntimeOnly 结果冒充 C24。
 
@@ -36,7 +36,7 @@
 
 ## P0 当前证据
 
-A、B、C 和 D RuntimeOnly 已在当前 HEAD 重新采集，A/B/C 工件已经写回正式 acceptance 目录并通过独立 `verify-wave`。统一源码输入为 `c36b13ec1cfae1e56452f11c721702fbbcc6caaa`。
+A、B、C 和 D RuntimeOnly 已在当前源码基线重新采集，A/B/C 工件已经写回正式 acceptance 目录并通过独立 `verify-wave`。统一源码输入为 `6306fbbfe8505a7bcd59b8cd018119636ba60247`，输入摘要为 `sha256:657bd01527117b21d0be666146f288779d8ac2aac60e04179c4e0c02aec8754e`。
 
 | 波次 | 场景数 | 通过 | 失败 | 证据目录 |
 | --- | ---: | ---: | ---: | --- |
@@ -55,7 +55,7 @@ cargo run -p forme-harness --bin forme-core-brain-d-golden -- --live --out targe
 
 本次结果为 `Unavailable`，进程退出码为 2，六类任务均 `unverifiable=1`，实际试验次数为 0。原因是当前验收进程没有可用的真实 Provider 配置。该结果被保留为不可验证证据，没有升级为通过。
 
-最新一次当前 HEAD 绑定的不可用工件位于 `target/product-closure-p0-current-head/c24-live-a3488f6`，其中 `product-golden.json`、`score.json` 和 `report.txt` 的 `source_commit` 为 `a3488f62198249b7a63c88786da67405271061f4`。
+最新一次真实 Provider 不可用工件仍位于 `target/product-closure-p0-current-head/c24-live-a3488f6`，其中 `product-golden.json`、`score.json` 和 `report.txt` 的 `source_commit` 为 `a3488f62198249b7a63c88786da67405271061f4`。本次新基线只重封 A/B/C/D RuntimeOnly，未把 C24 unavailable 升级为通过。
 
 ## P1 到 P4 台账
 
