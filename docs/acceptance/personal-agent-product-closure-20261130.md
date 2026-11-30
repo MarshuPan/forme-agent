@@ -9,7 +9,7 @@
 | 分支 | `main` |
 | P0 evidence source baseline | `4832e1783ef755168c28989521974bb71366cde4` |
 | Product code HEAD | `735cb82` |
-| Current repository HEAD | `7008018`，本次提交仅更新验收文档 |
+| Release audit tree | `cbd9261`，之后仅追加本验收文档更新 |
 | 采集时工作树 | clean |
 | crate 图 | 18 crates |
 | EventKind | 99，前 97 个保持严格前缀 |
