@@ -10,7 +10,7 @@
 | P0 evidence source | `c36b13ec1cfae1e56452f11c721702fbbcc6caaa` |
 | Repository HEAD | `c36b13e` |
 | Product code commit | `735cb82` |
-| Release audit tree | `c36b13e` 之前的代码审计已通过，A/B/C 工件刷新后需在干净提交树复跑 |
+| Release audit tree | `cbfb79e` 上已完成 clean-tree release/M5 audit，工件路径见下文 |
 | 采集时工作树 | clean |
 | crate 图 | 18 crates |
 | EventKind | 99，前 97 个保持严格前缀 |
@@ -24,13 +24,15 @@
 | local-dev signed bundle | `target/product-bundles/forme-windows-x86_64-20261130-735cb82-signed-local-dev-20261130` |
 | local-dev 离线验签 | PASS，release digest `sha256:d9544dd47e7262d81deb9a08421db9d5748656739fce2f4d0289e06fd961e2f1` |
 
-当前代码审计在工件刷新前的 clean tree 上通过了 release tree、license/NOTICE、依赖、借用、原创性、验收工件、漏洞和威胁画像检查。A/B/C 工件现已重新绑定当前 HEAD，提交后会再次执行 clean-tree release audit。core brain closure 仍受真实 Provider C24 Unavailable 和 D 波历史 live inventory 阻断。
+当前 clean tree 上的 release/M5 audit 已通过 release tree、license/NOTICE、依赖、借用、原创性、验收工件、漏洞和威胁画像检查。core brain closure 仍受真实 Provider C24 Unavailable 和 D 波历史 live inventory 阻断。
 
 当前代码质量门回执为 `cargo fmt --all -- --check`、workspace check、workspace test（1148 passed，15 ignored）、strict Clippy、`py -3 tools/code-quality.py` 和 `bash tools/compliance-doctor.sh` 全部 PASS。workspace test 包含本轮新增的 opaque recovery transport 边界测试。
 
 当前阶段只更新 A/B/C 的正式证据工件和本验收台账。D 的旧 live 工件保留原样，避免把 RuntimeOnly 结果冒充 C24。
 
 当前 HEAD 的 bundle 与安装候选回执分别位于 `target/product-closure-p1p2-baseline-20261130/windows-signed-bundle-head-735cb82.json`、`target/product-bundles/forme-windows-x86_64-20261130-735cb82-package/native-build-receipt.json` 和 `target/product-bundles/forme-windows-x86_64-20261130-735cb82-package/artifacts/forme-0.1.0-windows-x86_64-local-dev-signed.exe.signing-receipt.json`。签名使用本机开发证书和信任根，安装状态仍为未执行，候选的 `release_ready` 仍为 false。
+
+当前 clean-tree audit 工件位于 `target/product-closure-p0-current-head/release-audit-clean-cbfb79e` 和 `target/product-closure-p0-current-head/m5-audit-clean-cbfb79e`，两个工件均已独立 `--verify`。
 
 ## P0 当前证据
 
