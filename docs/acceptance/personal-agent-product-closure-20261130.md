@@ -10,6 +10,8 @@
 
 `925734a` 完成 BrainReadiness 协议与正式 Web probe。当前树的 `cargo fmt --all -- --check`、`cargo check --workspace --all-targets --locked`、workspace test（1150 passed，15 ignored）、strict Clippy、protocol readiness 单测 2/2、Gateway 单测 104 passed/1 ignored、Web TypeScript/Vite build 和开发 Web lifecycle readiness 负向场景均通过。该实现只收紧状态判定和产品入口，没有新增 crate、依赖或脑事件。
 
+随后发现嵌入式 Web 资源仍引用旧的前端 JS 哈希。`d92e800` 重新生成了 Gateway embedded assets，`npm.cmd run verify` 现为 100/100 前端测试通过，Vite 构建和 `build-web --check` 均通过。
+
 当前完整 core release audit 工件为 `target/product-closure-p0-current-head/core-brain-audit-current-363fd73/release-audit-52aadf9f6f355d696f2e807b014149d5ecd0df391901b6f2fd1b7624865b35ae.json`。本次 `release_tree`、`license_notice`、依赖、借用、原创性、验收工件、漏洞和生态威胁检查全部通过，`core_brain_closure` 仍因 C24 source mismatch 与 closure evidence invalid fail-closed。该审计退出码为 1，不能写成 core closure 或产品发布通过。
 
 ## 当前源码输入
