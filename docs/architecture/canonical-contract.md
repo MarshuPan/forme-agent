@@ -744,7 +744,7 @@ owner 已批准有限的 `AbortBeforeSwitch` 恢复协议：只有存在原升�
 
 只有完整 `Verified` 证据才能形成 `LegacyReleaseRecoveryReviewRequest`；`Rejected`/`Unverifiable` 只能返回审查结果，不能产生 intent。产品 journal 以 schema 2 追加独立的 `LegacyRecoveryReviewIntent` 与 `LegacyRecoveryReviewCommitted`：一次 committed fact 原子保留原 operation 全部历史、将原 operation 置为 `Aborted`、将 review 置为 `Committed`，不改变 active release，不启动服务、不备份、不切换、不迁移数据、不产生脑事件。原 baseline 仍缺失，原升级不被解释为成功。
 
-同 key 同内容只查询；同 key 异内容、operation/id 冲突、owner/CAS/revision/evidence digest 任何漂移均拒绝。`LegacyReleaseRecoveryReviewVerification` 只允许 owner 绑定**原 review id**、原 request digest 和新的 CAS revision 重新核实未完成 intent；读取 view 不能自动提交，不能换 key、自动完成或重派。旧 journal 字节/hash 保留，旧 reader 遇到新事实 fail closed。实现只提供产品 journal 的协议与隔离 replay/CAS 测试，不添加 Web/Apply 路由；没有可信 Host 历史证据采集器时，浏览器不能提交“已验证”证据。实际本机 reader/updater 替换、journal 迁移、服务启停和程序切换另需独立批准。
+同 key 同内容只查询；同 key 异内容、operation/id 冲突、owner/CAS/revision/evidence digest 任何漂移均拒绝。`LegacyReleaseRecoveryReviewVerification` 只允许 owner 绑定**原 review id**、原 request digest 和新的 CAS revision 重新核实未完成 intent；读取 view 不能自动提交，不能换 key、自动完成或重派。旧 journal 字节/hash 保留，旧 reader 遇到新事实 fail closed。Host 可以通过受保护的 evidence collector 暴露只读 evidence 和 opaque digest 绑定的 review/verify 路由。浏览器不能提交 evidence、status、路径、owner、服务状态或验证结果，collector 未配置或不能完整验证时只能返回 `Unverifiable` 并拒绝 Apply。实际本机 reader/updater 替换、journal 迁移、服务启停和程序切换另需独立批准。
 
 ### 29.12 首次认领旧脑与备份候选
 

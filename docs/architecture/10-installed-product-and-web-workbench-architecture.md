@@ -287,7 +287,7 @@ Binary rollback 只在 schema/config 兼容时允许；不兼容进入新路径�
 
 只有完整 `Verified` 证据才能创建 `LegacyReleaseRecoveryReviewRequest`。产品 journal 以 schema 2 追加独立 `LegacyRecoveryReviewIntent` / `LegacyRecoveryReviewCommitted` facts；一次 commit 原子地保留原 operation 全部历史、将原 operation 置为 `Aborted`、将 review 置为 `Committed`，不改变 active release，不做 backup/switch/service start/stop/data 或 journal migration，不产生脑事件。旧 baseline 仍不存在，原升级不被解释为成功。
 
-该协议采用同 key 同义只查询、同 key 异义拒绝、全域 operation/idempotency key 冲突拒绝、owner/revision/CAS/evidence digest 绑定和原 review id 重核。`LegacyReleaseRecoveryReviewVerification` 只允许 owner 绑定原 review id、原 request digest 和新的 CAS revision 重新核实未完成 intent；读取 view 不能自动提交。intent 后崩溃不自动完成、不换 key、不重派。隔离实现仅覆盖 protocol/journal/replay/CAS，暂不添加 Web/Apply 路由；实际本机 reader/updater 替换和旧 journal 迁移另需独立签名修复方案及批准。正常无基线拒绝、历史证据不充分拒绝、旧 reader fail closed 和零产品/脑副作用均纳入隔离验收。
+该协议采用同 key 同义只查询、同 key 异义拒绝、全域 operation/idempotency key 冲突拒绝、owner/revision/CAS/evidence digest 绑定和原 review id 重核。`LegacyReleaseRecoveryReviewVerification` 只允许 owner 绑定原 review id、原 request digest 和新的 CAS revision 重新核实未完成 intent；读取 view 不能自动提交。intent 后崩溃不自动完成、不换 key、不重派。受保护 Host 可以提供只读 evidence、review 和 verify 路由，但 Web 只提交 opaque evidence digest 和 owner 重认证字段，不能上传 evidence、status、路径或验证结果。collector 不可用或证据不完整时返回 `Unverifiable` 并拒绝 Apply。实际本机 reader/updater 替换和旧 journal 迁移另需独立签名修复方案及批准。正常无基线拒绝、历史证据不充分拒绝、旧 reader fail closed 和零产品/脑副作用均纳入隔离验收。
 
 ## 10. Web 状态与交互架构
 

@@ -30,7 +30,7 @@
 - BrainReady、真实 Provider、安装后 worker/helper、升级恢复和完整浏览器工作台没有完整联合证据。
 - Windows release candidate 可能仍为 release_ready=false，正式信任和原生安装必须重新取证。
 - IP01–IP24 尚无完整联合 PASS 报告。
-- legacy recovery review 只记录 owner 决策，trusted Host evidence collector 和 Apply 路由仍需接入。
+- legacy recovery review 已接入 Host-only evidence collector seam 和 opaque digest 绑定的 Apply/verify 路由。默认运行时仍使用 fail-closed Unavailable collector，真实历史档案 reader、source baseline 验证和 L3 证据尚未完成。
 - 模型传输以完整响应为主。streaming、内容 parts、本地模型运行时和 provider-native adapter 需要独立协议与验收。
 - 当前工作树和历史 receipt 可能绑定不同源码。所有历史证据必须与当前 HEAD 重新对账。
 
@@ -147,7 +147,7 @@ P0–P4 是当前阶段的强制路径。P5 不修改 IP01–IP24 的语义。
 
 ### 7.1 Host evidence 和 legacy recovery
 
-将 trusted Host evidence collector 接入现有 journal seam。证据只能由受保护 Host 读取 installation binding、active release、schema、service state、operation 和 source baseline。Web 只提交 owner 对精确 evidence digest 的裁决，不能提交路径、owner、服务状态或验证结果。
+trusted Host evidence collector 通过现有 journal seam 生成 evidence，并在 Host 内绑定 installation binding、active release、schema、service state、operation、worker 和 source baseline。当前已接入只读 evidence/review/verify seam，默认 collector 返回不可用并保持 fail closed。Web 只提交 owner 对精确 evidence digest 的裁决，不能提交 evidence、路径、owner、服务状态或验证结果。
 
 AbortBeforeSwitch、RecoveryRequired、Committed、Aborted 和 Unknown 使用独立状态和 receipt。恢复协议不得自动启动 Brain、自动切换 release、自动重试外部动作或删除原件。
 
@@ -269,7 +269,7 @@ Unknown 保留原 operation 和备份，进入 RecoveryRequired。回滚不能�
 
 进入 P1/P2 前，受保护 Host 必须读取 installation manifest、active release、service registrations、pending operation 和已安装固定 updater 的 `ProductReleaseRecoveryCapabilities`。当前工作区 `target/debug` 或 `target/release` 的 recovery probe 不能提升安装实例的 updater 能力。Brain 运行门同时要求 SCM 服务、AgentExecution peer、managed worker binding、notification backend、配置 acknowledgement、BrainReady 和真实 Provider profile 全部可验证。Host/Web 可达、Web bootstrap 或组件测试不能替代这些条件。
 
-当前实例若存在缺少升级前 baseline 的旧 `Validated / pending Quiescing` operation，必须经新的 owner recovery review 读取原 operation 并产生明确 `AbortBeforeSwitch`、`RecoveryRequired`、`Committed`、`Aborted` 或 `Unknown` receipt。禁止重发旧 operation、手工补 journal、直接启动 updater、直接切换 active release 或删除原件。trusted Host evidence collector 和 Web/Apply 路由在取得独立 L3 证据前保持未完成状态。
+当前实例若存在缺少升级前 baseline 的旧 `Validated / pending Quiescing` operation，必须经新的 owner recovery review 读取原 operation 并产生明确 `AbortBeforeSwitch`、`RecoveryRequired`、`Committed`、`Aborted` 或 `Unknown` receipt。禁止重发旧 operation、手工补 journal、直接启动 updater、直接切换 active release 或删除原件。真实历史档案 reader、source baseline 验证和独立 L3 证据取得前，legacy review 仍保持未完成。
 
 P0 清单：
 
@@ -284,7 +284,8 @@ P1–P4 清单：
 - [ ] 完成 claim、账号、配置、ack、BrainReady。
 - [ ] 完成真实 Provider 对话、工具审批、worker、helper、artifact、项目、Inbox 和认知。
 - [ ] 完成重启、崩溃、备份、恢复、升级、回滚、卸载和 IP24。
-- [ ] 接入 trusted Host evidence collector 和 legacy recovery 路由。
+- [x] 接入 Host-only evidence collector seam 和 opaque digest 绑定的 legacy recovery 路由。
+- [ ] 配置真实历史档案 reader，取得 Verified evidence 和 legacy review 的 L3 安装证据。
 - [ ] 完成 Unknown、RecoveryRequired、AbortBeforeSwitch 和回滚矩阵。
 
 P5 清单：

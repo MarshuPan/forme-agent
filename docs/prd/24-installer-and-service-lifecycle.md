@@ -447,7 +447,7 @@ Checking 接管仍遵守 §4.10.3：活动发布的程序定位不是 Committed�
 
 #### 4.10.7 历史安装缺少源基线的独立审查协议
 
-`ProductReleaseRecoveryBaseline` 缺失时，正常 `AbortBeforeSwitch` 恢复必须继续拒绝。旧安装采用独立的历史审查协议；它不是对原升级补写 baseline，也不是把当前观察解释为升级前事实。该通道只负责把证据完整性和可裁决性持久化，暂不提供 Web/Apply 路由或本机迁移动作。
+`ProductReleaseRecoveryBaseline` 缺失时，正常 `AbortBeforeSwitch` 恢复必须继续拒绝。旧安装采用独立的历史审查协议；它不是对原升级补写 baseline，也不是把当前观察解释为升级前事实。受保护 Host 可以提供只读 evidence collector 和 opaque digest 绑定的 Web/Apply/verify 路由。Web 不能上传 evidence、status、路径、owner、服务状态或验证结果，collector 缺失或返回 `Unverifiable` 时必须拒绝 Apply。该通道只负责把证据完整性和可裁决性持久化，不执行本机 reader/updater 替换、服务启停、release 切换、数据迁移或 journal 迁移。
 
 **证据 DTO（schema 1，产品侧 closed DTO）**：
 
