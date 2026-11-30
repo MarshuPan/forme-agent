@@ -8,10 +8,10 @@
 | --- | --- |
 | 分支 | `main` |
 | P0 evidence source | `c36b13ec1cfae1e56452f11c721702fbbcc6caaa` |
-| Repository HEAD | `c36b13e` |
+| Repository HEAD | `80301af` |
 | Product code commit | `735cb82` |
 | Last clean audit tree | `cbfb79e`，工件路径见下文 |
-| 采集时工作树 | clean |
+| P0 采集时工作树 | clean |
 | crate 图 | 18 crates |
 | EventKind | 99，前 97 个保持严格前缀 |
 | workspace contract | PASS |
