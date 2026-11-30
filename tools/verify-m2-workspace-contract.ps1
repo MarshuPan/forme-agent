@@ -87,7 +87,7 @@ try {
     $expectedPins = @{
         "headless_chrome" = "=1.0.22"
         "portable-pty" = "=0.9.0"
-        "url" = "=2.5.8"
+        "url" = "=2.5.9"
         "ureq" = "=3.3.0"
         "enigo" = "=0.6.1"
         "xcap" = "=0.9.6"
@@ -102,7 +102,7 @@ try {
         $package = $packages | Where-Object { $_.name -ceq $packageName } | Select-Object -First 1
         $dependency = @($package.dependencies | Where-Object { $_.name -ceq "url" })
         Assert-Condition ($dependency.Count -eq 1) "M2-B URL parser dependency is missing or duplicated: $packageName"
-        Assert-Condition ($dependency[0].req -ceq "=2.5.8") "M2-B URL parser dependency is not exact-pinned: $packageName"
+        Assert-Condition ($dependency[0].req -ceq "=2.5.9") "M2-B URL parser dependency is not exact-pinned: $packageName"
     }
 
     Write-Host "[PASS] frozen-18-crate-graph"

@@ -53,10 +53,10 @@ try {
     $eval = $packages | Where-Object { $_.name -ceq "forme-eval" } | Select-Object -First 1
     Assert-Condition ($null -ne $capabilities -and $null -ne $harness -and $null -ne $eval) "M5 owner crates are absent"
 
-    $ed25519 = Assert-ExactDependency $capabilities "ed25519-dalek" "=2.2.0" "normal"
+    $ed25519 = Assert-ExactDependency $capabilities "ed25519-dalek" "=3.0.0" "normal"
     Assert-Condition (-not $ed25519.uses_default_features) "ed25519-dalek default features must remain disabled"
-    Assert-Condition (@($ed25519.features) -join "," -ceq "std") "ed25519-dalek feature set drifted from std"
-    Assert-ExactDependency $harness "ed25519-dalek" "=2.2.0" "dev" | Out-Null
+    Assert-Condition (@($ed25519.features) -join "," -ceq "alloc") "ed25519-dalek feature set drifted from alloc"
+    Assert-ExactDependency $harness "ed25519-dalek" "=3.0.0" "dev" | Out-Null
 
     $harnessBins = @($harness.targets | Where-Object { $_.kind -contains "bin" } | ForEach-Object name)
     $evalBins = @($eval.targets | Where-Object { $_.kind -contains "bin" } | ForEach-Object name)
