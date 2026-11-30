@@ -39,7 +39,7 @@ V1 核心大脑运行闭合已完成 docs-first 冻结：`requirements/15-16 -> 
 
 产品化方案已形成 `requirements/17–18 -> canonical §29 -> architecture/10 -> prd/24–26`：原生整体安装、OS 系统服务、唯一大脑、账号初始化、本地/LAN Web 与五个工作面。它不是 M6；宿主/worker 基础与独立认证基础已分阶段实施，安装包、原生隔离、完整账号接入与新 UI 尚未完成。分支与证据见 `acceptance/installed-product-implementation-progress.md`、`acceptance/installed-product-25-identity-foundation.md`。
 
-从 [产品架构](architecture/10-installed-product-and-web-workbench-architecture.md) 看全貌；实施按 [安装与服务](prd/24-installer-and-service-lifecycle.md) → [初始化与 Web 接入](prd/25-bootstrap-auth-and-web-access.md) → [工作台](prd/26-web-workbench.md)，使用独立 IP01–IP24 验收。DeepSeek 仅限 [前端许可复用边界](compliance/frontend-reuse-policy.md)，不引入其核心或插件系统。
+从 [产品架构](architecture/10-installed-product-and-web-workbench-architecture.md) 看全貌；实施按 [安装与服务](prd/24-installer-and-service-lifecycle.md) → [初始化与 Web 接入](prd/25-bootstrap-auth-and-web-access.md) → [工作台](prd/26-web-workbench.md) → [产品闭合 Program PRD](prd/27-personal-agent-product-closure-program.md)，使用独立 IP01–IP24 验收。DeepSeek 仅限 [前端许可复用边界](compliance/frontend-reuse-policy.md)，不引入其核心或插件系统。
 
 ## 目录职责
 

@@ -136,6 +136,7 @@
 | [prd/24](prd/24-installer-and-service-lifecycle.md) | 安装与系统服务生命周期。 | architecture/10、requirements/17–18。 | 宿主协议、worker admission/控制面和打包基础已有组件实现；原生账户/逐 job 强隔离、安装事务、升级回滚与 IP 仍待完成。 |
 | [prd/25](prd/25-bootstrap-auth-and-web-access.md) | 初始化、账号、配置与 Web 接入。 | architecture/10、prd/24 host 契约。 | 独立账号/session、配置事务、loopback API 和内部 Runtime Ingress 已有组件实现；旧脑接管、恢复材料、LAN/完整渠道能力与 IP 仍待完成。 |
 | [prd/26](prd/26-web-workbench.md) | 五面 Web 工作台。 | architecture/10、prd/25 API。 | 静态 UI、会话/项目/认知/收件箱和来源材料组件已分阶段实现；真实浏览器完整流程、剩余设置和 IP17–24 仍待完成。 |
+| [prd/27](prd/27-personal-agent-product-closure-program.md) | Personal Agent 产品闭合 Program PRD。 | requirements/17–18、canonical §29、architecture/10、prd/24–26、当前 acceptance 状态。 | 把当前树收口、Windows 首发产品、运行恢复、IP01–IP24 和后置体验轨道组织成可执行顺序，不创建 M6，不改变 18-crate 图和 single authority。 |
 | [frontend-reuse-policy](compliance/frontend-reuse-policy.md) | owner 指定的前端许可/来源边界。 | canonical §12/§29.8、DeepSeek 公开来源。 | prd/17/26、导入前 gate；当前未导入源码/依赖。 |
 
 ## 依赖图

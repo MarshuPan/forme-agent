@@ -47,6 +47,7 @@
 | [24-installer-and-service-lifecycle.md](24-installer-and-service-lifecycle.md) | 原生安装、系统常驻、宿主管理、隔离执行、升级/恢复/卸载。 | 24.1 宿主底板、24.2 worker admission 与受注册入口的真实子进程基础已实现；24.3、原生强隔离与安装验收待完成。 |
 | [25-bootstrap-auth-and-web-access.md](25-bootstrap-auth-and-web-access.md) | 初始化认领、单 owner 账号/session、typed config、LAN HTTPS 与 Web/core 认证/API。 | 进行中：独立认证、loopback HTTP、本机证明/有限 setup/新脑 claim 已提交实施分支；旧脑/备份候选 schema 2 协议已冻结，代码/隔离测试、配置、LAN TLS、内部 Runtime Ingress 余项与产品验收待完成。 |
 | [26-web-workbench.md](26-web-workbench.md) | 对话、工作空间、收件箱、记忆/认知、设置五面与前端限定复用。 | 基础工作台、对话/审批和工作空间命令层已实施；附件/产物、完整设置维护、浏览器联合验收待完成。 |
+| [27-personal-agent-product-closure-program.md](27-personal-agent-product-closure-program.md) | Personal Agent 产品闭合 Program PRD，覆盖当前树收口、Windows 首发产品、运行恢复、IP01–IP24 和后置体验轨道。 | 新增实施基线，P0–P4 是当前阶段强制闭合路径，P5 为后置产品轨道。 |
 
 ## 实施状态
 
