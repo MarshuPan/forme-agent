@@ -2,6 +2,12 @@
 
 日期为 2026-12-01，延续 2026-11-30 台账。本文记录 `docs/prd/27-personal-agent-product-closure-program.md` 在当前源码树上的实测状态。产品闭合仍按 P0 到 P4 顺序推进，历史 receipt 不参与当前结论。
 
+## 2026-12-01 当前树刷新
+
+本次刷新提交为 `87292f0`。`NOTICE` 已同步当前锁定依赖 `xcap 0.9.11` 和 `rustix 1.1.6`。独立 `core_brain_release_audit.py` 已确认 `release_tree`、`license_notice`、`direct_dependencies`、`borrowing_records`、`upstream_copy`、`acceptance_artifacts` 和 `ecosystem_threat_profile` 通过。`vulnerability_audit` 在一次审计运行中因 `cargo-audit` 输出未被解析为 JSON 而失败，随后直接执行 `cargo audit --json` 返回 0 且报告 0 vulnerabilities。C24 源码匹配与闭合证据仍按 fail-closed 处理。
+
+已基于当前工作树的现有 release binaries 生成新的 Windows 本地候选。bundle 为 `target/product-bundles/forme-windows-x86_64-20261201-87292f0`，18 个产品文件的 content digest 为 `sha256:63ae787d939ccc828b3b34250a4b4e11e46144d39b7e2aa401996bd8a3fac75a`。Inno Setup 6.6.1 编译回执为 `target/product-bundles/forme-windows-x86_64-20261201-87292f0-package/native-build-receipt.json`，安装器 SHA-256 为 `sha256:97197590f85cf97f8b672f6acaf170f11e797a18cce39545390638e7188128ac`。该候选仍未正式签名、未安装，`release_ready=false`，不能关闭 IP01 或任何安装后 IP。
+
 ## 当前源码输入
 
 | 项目 | 当前值 |
