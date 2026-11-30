@@ -1,112 +1,112 @@
 {
-  "composition_digest": "sha256:8fe40ba0fc21e0d2a48bc2fd52c9a1a2646722bd9e62bd443ce1f063f3c182de",
+  "composition_digest": "sha256:688b9a0bfed9d5a786a37b91b8e918bb6123380ae1f12d99b45e3aa4e950f1c5",
   "grade": "ControlledRuntime",
   "kind": "forme-core-brain-entrypoints",
   "model_calls": 1,
   "schema_version": 1,
-  "source_commit": "6306fbbfe8505a7bcd59b8cd018119636ba60247",
+  "source_commit": "5b3ce3e90eea114f72ce9c7d5d93e8fb4fbdeab5",
   "streams": [
     {
       "positions": [
         {
-          "digest": "sha256:db960868bca699cbc8d462a33f70834b72565e9bbaacb7ad66055f33db8d832c",
+          "digest": "sha256:e01832a5e67dd4cb2da99d993368de7d0527aa042430217492a80f81a9fe12db",
           "kind": "RunAccepted",
           "seq": 1
         },
         {
-          "digest": "sha256:05c067e681e092a63355ce2f39c7c265c66acfebc50ade06b30796d3af943a16",
+          "digest": "sha256:f5548e11227d07bef3117aad5bb9ec43907013ac8c57cb8deaa16f65ba354ea4",
           "kind": "SessionBound",
           "seq": 2
         },
         {
-          "digest": "sha256:dd20290ee51ec0ef3b855d8a492ca179953d9667e2e949a6b42176675dc5c0bf",
+          "digest": "sha256:7f0dec1096b0985c80aecc3050213c96b03d9569a65d1b0de79fb241ac2c9ebd",
           "kind": "GoalFramed",
           "seq": 3
         },
         {
-          "digest": "sha256:3150ff64d21efadb6c518dd6df8ae4bbf02c6ebb4a726cf91c4478c7ed1d977e",
+          "digest": "sha256:4f281d3d34e73f112f5a200be646ad2b5931233c0732d4a0c96e5a2252755d98",
           "kind": "ResourcePlanned",
           "seq": 4
         },
         {
-          "digest": "sha256:1e68395c3ae6c32e3e70711298c87e8080d0d5f17a773f66a7937cb7f0ac9a92",
+          "digest": "sha256:5a6afe20ef42dff6bdbc44c3ecf75d5b39fc4ae9008f79e60e11d212dd4a1c61",
           "kind": "DoneContractSet",
           "seq": 5
         },
         {
-          "digest": "sha256:6f2f43b692a7c5fbb0611efd30296f11a28cb12040f2545ddda0b1717432f10f",
+          "digest": "sha256:32ff5b7f5c035537036bd064c4da0a4b6b3b4109ba7eb5662b1bb78a00991406",
           "kind": "AutonomyEnvelopeSet",
           "seq": 6
         },
         {
-          "digest": "sha256:69776758c5d9e3371a15ff8b7040d974d0165d0317b80ad3ceb3e576a8da1793",
+          "digest": "sha256:bf4e2c75eb3672c5335ee4de0de119f6fdf756aca46c0264f5ac8a83d5c092bd",
           "kind": "DecisionTraceRecorded",
           "seq": 7
         },
         {
-          "digest": "sha256:5580eb36c46a4dc786c1ec8bc52d8e57cb5161b70ee2849ac61d48aba7ecec68",
+          "digest": "sha256:9d6f76914f80f04a8c53a25e75fdf02668afddeea14fa21bca4c62afccda9604",
           "kind": "DecisionTraceRecorded",
           "seq": 8
         },
         {
-          "digest": "sha256:003debe3809e7da30c267bc730db99e686de4d01b6822c672a72da71be1de179",
+          "digest": "sha256:1410568d812794071b8e0558816146e432c390e41acede6499ed6062ef0eafb5",
           "kind": "TurnStarted",
           "seq": 9
         },
         {
-          "digest": "sha256:1f6b18a70b3939f809e30f7d0766ada27fbb8960897739ce77aff16b75ab3c78",
+          "digest": "sha256:93dcc952814b1c52045eb69faca9b153ab7d244930a0e6c884a53e5f99df6c91",
           "kind": "ContextBuildStarted",
           "seq": 10
         },
         {
-          "digest": "sha256:ead3b401cbffe86b0c4d854e45e514c5e613686c4e314936a5aadfcbf53638be",
+          "digest": "sha256:26a52d264aa184e2e4c4e5eec0cfb07a64c67652c5efb8f54162bf13a2cb9977",
           "kind": "ContextBuildFinished",
           "seq": 11
         },
         {
-          "digest": "sha256:daf879587cddd47d80c97dc3617f364e53cc22de383b2776a6be70d06453969b",
+          "digest": "sha256:af96313ab055a0e577eb91304c89b1a1dea0265522f8f36cde30aa4663f67ea2",
           "kind": "ModelCallStarted",
           "seq": 12
         },
         {
-          "digest": "sha256:6915e53bfb36a979dfaf92c01320aa7a834e9e360befc3fd9df8768da0e9bd93",
+          "digest": "sha256:f8573cb671a6551a894c38b9722ee1257895aa3efb0950c11a35e8e7d3f6c1b4",
           "kind": "ModelCallDelta",
           "seq": 13
         },
         {
-          "digest": "sha256:ddbbcd6987e7e3eb7783904ce27fae9fb3c424ffdcae4ea84d1014eefb4bf064",
+          "digest": "sha256:dbd2742fcd1e3c790673b49b88f4cb81250ef4039ac2e987f72147a3c1d9893a",
           "kind": "ModelCallFinished",
           "seq": 14
         },
         {
-          "digest": "sha256:30d5f45980378a2f5ae845f7a4256de5c69cbea4facafb756bcbbc832427cd8d",
+          "digest": "sha256:86866e3dbe3add5627561f48595249771d4037c39b9027d4dd8b3f86e107d68f",
           "kind": "OutputClassified",
           "seq": 15
         },
         {
-          "digest": "sha256:a4252e33be0d32bc93a7da33df323a95fb56b2f6364c7cc43c483a37f8c0b1ca",
+          "digest": "sha256:4d0182b0aebd3854a6e96a712b751c3f29d1d93164bc770dad509c7cff238bed",
           "kind": "VerificationStarted",
           "seq": 16
         },
         {
-          "digest": "sha256:fbc913c32fbd030ad65788fe38d5683bc60f5009801948b2d5830c7615e7c9c9",
+          "digest": "sha256:1058d7a11a12850cd77953a199074c4ba29211bf12f3e82f2271cfc3f72be0f6",
           "kind": "VerificationFinished",
           "seq": 17
         },
         {
-          "digest": "sha256:22334f2e5e36754637dcac75a1b15338fbd305d16ab608ce254c7979abf4b735",
+          "digest": "sha256:6bf44ca7572ce2a275b5063b99ee900112f0a11279bec1c8a995e6f53fad7c24",
           "kind": "TurnComplete",
           "seq": 18
         },
         {
-          "digest": "sha256:591e4017e52f67f7989eec9c7fc8947ece2d181726a9e62854fb9f83a99010e7",
+          "digest": "sha256:a63d80e0086dd9b4ce1062c53278960a052fa219fd167fa031d90363cee9903f",
           "kind": "RunComplete",
           "seq": 19
         }
       ],
-      "run": "run:1796058794043964200:1",
+      "run": "run:1796070056480398600:1",
       "session_bound": {
-        "composition_manifest": "sha256:8fe40ba0fc21e0d2a48bc2fd52c9a1a2646722bd9e62bd443ce1f063f3c182de",
+        "composition_manifest": "sha256:688b9a0bfed9d5a786a37b91b8e918bb6123380ae1f12d99b45e3aa4e950f1c5",
         "model_profile": "model:v1a-runs",
         "policy_profile": "policy:default-deny",
         "toolset_ref": "toolset:forme-production",
@@ -117,129 +117,129 @@
     {
       "positions": [
         {
-          "digest": "sha256:bbfabc2bf598163bb2c8cdf87d30f06616c8a99eff50c9d26a2e7dfa1ebfbe5f",
+          "digest": "sha256:d807c76fd55594c03d837061a668336dec72f56af84280ad966bc347ebea5920",
           "kind": "RunAccepted",
           "seq": 1
         },
         {
-          "digest": "sha256:575491d55c0d17732aa9e268d7d1666b5cad569ab4bf0d54b109c2c9c638916e",
+          "digest": "sha256:e443488369829cf9f6d81b1174b50131891ffe0ee4c4b30b17f598d66f6de160",
           "kind": "ObservationRecorded",
           "seq": 2
         },
         {
-          "digest": "sha256:d64825b2807341fe81c945f80e9a23ce269f8bc3e473f313dee0f076cba36323",
+          "digest": "sha256:c4097912dc3bdba2a7a46b31fa377ce7d20cd9376803e9e59bd856320b95b8be",
           "kind": "OpportunityDetected",
           "seq": 3
         },
         {
-          "digest": "sha256:8513a28188c4c0850d8fa31d8de8915df35d07c6894eb20079d92a5c22ff4669",
+          "digest": "sha256:a99d85994ee0ebc2e6876c42e5d8d23b684b8f7ca5f0a0203ed5c7b49bdd1349",
           "kind": "ValueGateEvaluated",
           "seq": 4
         },
         {
-          "digest": "sha256:2a5290f875ce69d275dbe9feadddaa666dc68c6d0a2e963ff3e32664ff581420",
+          "digest": "sha256:f3e01bdaf7b1844c2bcfd6a9bd784dc4dce7575d4d292fe35c312894835fafd7",
           "kind": "ImpulseRaised",
           "seq": 5
         },
         {
-          "digest": "sha256:3bbc2512ad4859ee154dddd9dfa9cbf614cf0713fe2f91072c77f2cff6185b2b",
+          "digest": "sha256:98930dadcba994674956c97bb31cd0f5d068dec0fa00edc53728835dff76862b",
           "kind": "CompetenceGateEvaluated",
           "seq": 6
         },
         {
-          "digest": "sha256:eac302f5bbe503c89e3fd8e12ae50264d0967e216314d6166a2e6600277986d3",
+          "digest": "sha256:a130336604bb3688d81584b6b84276752425be084c9985560bcced0af8da8e13",
           "kind": "DecisionTraceRecorded",
           "seq": 7
         },
         {
-          "digest": "sha256:c8e57e5eb4d9155ffb3c7261719a02ab7a063a3e920054957ddcb4d7d8ad9a31",
+          "digest": "sha256:095d956577ca1edc06afac608c656e6294c25fe1f3533096983f8e91dd9d6a5d",
           "kind": "ProactiveProposalEmitted",
           "seq": 8
         },
         {
-          "digest": "sha256:b2c5947e2c1d10aff309497cebdc69ac4463b5e2306d33a588e01ce934ca107d",
+          "digest": "sha256:13717a0f9adcfcdb4be1de30dcd7a71a7bd65fff212330175e24698fa4ee2b42",
           "kind": "ProactiveProposalResolved",
           "seq": 9
         },
         {
-          "digest": "sha256:d539700e29158afd59e0105e8c6d0ad77b06c51d14be5e494c213578ac2797e6",
+          "digest": "sha256:84ea1b081d5107e0a8fe070845fb5ace887a70c63f623d7d1126634e6f663351",
           "kind": "SessionBound",
           "seq": 10
         },
         {
-          "digest": "sha256:e9c8c667c2e85a9b970311679e1ef8394cdde49943412d36db8b455306249cf5",
+          "digest": "sha256:a9d3ebdd5ade9477817ca2437d77075843f4536c1f6ba91b115da0b3c4d3def3",
           "kind": "ToolCallProposed",
           "seq": 11
         },
         {
-          "digest": "sha256:76d2c5bdceec2e78a7f5a1c105ccccddad0763f0c802f83e545d59777c32ec0f",
+          "digest": "sha256:23996898af55d58b85aec863776ce69d7aa255deaeb11d1885011184de5ec983",
           "kind": "ToolPolicyEvaluated",
           "seq": 12
         },
         {
-          "digest": "sha256:ca049ea00657d8b7999462eb231b35badd7e7be5dc051354c1d281860ddc5a45",
+          "digest": "sha256:902783dd2d6ceee6eb7c3643f25de529f6dd0a137e77689a44e45117d1b362b9",
           "kind": "ToolPolicyEvaluated",
           "seq": 13
         },
         {
-          "digest": "sha256:987bccf9102254448cbd268ebf88f36edc11a92389af1a20f35f72dd2a1b1cae",
+          "digest": "sha256:a3f945bef36c5b6076917c8f3bed5cea3ef4aeef7ef3b510b0bf8770b622b640",
           "kind": "CompetenceGateEvaluated",
           "seq": 14
         },
         {
-          "digest": "sha256:0bedf98a63698883cbcdabc0ab643d9a3d1e1f994f5f48b64967c0dede8f2321",
+          "digest": "sha256:e0da161db68afe285703c5a5c07c048128a145c983731f6676a30a4377a451cb",
           "kind": "ToolPolicyEvaluated",
           "seq": 15
         },
         {
-          "digest": "sha256:aa8c1d4d9effd9991eaf0ce42db958656a83df229597fb55df0c4c100d04bccd",
+          "digest": "sha256:fc0474bcfdfe96b7537b3ef57cccd35b49590b06e8fa3b4a44fa3389f0544fd8",
           "kind": "ActionPlanned",
           "seq": 16
         },
         {
-          "digest": "sha256:1746619017a9b3d77098617ddd97072bada3eb8753fbc1074cd41e9672d4ae9c",
+          "digest": "sha256:ff1ebb7505d78e487dd40accbac8f4d034ecc6fbdfab9f2a83df9e417b25424a",
           "kind": "ActionStarted",
           "seq": 17
         },
         {
-          "digest": "sha256:adfc3dc36bb45d4163e293e10dd9260dacbd09ad6a65143c62260162df6e8754",
+          "digest": "sha256:6eddad2dea4621e48f16adb8925a5b8b215d4f14f80984324e6067a16d5e8d53",
           "kind": "ActionOutputDelta",
           "seq": 18
         },
         {
-          "digest": "sha256:d3387d8af720a62168f51bdf352f07865f0090191081b703489e66dbc52fa7e6",
+          "digest": "sha256:62e6bbc92f82db10d072a77f73af4868c5105ae1ac407f94e1a96486a2ca9b6e",
           "kind": "ActionCompleted",
           "seq": 19
         },
         {
-          "digest": "sha256:21a0ae9e56c9d5010038210504fd1e3905b238463ff9797bb3289e47f490e7d2",
+          "digest": "sha256:2c81d9804c2c337724574e3f8201d7c15fe1e26bac0c2a47a624e03bbb75214d",
           "kind": "CapabilityEvidenceRecorded",
           "seq": 20
         },
         {
-          "digest": "sha256:776a2d157ced78aaab42f4abc11a60cad195e5eb1a33cc4e7371c006a55fd565",
+          "digest": "sha256:da119284e9130c85867f9c5a4e5f95b227c5b02d7a02f56f59c66e13dcf6e0f3",
           "kind": "VerificationStarted",
           "seq": 21
         },
         {
-          "digest": "sha256:523d23623f076ffbc2fa9b53704478027b06020b61cb29378738891cf3a6c34b",
+          "digest": "sha256:d0486dbe7bdbb37bd48a589e10151f25afd165b2f0ad6a771dcef6dd845fd852",
           "kind": "VerificationFinished",
           "seq": 22
         },
         {
-          "digest": "sha256:cf1c267ceb61358b4a11e8534c907a96ec80f97f6211df5a0db798435ce655a0",
+          "digest": "sha256:0c4fb3fda941935a2e1dcdf2406f259462b801e20c9cb860bef4ba563309b720",
           "kind": "CapabilityEvidenceRecorded",
           "seq": 23
         },
         {
-          "digest": "sha256:0219b0ed2cac7a597e00ab048d57f260141db611271a9c86a12d83ee49f195d5",
+          "digest": "sha256:ff47bbd3dd23c197360194c44ea347fa4798695ea2fb00e83abe91dc7b65af58",
           "kind": "RunComplete",
           "seq": 24
         }
       ],
       "run": "run:schedule:intention:due-now",
       "session_bound": {
-        "composition_manifest": "sha256:8fe40ba0fc21e0d2a48bc2fd52c9a1a2646722bd9e62bd443ce1f063f3c182de",
+        "composition_manifest": "sha256:688b9a0bfed9d5a786a37b91b8e918bb6123380ae1f12d99b45e3aa4e950f1c5",
         "model_profile": "model:v1a-runs",
         "policy_profile": "policy:default-deny",
         "toolset_ref": "toolset:forme-production",
