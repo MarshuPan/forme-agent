@@ -55,6 +55,8 @@ cargo run -p forme-harness --bin forme-core-brain-d-golden -- --live --out targe
 
 本次结果为 `Unavailable`，进程退出码为 2，六类任务均 `unverifiable=1`，实际试验次数为 0。原因是当前验收进程没有可用的真实 Provider 配置。该结果被保留为不可验证证据，没有升级为通过。
 
+最新一次当前 HEAD 绑定的不可用工件位于 `target/product-closure-p0-current-head/c24-live-a3488f6`，其中 `product-golden.json`、`score.json` 和 `report.txt` 的 `source_commit` 为 `a3488f62198249b7a63c88786da67405271061f4`。
+
 ## P1 到 P4 台账
 
 | 阶段 | 当前状态 | 可审计事实 |
