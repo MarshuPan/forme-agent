@@ -10,7 +10,7 @@
 | P0 evidence source | `c36b13ec1cfae1e56452f11c721702fbbcc6caaa` |
 | Repository HEAD | `c36b13e` |
 | Product code commit | `735cb82` |
-| Release audit tree | `cbfb79e` 上已完成 clean-tree release/M5 audit，工件路径见下文 |
+| Last clean audit tree | `cbfb79e`，工件路径见下文 |
 | 采集时工作树 | clean |
 | crate 图 | 18 crates |
 | EventKind | 99，前 97 个保持严格前缀 |
@@ -24,7 +24,7 @@
 | local-dev signed bundle | `target/product-bundles/forme-windows-x86_64-20261130-735cb82-signed-local-dev-20261130` |
 | local-dev 离线验签 | PASS，release digest `sha256:d9544dd47e7262d81deb9a08421db9d5748656739fce2f4d0289e06fd961e2f1` |
 
-当前 clean tree 上的 release/M5 audit 已通过 release tree、license/NOTICE、依赖、借用、原创性、验收工件、漏洞和威胁画像检查。core brain closure 仍受真实 Provider C24 Unavailable 和 D 波历史 live inventory 阻断。
+最近一次 clean tree `cbfb79e` 上的 release/M5 audit 已通过 release tree、license/NOTICE、依赖、借用、原创性、验收工件、漏洞和威胁画像检查。随后只有本验收台账发生文档更新。core brain closure 仍受真实 Provider C24 Unavailable 和 D 波历史 live inventory 阻断。
 
 当前代码质量门回执为 `cargo fmt --all -- --check`、workspace check、workspace test（1148 passed，15 ignored）、strict Clippy、`py -3 tools/code-quality.py` 和 `bash tools/compliance-doctor.sh` 全部 PASS。workspace test 包含本轮新增的 opaque recovery transport 边界测试。
 
