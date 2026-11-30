@@ -14,6 +14,10 @@
 | workspace contract | PASS |
 | Windows bundle | `20261130-4832e17` |
 | bundle 状态 | unsigned，native installation not performed，release_ready false |
+| Windows native installer candidate | `target/product-bundles/forme-windows-x86_64-20261130-4832e17-package/artifacts/forme-0.1.0-windows-x86_64.exe` |
+| native compilation | PASS，pinned Inno Setup 6.6.1，artifact SHA-256 `2d65658ea5023013b8fa108bc31e7cca73b42cb1ce83baf2071d388ba12a0b7d` |
+| local-dev Authenticode installer | `target/product-bundles/forme-windows-x86_64-20261130-4832e17-package/artifacts/forme-0.1.0-windows-x86_64-local-dev-signed.exe` |
+| local-dev Authenticode | PASS，`Valid/trusted`，signed SHA-256 `5e7a978a821bb7168caf50c1e40099e7c037979662bca17821fc210b24e4957c` |
 | local-dev signed bundle | `target/product-bundles/forme-windows-x86_64-20261130-4832e17-signed-local-dev-20261130` |
 | local-dev 离线验签 | PASS，release digest `sha256:75b9a8824b8b7e39140dfabdb6fe14b707f9eb9d81e6a35eb2c4675038a98391` |
 
@@ -21,7 +25,7 @@
 
 当前工作树另有并发进程留下的 `docs/acceptance/installed-product-implementation-progress.md` 修改和 macOS workflow 文档，未纳入本次提交或当前证据。
 
-local-dev 签名回执位于 `target/product-closure-p1p2-baseline-20261130/windows-signed-bundle-current.json`。信任根仍是本机开发信任根，原生包签名和安装状态继续为未执行。
+local-dev bundle 签名回执位于 `target/product-closure-p1p2-baseline-20261130/windows-signed-bundle-current.json`。原生安装器的编译回执为 `target/product-bundles/forme-windows-x86_64-20261130-4832e17-package/native-build-receipt.json`，Authenticode 回执为 `target/product-bundles/forme-windows-x86_64-20261130-4832e17-package/artifacts/forme-0.1.0-windows-x86_64-local-dev-signed.exe.signing-receipt.json`。签名使用本机开发证书和信任根，安装状态仍为未执行，候选的 `release_ready` 仍为 false。
 
 ## P0 当前证据
 
@@ -49,7 +53,7 @@ cargo run -p forme-harness --bin forme-core-brain-d-golden -- --live --out targe
 | 阶段 | 当前状态 | 可审计事实 |
 | --- | --- | --- |
 | P0 | 部分通过，receipt open | 当前质量与四波运行证据已重采，core closure 仍受 C24 和历史 inventory 阻断 |
-| P1 | BLOCKED | 已安装实例的 Brain 为 stopped，当前 bundle 尚未签名和安装，BrainReady 与真实 Provider 尚未取得 |
+| P1 | BLOCKED | 当前源码已完成 Inno Setup 编译和本机开发证书 Authenticode 观察，正式信任、原生安装、BrainReady 与真实 Provider 尚未取得 |
 | P2 | BLOCKED | 安装 updater、worker、desktop helper 和真实恢复链尚未取得 L3 证据 |
 | P3 | BLOCKED | 正式 Web 工作台尚未在 BrainReady 和真实 Provider 条件下完成联合回归 |
 | P4 | NOT RUN | IP01 到 IP24 尚无一项可由当前证据关闭 |
