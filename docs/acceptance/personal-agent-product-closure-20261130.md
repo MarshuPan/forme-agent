@@ -23,7 +23,9 @@
 | local-dev signed bundle | `target/product-bundles/forme-windows-x86_64-20261130-735cb82-signed-local-dev-20261130` |
 | local-dev 离线验签 | PASS，release digest `sha256:d9544dd47e7262d81deb9a08421db9d5748656739fce2f4d0289e06fd961e2f1` |
 
-当前产品代码对应的 release audit 需要在 `7008018` clean tree 上重新生成。P0 四波工件仍绑定 `4832e17`，本报告不把它们归因给当前产品代码。core brain closure 仍受真实 Provider C24 Unavailable 和历史 closure inventory 阻断。
+当前产品代码对应的 release audit 已在 clean tree `cbd9261` 上生成，结果为 release tree、license/NOTICE、依赖、借用、原创性、验收工件、漏洞和威胁画像全部 PASS。core brain closure 仍受真实 Provider C24 Unavailable 和历史 closure inventory 阻断。P0 四波工件仍绑定 `4832e17`，本报告不把它们归因给当前产品代码。
+
+当前代码质量门回执为 `cargo fmt --all -- --check`、workspace check、workspace test（1148 passed，15 ignored）、strict Clippy、`py -3 tools/code-quality.py` 和 `bash tools/compliance-doctor.sh` 全部 PASS。workspace test 包含本轮新增的 opaque recovery transport 边界测试。
 
 当前工作树另有并发进程留下的 `docs/acceptance/installed-product-implementation-progress.md` 修改和 macOS workflow 文档，未纳入本次提交或当前证据。
 
