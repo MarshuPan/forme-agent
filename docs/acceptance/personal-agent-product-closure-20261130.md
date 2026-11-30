@@ -54,13 +54,13 @@ cargo run -p forme-harness --bin forme-core-brain-d-golden -- --live --out targe
 | --- | --- | --- |
 | P0 | 部分通过，receipt open | 当前质量与四波运行证据已重采，core closure 仍受 C24 和历史 inventory 阻断 |
 | P1 | BLOCKED | 当前源码已完成 Inno Setup 编译和本机开发证书 Authenticode 观察，正式信任、原生安装、BrainReady 与真实 Provider 尚未取得 |
-| P2 | BLOCKED | 安装 updater、worker、desktop helper 和真实恢复链尚未取得 L3 证据 |
+| P2 | BLOCKED | Host-only legacy recovery seam 已实现并通过拒绝测试，安装 updater、worker、desktop helper、历史档案 reader 和真实恢复链尚未取得 L3 证据 |
 | P3 | BLOCKED | 正式 Web 工作台尚未在 BrainReady 和真实 Provider 条件下完成联合回归 |
 | P4 | NOT RUN | IP01 到 IP24 尚无一项可由当前证据关闭 |
 
 已安装实例基线保留在 `target/product-closure-p1p2-baseline-20261130`。该实例的业务 image 早于当前 HEAD，Host 和 Web 可达，Brain 与 updater 停止。产品组件门和 Web 组件门的结果只作为中间证据，不提升为 IP 通过。
 
-本轮缺口扫描确认，legacy recovery review 目前只有 protocol/journal/replay/CAS 实现，Host trusted evidence collector、生产 checkpoint/history digest seam、Host route、Web typed client 和 Apply/verify route 均未实现。相关 journal focused test 为 5 passed，证明的是产品 journal 隔离行为。Web 工作台的五面和 typed routes 已有组件测试，唯一真实运行预览仍是 ignored 的受控本地模型 fixture，当前没有真实安装包、真实 Provider、worker/helper 和浏览器断线回归的 L3 入口。上述结果分别记录为 P2/P3 的实现缺口，不能关闭 IP14、IP15、IP17–IP24。
+本轮已完成 legacy recovery 的 Host-only evidence seam、生产 checkpoint/history digest 读取、Host route、Gateway typed client 和 Web Apply/verify route。默认运行时仍注入 `UnavailableLegacyRecoveryEvidence`，因此没有历史档案 reader 时会 fail closed，不能生成 `Verified` evidence 或提交 review。相关 journal focused test 为 5 passed，Host unavailable collector test 为 1 passed，证明的是边界和拒绝行为。Web 工作台的五面和 typed routes 已有组件测试，唯一真实运行预览仍是 ignored 的受控本地模型 fixture，当前没有真实安装包、真实 Provider、worker/helper 和浏览器断线回归的 L3 入口。上述结果分别记录为 P2/P3 的剩余证据缺口，不能关闭 IP14、IP15、IP17–IP24。
 
 ## 下一步闭合顺序
 
