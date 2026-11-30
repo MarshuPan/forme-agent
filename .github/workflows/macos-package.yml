@@ -43,7 +43,7 @@ jobs:
         uses: actions/checkout@v5
 
       - name: Install Node for the package target
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: '24'
           architecture: ${{ matrix.node_arch }}
@@ -74,7 +74,8 @@ jobs:
           RUSTUP_TOOLCHAIN: stable
         run: |
           set -euo pipefail
-          cargo build --release --locked --target "${{ matrix.rust_target }}" --workspace --bins
+          cargo_log="$RUNNER_TEMP/forme-${{ matrix.target }}-cargo.log"
+          cargo build --release --locked --target "${{ matrix.rust_target }}" --workspace --bins 2>&1 | tee "$cargo_log"
 
       - name: Build and compile the native product package
         shell: bash
@@ -139,6 +140,7 @@ jobs:
         shell: bash
         run: |
           log="$RUNNER_TEMP/forme-${{ matrix.target }}-package.log"
+          cargo_log="$RUNNER_TEMP/forme-${{ matrix.target }}-cargo.log"
           if [ -f "$log" ]; then
             {
               echo '### macOS package diagnostics'
@@ -148,10 +150,19 @@ jobs:
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
           fi
+          if [ -f "$cargo_log" ]; then
+            {
+              echo '### macOS Rust build diagnostics'
+              echo
+              echo '```text'
+              tail -n 120 "$cargo_log"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Upload macOS package candidate
         if: success()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: forme-${{ matrix.target }}-${{ github.sha }}
           if-no-files-found: error
@@ -165,9 +176,10 @@ jobs:
 
       - name: Upload macOS package diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: forme-${{ matrix.target }}-${{ github.sha }}-diagnostics
           if-no-files-found: warn
           path: |
             ${{ runner.temp }}/forme-${{ matrix.target }}-package.log
+            ${{ runner.temp }}/forme-${{ matrix.target }}-cargo.log
