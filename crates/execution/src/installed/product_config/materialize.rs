@@ -37,6 +37,9 @@ pub(super) fn validate_template(
         &revisions,
         &legacy,
         &template.configuration_ack_path,
+        &template
+            .core_config_path
+            .with_extension("brain-readiness.json"),
         &template.model_credentials_directory,
         &template.brain_store_path,
         &template.artifact_root,
@@ -371,6 +374,7 @@ pub(super) fn core_config(
             "web_assertion_verifying_key":template.core_web_assertion_verifying_key,
             "web_session_fence_path":template.core_session_fence_path,
             "configuration_ack_path":template.configuration_ack_path,
+            "brain_readiness_path":template.core_config_path.with_extension("brain-readiness.json"),
             "max_body_bytes":262144,"request_timeout_ms":30000,"max_requests_per_minute":120
         },
         "drain_timeout_ms":template.drain_timeout.0

@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use forme_protocol as p;
@@ -46,6 +46,9 @@ use super::{
 };
 
 pub(crate) const ISSUE_CORE_RECONCILIATION_UNAVAILABLE: &str = "core_reconciliation_unavailable";
+pub(crate) const ISSUE_CORE_READINESS_UNAVAILABLE: &str = "core_readiness_unavailable";
+pub(crate) const ISSUE_CORE_READINESS_BLOCKING: &str = "core_readiness_blocking";
+pub(crate) const ISSUE_CORE_READINESS_STALE: &str = "core_readiness_stale";
 pub(crate) const ISSUE_CORE_SERVICE_STATUS_UNAVAILABLE: &str = "core_service_status_unavailable";
 pub(crate) const ISSUE_CORE_SERVICE_STATE_UNKNOWN: &str = "core_service_state_unknown";
 pub(crate) const ISSUE_CORE_CONFIGURATION_PENDING: &str = "core_configuration_pending";
@@ -205,6 +208,7 @@ pub struct ProductHostBroker<M = SystemServiceManager> {
     startup_revision: u64,
     automatic_core_activation: bool,
     startup_reconciliation_failed: std::sync::Mutex<bool>,
+    brain_readiness_path: Option<PathBuf>,
     services: M,
 }
 
@@ -309,6 +313,7 @@ impl<M: NativeServiceManager> ProductHostBroker<M> {
             startup_revision,
             automatic_core_activation: true,
             startup_reconciliation_failed: std::sync::Mutex::new(false),
+            brain_readiness_path: None,
             services,
         })
     }
@@ -317,6 +322,11 @@ impl<M: NativeServiceManager> ProductHostBroker<M> {
     /// OS Brain service. Managed installs retain the default enabled behavior.
     pub fn with_automatic_core_activation(mut self, enabled: bool) -> Self {
         self.automatic_core_activation = enabled;
+        self
+    }
+
+    pub fn with_brain_readiness_path(mut self, path: PathBuf) -> Self {
+        self.brain_readiness_path = Some(path);
         self
     }
 

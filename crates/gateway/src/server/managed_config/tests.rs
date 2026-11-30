@@ -22,6 +22,7 @@ pub(crate) fn fixture(root: &Path) -> serde_json::Value {
             "schema_version":1,"bind":"127.0.0.1:28777","owner_credential_path":root.join("owner.token"),
             "web_credential_path":root.join("web.token"),"web_assertion_verifying_key":key,
             "web_session_fence_path":root.join("fence.sqlite"),"max_body_bytes":262144,
+            "brain_readiness_path":root.join("brain-readiness.json"),
             "request_timeout_ms":30000,"max_requests_per_minute":120
         }
     })

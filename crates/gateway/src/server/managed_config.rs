@@ -25,6 +25,10 @@ pub struct ManagedGatewayTransport {
     pub web_session_fence_path: PathBuf,
     #[serde(default)]
     pub configuration_ack_path: Option<PathBuf>,
+    /// Host-consumed atomic BrainReadiness fact. Development runtimes leave
+    /// this unset and therefore cannot promote a running process to Ready.
+    #[serde(default)]
+    pub brain_readiness_path: Option<PathBuf>,
     #[serde(default)]
     pub work_admission_path: Option<PathBuf>,
     #[serde(default)]
@@ -73,6 +77,9 @@ impl CoreServiceConfig {
             &self.transport.web_session_fence_path,
         ];
         if let Some(path) = self.transport.configuration_ack_path.as_ref() {
+            paths.push(path);
+        }
+        if let Some(path) = self.transport.brain_readiness_path.as_ref() {
             paths.push(path);
         }
         if let Some(path) = self.transport.work_admission_path.as_ref() {

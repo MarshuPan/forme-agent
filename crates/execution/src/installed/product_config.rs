@@ -29,9 +29,7 @@ mod worker_tests;
 
 #[cfg(test)]
 use std::collections::BTreeMap;
-use std::path::Path;
-#[cfg(test)]
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use forme_protocol as p;
@@ -50,6 +48,37 @@ pub struct ProductConfigStore {
 }
 
 impl ProductConfigStore {
+    pub fn brain_readiness_path(&self) -> PathBuf {
+        self.template
+            .core_config_path
+            .with_extension("brain-readiness.json")
+    }
+
+    pub(crate) fn acknowledged_data_identity(
+        &self,
+    ) -> p::Result<Option<p::ProductDataAcknowledgement>> {
+        if !self
+            .template
+            .configuration_ack_path
+            .try_exists()
+            .map_err(|_| invalid())?
+        {
+            return Ok(None);
+        }
+        let acknowledgement = storage::json::<p::ProductConfigAcknowledgement>(
+            &self.template.configuration_ack_path,
+            4096,
+        )?;
+        acknowledgement.validate()?;
+        if acknowledgement.install_ref != self.template.install_ref
+            || acknowledgement.revision != self.state.revision
+            || self.journal.acknowledged() != Some(acknowledgement.revision)
+        {
+            return Ok(None);
+        }
+        Ok(acknowledgement.data_identity)
+    }
+
     /// Own the OS writer lock until drop. Corrupt or unbound state never becomes
     /// an empty configuration; pending publication resumes only its original intent.
     pub fn open(template_path: &Path) -> p::Result<Mutex<Self>> {

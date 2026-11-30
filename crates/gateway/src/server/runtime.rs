@@ -76,6 +76,7 @@ where
     let release_binding = config.transport.release_binding.clone();
     let release_admission_path = config.transport.release_admission_path.clone();
     let release_readiness_path = config.transport.release_readiness_path.clone();
+    let brain_readiness_path = config.transport.brain_readiness_path.clone();
     let release_image = super::release_admission::current_image(release_binding.as_ref())?;
     let lifecycle = GatewayLifecycleConfig {
         schema_version: p::SchemaVersion(1),
@@ -152,11 +153,16 @@ where
         })
         .transpose()?;
     let configuration_revision = configuration_ack.as_ref().map(|ack| ack.revision);
+    let brain_readiness =
+        super::observability::runtime_readiness_view(&runtime, configuration_revision)?;
     serve_with_admission_until(
         transport,
         runtime,
         lifecycle,
         move |address| {
+            if let Some(path) = brain_readiness_path.as_deref() {
+                super::managed_config::write_product_fact(path, &brain_readiness)?;
+            }
             if let (Some(path), Some(readiness)) = (
                 release_readiness_path.as_deref(),
                 release_readiness.as_ref(),

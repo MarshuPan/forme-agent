@@ -183,6 +183,19 @@ fn run_host(
         })
         .transpose()?
         .map(Arc::new);
+    let brain_readiness_path = if runtime.managed {
+        product_config
+            .as_ref()
+            .map(|store| {
+                store
+                    .lock()
+                    .map_err(|_| p::Error("brain readiness path is unavailable".into()))
+                    .map(|store| store.brain_readiness_path())
+            })
+            .transpose()?
+    } else {
+        None
+    };
     let has_configuration = credentials.web_configuration().is_some() && product_config.is_some();
     on_stage(startup::Stage::HostJournal);
     let mut broker = ProductHostBroker::open_with_service_manager_and_config(
@@ -196,6 +209,9 @@ fn run_host(
     )?;
     if !runtime.managed {
         broker = broker.with_automatic_core_activation(false);
+    }
+    if let Some(path) = brain_readiness_path {
+        broker = broker.with_brain_readiness_path(path);
     }
     if let Some(stager) = runtime.release_stager {
         broker = broker.with_release_stager(stager)?;
