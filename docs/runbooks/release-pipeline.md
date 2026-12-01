@@ -116,6 +116,10 @@ py -3 tools/product_closure.py `
   --out C:\code\forme\target\product-closure-current
 ```
 
+P0 还要求把一次新生成的 M5 artifact set 作为 `--m5-current` 传入，编排器会执行 `m5_release_audit.py --compare`。仓库中已有 receipt 的单独 `--verify` 只证明 receipt 自身完整，不能证明它仍绑定当前树。
+
+`--installed-evidence` 只接受 `artifact_type=forme-installed-product-l3`、`schema_version=1` 的结构化回执。回执必须绑定当前 source commit、release digest、installation id、owner、真实 provider profile 和各阶段完整 IP 集合。P1、P2、P3、P4 分别需要 IP01–09、IP10–16、IP17–23、IP24。任意字段缺失时阶段保持 `BLOCKED` 或 `NOT_RUN`。
+
 回执保存在 `product-closure-receipt.json`，命令日志在同目录的 `logs/`。缺少安装后真实证据时，P1–P3 会保持 `BLOCKED`，P4 会保持 `NOT_RUN`。组件门、旧 receipt、开发服务、截图和 unsigned 候选不会被提升为产品通过。安装、Owner 认领、Provider 配置、BrainReady、服务切换和 IP01–IP24 仍按产品闭合程序单独执行。
 
 ## GitHub Actions
