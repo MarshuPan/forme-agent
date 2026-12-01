@@ -16,7 +16,7 @@
 | Windows bundle | `target/product-bundles/current-fast-pipeline/bundle` |
 | Windows candidate | 本地开发签名回执见 `installed-product-windows-local-dev-signing-20261201.md` |
 
-最新一次 `verify-m5.ps1` 在 clean tree 上完整退出 0。S1–S99、18-crate 图、97 EventKind 前缀、M4/M5 golden、workspace check/test、strict Clippy、Python gate、合规和 clean-tree receipt comparison 全部通过，终线为 `M5 FINAL ACCEPTANCE: PASS`。Gateway bootstrap typed-error fixture 已改为先读完整 HTTP 请求，避免 Windows 连接关闭竞态，精确测试连续 50 次和完整 Gateway 测试均通过。fast 统一流水线 receipt 绑定实现提交 `08a217c1f4394746d2b4a3aedc48e15da812a697`，随后仅有 M5 receipt 封存提交，未改变 bundle 输入，Web 检查、release binaries、bundle 和 Windows native installer 均通过。
+完整 `verify-m5.ps1` 在 clean tree `2f5cdaaf` 上退出 0。S1–S99、18-crate 图、97 EventKind 前缀、M4/M5 golden、workspace check/test、strict Clippy、Python gate、合规和 clean-tree receipt comparison 全部通过，终线为 `M5 FINAL ACCEPTANCE: PASS`。Gateway bootstrap typed-error fixture 已改为先读完整 HTTP 请求，避免 Windows 连接关闭竞态，精确测试连续 50 次和完整 Gateway 测试均通过。之后只有验收文档和 M5 receipt 封存变化，当前树对这些变化已独立运行 M5 `--verify` 与 `--compare`，没有把文档变更误报成再次运行全量 Rust 测试。fast 统一流水线 receipt 绑定实现提交 `08a217c1f4394746d2b4a3aedc48e15da812a697`，未改变 bundle 输入，Web 检查、release binaries、bundle 和 Windows native installer 均通过。
 
 ## P0 当前树证据
 
