@@ -69,11 +69,19 @@
 
 ## 2026-12-02 当前发布工作流收口
 
-当前源码 HEAD 为 `b4ad8716`。本轮把功能更新后的 Windows 候选打包收敛为同一条入口，代码提交为 `a2650833`，流程文档提交为 `b4ad8716`。
+当前源码 HEAD 为 `f5f24fcd`。本轮把功能更新后的 Windows 候选打包收敛为同一条入口，代码提交为 `a2650833`、`945e049c`，流程文档提交为 `b4ad8716`、`1220a17c`，M5 receipt 由 `f5f24fcd` 重新封存。
 
 - 日常候选入口为 `py -3 packaging/package_windows.py`。它检查构建资源、准备锁定的 Inno Setup 工具链、复用 Cargo target、调用统一 `tools/release-pipeline.mjs --profile fast`，并在新的 attempt 目录写入 `pipeline.log`、`pipeline-receipt.json` 和原生构建回执。
+- Web 资源尚未提交时，日常候选使用 `py -3 packaging/package_windows.py --refresh-web`。正式模式会拒绝该选项，要求先提交生成资源，再从 clean tree 生成正式候选。
 - 正式候选入口为 `py -3 packaging/package_windows.py --release-config <仓库外 JSON> --version <major.minor.patch>`。入口先校验 clean tree、外部签名输入、信任配置和证书指纹，再进入统一 release profile。私钥不进入仓库、日志或回执。
 - GitHub Actions 的 Windows workflow 复用同一 release pipeline。`main` push 走 fast，版本 tag 或手动 release 走 release，并上传候选和完整回执。流水线不执行安装、服务切换、Owner 认领或 Provider 配置。
-- focused 回归为 `python -m unittest tools.tests.test_package_windows` 5/5，以及 `node --test tools/tests/release_pipeline.test.mjs` 9/9。它们只证明打包入口和回执校验，不能提升 P1–P4 或 IP01–IP24。
+- 本机实际候选回执为 `target/product-bundles/windows-b4ad87165e93-d11fedba3a42-pipeline/pipeline-receipt.json`，source commit 为 `b4ad87165e93e09c7b5f33b19e877483eb4ad7a3`，pipeline 状态为 `pass`，Windows x64 安装器 SHA-256 为 `0ae474c7163970e6107c8f391ab568255a26989191c055831be4d241b385a95e`。该候选保持 unsigned、未安装和 `product_acceptance=not_performed`。
+- focused 回归为 `python -m unittest tools.tests.test_package_windows` 6/6，以及 `node --test tools/tests/release_pipeline.test.mjs` 9/9。它们只证明打包入口和回执校验，不能提升 P1–P4 或 IP01–IP24。
 
-本段只记录当前发布路径的实现和 focused 回归。当前 HEAD 的 core/M5 receipt 是否需要随发布脚本变更重新封存，以 `target/product-closure-current` 中的当前树审计和独立比较结果为准。P1/P2/P3 继续为 `BLOCKED`，P4 继续为 `NOT_RUN`，直到取得正式安装后 L3 证据。
+本段只记录当前发布路径的实现和 focused 回归。M5 当前树 receipt 的 `--verify` 与 `--compare` 已通过。core receipt 仍需在可用模型配置和足够构建空间下重跑 D runtime 与 C24 复核后封存，当前不沿用旧 core receipt 关闭 P0。P1/P2/P3 继续为 `BLOCKED`，P4 继续为 `NOT_RUN`，直到取得正式安装后 L3 证据。
+
+### 当前树复核结果
+
+- HEAD `f5f24fcd` 的 M5 release audit 已重新生成并写回仓库。receipt digest 为 `sha256:2f8984f62973b07f3957d3baeb0e3c3029230a3391466ac6a398ef942e877c50`，`--verify` 与 `--compare` 均为 `PASS`。
+- 同一 HEAD 的 core release audit 仍为 `FAIL`。现有 C24 product-golden 和四波 portable evidence 与当前源码证据不一致，重新生成 LiveConfigured C24 需要可用的 `FORME_MODEL_*` 配置。当前运行 `forme-core-brain-d-golden --live --out ... --repeats 2` 返回 `Unverifiable (Unavailable)`，退出码为 `2`。
+- 因此 core receipt 未重新封存，P0 的 M5 子门已通过，core/C24 子门保持 `BLOCKED`。没有使用旧 core receipt 或失败现场提升 P0，也没有改写已提交的 C24 工件。
