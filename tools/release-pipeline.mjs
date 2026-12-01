@@ -17,6 +17,11 @@ const repository = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pipelineTargets = new Set(Object.keys(targets));
 const profiles = new Set(['fast', 'release']);
 const stores = new Set(['CurrentUser', 'LocalMachine']);
+const secretEnvironmentKeys = new Set([
+  'FORME_RELEASE_PRIVATE_KEY',
+  'FORME_CERTIFICATE_PFX_BASE64',
+  'FORME_CERTIFICATE_PFX_PASSWORD',
+]);
 const sha = (value) => createHash('sha256').update(value).digest('hex');
 const slash = (value) => value.split(sep).join('/');
 
@@ -86,8 +91,8 @@ export function buildPlan(config) {
   return steps;
 }
 
-function cleanEnvironment() {
-  return Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_CONFIG_')));
+export function cleanEnvironment() {
+  return Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_CONFIG_') && !secretEnvironmentKeys.has(key)));
 }
 
 async function noLinks(path, missing = false) {

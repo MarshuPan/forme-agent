@@ -3,7 +3,7 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { buildPlan, parseArguments } from '../release-pipeline.mjs';
+import { buildPlan, cleanEnvironment, parseArguments } from '../release-pipeline.mjs';
 
 test('fast profile has a compact web, binary and bundle plan', () => {
   const config = parseArguments(['--release-id', 'windows-test', '--output-root', resolve(join(tmpdir(), 'pipeline-fast'))]);
@@ -40,5 +40,35 @@ test('release arguments fail closed for missing trust and unsafe combinations', 
   assert.throws(() => parseArguments(['--release-id', 'a', '--release-id', 'b']), /duplicate/);
   assert.throws(() => parseArguments(['--target', 'ubuntu2404-x86_64', '--release-id', 'a', '--certificate-thumbprint', '0123456789abcdef0123456789abcdef01234567']), /only valid for Windows/);
   assert.throws(() => parseArguments(['--profile', 'release', '--target', 'ubuntu2404-x86_64', ...base.slice(2), '--certificate-thumbprint', '0123456789abcdef0123456789abcdef01234567']), /currently supports windows/);
+});
+
+test('child process environment excludes release signing secrets', () => {
+  const previous = {
+    privateKey: process.env.FORME_RELEASE_PRIVATE_KEY,
+    pfx: process.env.FORME_CERTIFICATE_PFX_BASE64,
+    password: process.env.FORME_CERTIFICATE_PFX_PASSWORD,
+    gitConfig: process.env.GIT_CONFIG_COUNT,
+  };
+  process.env.FORME_RELEASE_PRIVATE_KEY = 'private-key';
+  process.env.FORME_CERTIFICATE_PFX_BASE64 = 'pfx';
+  process.env.FORME_CERTIFICATE_PFX_PASSWORD = 'password';
+  process.env.GIT_CONFIG_COUNT = '1';
+  try {
+    const environment = cleanEnvironment();
+    assert.equal(environment.FORME_RELEASE_PRIVATE_KEY, undefined);
+    assert.equal(environment.FORME_CERTIFICATE_PFX_BASE64, undefined);
+    assert.equal(environment.FORME_CERTIFICATE_PFX_PASSWORD, undefined);
+    assert.equal(environment.GIT_CONFIG_COUNT, undefined);
+  } finally {
+    for (const [key, value] of Object.entries({
+      FORME_RELEASE_PRIVATE_KEY: previous.privateKey,
+      FORME_CERTIFICATE_PFX_BASE64: previous.pfx,
+      FORME_CERTIFICATE_PFX_PASSWORD: previous.password,
+      GIT_CONFIG_COUNT: previous.gitConfig,
+    })) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
 });
 
