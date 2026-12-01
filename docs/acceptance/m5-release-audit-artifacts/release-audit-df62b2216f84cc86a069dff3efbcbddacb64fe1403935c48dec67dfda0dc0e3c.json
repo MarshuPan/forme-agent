@@ -1,5 +1,5 @@
 {
-  "artifact_type": "forme-core-brain-release-audit",
+  "artifact_type": "forme-m5-release-audit",
   "body": {
     "blocking": false,
     "checks": [
@@ -7,7 +7,7 @@
         "blocking": false,
         "check_id": "release_tree",
         "findings": [],
-        "input_digest": "sha256:54cbf4a1426adb17f35f47da86b150ebea69f01398a886a52eb97f0470055996",
+        "input_digest": "sha256:f1354e31147ffbf69b20505c29e58bd5a7bab00c701bbfaeeb6ba797a8548be5",
         "observations": [],
         "outcome": "pass",
         "tool": "git",
@@ -21,7 +21,7 @@
         "observations": [],
         "outcome": "pass",
         "tool": "forme-license-review",
-        "tool_version": "forme-core-brain-release-audit/1"
+        "tool_version": "forme-release-audit/5"
       },
       {
         "blocking": false,
@@ -41,13 +41,13 @@
         "observations": [],
         "outcome": "pass",
         "tool": "forme-borrowing-review",
-        "tool_version": "forme-core-brain-release-audit/1"
+        "tool_version": "forme-release-audit/5"
       },
       {
         "blocking": false,
         "check_id": "upstream_copy",
         "findings": [],
-        "input_digest": "sha256:b841551bda8d4ef0c02af5463415a7b471ac2c10c57f74f4acf9851dd91f39e2",
+        "input_digest": "sha256:f2e5bedc2aa781a6171b9184b3c446a2080b545494ae45597f2694f07cbf140a",
         "observations": [],
         "outcome": "pass",
         "tool": "compliance-doctor",
@@ -57,11 +57,11 @@
         "blocking": false,
         "check_id": "acceptance_artifacts",
         "findings": [],
-        "input_digest": "sha256:d7a12eebf933f871648f103a78e226c75b73f0f58008da52a4436f5e8c2472c6",
+        "input_digest": "sha256:4b88f450fc462eab9dec110665a48fc226069d434c61805bf5a0f8c7575ba1ed",
         "observations": [],
         "outcome": "pass",
         "tool": "forme-artifact-scan",
-        "tool_version": "forme-core-brain-release-audit/1"
+        "tool_version": "forme-release-audit/5"
       },
       {
         "blocking": false,
@@ -118,29 +118,13 @@
         "outcome": "pass",
         "tool": "cargo",
         "tool_version": "cargo 1.97.0 (c980f4866 2026-06-30)"
-      },
-      {
-        "blocking": false,
-        "check_id": "core_brain_closure",
-        "findings": [],
-        "input_digest": "sha256:0f50ec40e29233933519f3876d71caf8c480b09371e872f518df6679283b63c5",
-        "observations": [
-          {
-            "code": "CORE_BRAIN_CLOSURE_VERIFIED",
-            "detail": "C1-C24 compiled inventory, current graph, D runtime and six live C24 tasks verified",
-            "path": "docs/acceptance/core-brain-d-artifacts/product-golden.json"
-          }
-        ],
-        "outcome": "pass",
-        "tool": "forme-core-brain-verifier",
-        "tool_version": "forme-core-brain-release-audit/1"
       }
     ],
     "outcome": "pass",
-    "root_digest": "sha256:f46250753de5ee6aab570add9bf36070452ba0f5ff48c2dd5ae345e5f2f28ff1",
+    "root_digest": "sha256:f625c0b63c64757e96efa38c84419474e88691b1b25fcbac6701fe4ea6cf48d3",
     "schema_version": 1,
-    "tool_version": "forme-core-brain-release-audit/1"
+    "tool_version": "forme-release-audit/5"
   },
-  "digest": "sha256:6bd872db4aa1ca2f873f72e1df7dd61b0b438f8ae815657b2e52ea9b9b8becdb",
+  "digest": "sha256:df62b2216f84cc86a069dff3efbcbddacb64fe1403935c48dec67dfda0dc0e3c",
   "schema_version": 1
 }
