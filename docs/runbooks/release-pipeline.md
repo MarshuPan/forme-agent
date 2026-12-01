@@ -76,6 +76,46 @@ node tools/release-pipeline.mjs `
 
 正式 profile 依次检查 Web、构建 Rust binaries 和 bundle、运行 M5、编译原生包、签署内容、由 bundle 中经过 inventory 校验的 `forme-hostd` 读取管理员独立分发的信任配置并核对 release digest，最后执行 Authenticode。安装、SCM、Owner、BrainReady、真实 Provider 和 IP01–IP24 需要后续安装后证据。
 
+## 产品闭合汇总
+
+功能更新后的快速候选和当前阶段验收可以由同一个编排入口收口。它复用现有打包入口，并把当前树、构建资源、M5、core/C24、候选包和安装后 L3 回执汇总到一个机器可读文件：
+
+```powershell
+py -3 tools/product_closure.py `
+  --package `
+  --out C:\code\forme\target\product-closure-current
+```
+
+需要重建并提交 Web 资源时，显式增加 `--refresh-web`。正式候选继续传入仓库外的 `--release-config` 和 `--version`：
+
+```powershell
+py -3 tools/product_closure.py `
+  --package `
+  --release-config C:\secure\forme-release.json `
+  --version 1.2.3 `
+  --out C:\code\forme\target\product-closure-current
+```
+
+已有候选只需要汇总时，传入其 `pipeline-receipt.json`，不会重新打包：
+
+```powershell
+py -3 tools/product_closure.py `
+  --candidate C:\code\forme\target\product-bundles\<attempt>\pipeline-receipt.json `
+  --out C:\code\forme\target\product-closure-current
+```
+
+当前树的 core receipt 只有在独立 verifier 通过且显式提供同一源码 commit 时才会计入 P0：
+
+```powershell
+py -3 tools/product_closure.py `
+  --candidate C:\code\forme\target\product-bundles\<attempt>\pipeline-receipt.json `
+  --core-receipt C:\code\forme\target\product-closure-current\core-audit `
+  --core-source-commit <exact-40-char-commit> `
+  --out C:\code\forme\target\product-closure-current
+```
+
+回执保存在 `product-closure-receipt.json`，命令日志在同目录的 `logs/`。缺少安装后真实证据时，P1–P3 会保持 `BLOCKED`，P4 会保持 `NOT_RUN`。组件门、旧 receipt、开发服务、截图和 unsigned 候选不会被提升为产品通过。安装、Owner 认领、Provider 配置、BrainReady、服务切换和 IP01–IP24 仍按产品闭合程序单独执行。
+
 ## GitHub Actions
 
 `.github/workflows/windows-package.yml` 在 `main` push 上自动运行 `fast` profile，并提供 `workflow_dispatch` 的 `fast` 与 `release` profile，以及 `v*` tag 的 release 入口。每次功能更新会先检查 Web 资源、编译 release binaries、构建 bundle 和 unsigned Windows `.exe`，上传 `pipeline-receipt.json`、bundle、native receipt 和安装包候选。日常 fast 运行不读取签名 secret。
