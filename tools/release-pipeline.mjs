@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { lstat, mkdir, readdir, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildBundle, targets } from './build-product-bundle.mjs';
 import { buildNativePackage } from './build-native-package.mjs';
@@ -25,7 +25,7 @@ function invalid(message = 'Invalid release pipeline arguments') {
 }
 
 function absolute(value, label) {
-  if (typeof value !== 'string' || !value || resolve(value) !== value) throw invalid(`${label} must be an absolute path`);
+  if (typeof value !== 'string' || !value || !isAbsolute(value) || /[\x00-\x1f%"'`$]/.test(value)) throw invalid(`${label} must be an absolute path`);
   return resolve(value);
 }
 
@@ -165,7 +165,7 @@ export async function runPipeline(config, root = repository) {
   await mkdir(outputRoot);
   const logPath = join(outputRoot, 'pipeline.log');
   const receiptPath = join(outputRoot, 'pipeline-receipt.json');
-  const receipt = { schema_version: 1, product: 'forme', profile: config.profile, target: config.target, release_id: config.releaseId, version: config.version, source_commit: null, dirty_before: null, steps: [], artifacts: [], release_artifact_ready: false, native_installation: 'not_performed', product_acceptance: 'not_performed', status: 'running' };
+  const receipt = { schema_version: 1, product: 'forme', profile: config.profile, target: config.target, release_id: config.releaseId, version: config.version, source_commit: null, source_commit_after: null, dirty_before: null, dirty_after: null, steps: [], artifacts: [], release_artifact_ready: false, native_installation: 'not_performed', product_acceptance: 'not_performed', status: 'running' };
   try {
     receipt.source_commit = await gitOutput(['rev-parse', 'HEAD']);
     receipt.dirty_before = (await gitOutput(['status', '--porcelain=v1'])) !== '';
@@ -197,10 +197,14 @@ export async function runPipeline(config, root = repository) {
         receipt.release_artifact_ready = true;
       }
     }
+    receipt.source_commit_after = await gitOutput(['rev-parse', 'HEAD']);
+    receipt.dirty_after = (await gitOutput(['status', '--porcelain=v1'])) !== '';
     receipt.status = 'pass';
     await writeReceipt(receiptPath, receipt);
     return receipt;
   } catch (error) {
+    receipt.source_commit_after = await gitOutput(['rev-parse', 'HEAD']).catch(() => null);
+    receipt.dirty_after = (await gitOutput(['status', '--porcelain=v1']).catch(() => '')) !== '';
     if (error.step) receipt.steps.push(error.step);
     receipt.status = 'fail';
     receipt.error = error instanceof Error ? error.message : 'release pipeline failed';
