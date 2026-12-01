@@ -26,12 +26,25 @@ class ProductClosureTests(unittest.TestCase):
     def test_candidate_requires_current_source_and_passed_pipeline(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "pipeline-receipt.json"
-            path.write_text(json.dumps({"status": "pass", "source_commit": "a" * 12}), encoding="utf-8")
+            path.write_text(
+                json.dumps({"status": "pass", "source_commit": "a" * 12, "dirty_before": False, "dirty_after": False}),
+                encoding="utf-8",
+            )
             result = closure.inspect_candidate(path, "a" * 40)
             self.assertEqual(result["status"], closure.STATUS_PASS)
             self.assertTrue(result["source_matches_head"])
 
-            path.write_text(json.dumps({"status": "pass", "source_commit": "b" * 12}), encoding="utf-8")
+            path.write_text(
+                json.dumps({"status": "pass", "source_commit": "b" * 12, "dirty_before": False, "dirty_after": False}),
+                encoding="utf-8",
+            )
+            result = closure.inspect_candidate(path, "a" * 40)
+            self.assertEqual(result["status"], closure.STATUS_BLOCKED)
+
+            path.write_text(
+                json.dumps({"status": "pass", "source_commit": "a" * 12, "dirty_before": True, "dirty_after": False}),
+                encoding="utf-8",
+            )
             result = closure.inspect_candidate(path, "a" * 40)
             self.assertEqual(result["status"], closure.STATUS_BLOCKED)
 
@@ -47,6 +60,40 @@ class ProductClosureTests(unittest.TestCase):
         result = closure.inspect_candidate(Path("C:/does-not-exist/pipeline-receipt.json"), "a" * 40)
         self.assertEqual(result["status"], closure.STATUS_BLOCKED)
         self.assertIn("unavailable", result["detail"])
+
+    def test_installed_evidence_requires_bound_ip_sets(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "installed.json"
+            value = {
+                "artifact_type": "forme-installed-product-l3",
+                "schema_version": 1,
+                "source_commit": "a" * 40,
+                "release_digest": "sha256:" + "b" * 64,
+                "receipt_digest": "sha256:" + "c" * 64,
+                "installation_id": "installation:test",
+                "owner_id": "owner:test",
+                "provider_profile": "provider:test",
+                "stages": {},
+            }
+            for name, ip_ids in closure.EXPECTED_IPS.items():
+                value["stages"][name] = {
+                    "status": "PASS",
+                    "evidence_level": "L3",
+                    "source_commit": "a" * 40,
+                    "release_digest": "sha256:" + "b" * 64,
+                    "installation_id": "installation:test",
+                    "ip_ids": sorted(ip_ids),
+                }
+            path.write_text(json.dumps(value), encoding="utf-8")
+            installed, detail = closure.inspect_installed_evidence(path, "a" * 40, None)
+            self.assertIsNotNone(installed)
+            self.assertIn("passed", detail)
+
+            value["stages"]["P1"]["ip_ids"] = ["IP01"]
+            path.write_text(json.dumps(value), encoding="utf-8")
+            installed, detail = closure.inspect_installed_evidence(path, "a" * 40, None)
+            self.assertIsNone(installed)
+            self.assertIn("P1", detail)
 
     def test_missing_l3_evidence_blocks_p1_to_p3_and_leaves_p4_unrun(self):
         stages, required = closure.build_stages(

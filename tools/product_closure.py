@@ -125,7 +125,7 @@ def _check(
 
 def _source_matches(source: object, head: str) -> bool:
     return isinstance(source, str) and bool(re.fullmatch(r"[0-9a-f]{7,64}", source)) and (
-        head == source or head.startswith(source) or source.startswith(head)
+        head == source or head.startswith(source)
     )
 
 
@@ -146,16 +146,23 @@ def inspect_candidate(path: Path, head: str) -> dict[str, Any]:
             {
                 "pipeline_status": value.get("status"),
                 "source_commit": source,
+                "dirty_before": value.get("dirty_before"),
+                "dirty_after": value.get("dirty_after"),
                 "source_matches_head": _source_matches(source, head),
                 "native_installation": value.get("native_installation", "unknown"),
                 "product_acceptance": value.get("product_acceptance", "unknown"),
             }
         )
-        if value.get("status") == "pass" and result["source_matches_head"]:
+        if (
+            value.get("status") == "pass"
+            and value.get("dirty_before") is False
+            and value.get("dirty_after") is False
+            and result["source_matches_head"]
+        ):
             result["status"] = STATUS_PASS
-            result["detail"] = "candidate pipeline passed and is bound to the current HEAD"
+            result["detail"] = "candidate pipeline passed from a clean tree and is bound to the current HEAD"
         else:
-            result["detail"] = "candidate is missing, failed, or bound to a different source commit"
+            result["detail"] = "candidate is missing, failed, dirty, or bound to a different source commit"
     except (OSError, ValueError, TypeError, json.JSONDecodeError) as error:
         result["detail"] = f"candidate receipt unavailable or invalid: {error}"
     return result
@@ -220,6 +227,62 @@ def build_stages(
     return stages, all_required
 
 
+EXPECTED_IPS = {
+    "P1": {f"IP{number:02d}" for number in range(1, 10)},
+    "P2": {f"IP{number:02d}" for number in range(10, 17)},
+    "P3": {f"IP{number:02d}" for number in range(17, 24)},
+    "P4": {"IP24"},
+}
+
+
+def inspect_installed_evidence(
+    path: Path,
+    head: str,
+    candidate: dict[str, Any] | None,
+) -> tuple[dict[str, Any] | None, str]:
+    try:
+        value = _read_json(path)
+        if not isinstance(value, dict):
+            raise ValueError("receipt is not an object")
+        if value.get("artifact_type") != "forme-installed-product-l3":
+            raise ValueError("artifact_type must be forme-installed-product-l3")
+        if value.get("schema_version") != 1:
+            raise ValueError("schema_version must be 1")
+        if not _source_matches(value.get("source_commit"), head):
+            raise ValueError("source_commit does not match the current HEAD")
+        for key in ("release_digest", "receipt_digest"):
+            if not isinstance(value.get(key), str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", value[key]):
+                raise ValueError(f"{key} is missing or invalid")
+        for key in ("installation_id", "owner_id", "provider_profile"):
+            if not isinstance(value.get(key), str) or not value[key].strip():
+                raise ValueError(f"{key} is missing")
+        if candidate and isinstance(candidate.get("source_commit"), str) and not _source_matches(
+            value.get("source_commit"), candidate["source_commit"]
+        ):
+            raise ValueError("installed evidence source does not match the candidate")
+        if candidate and candidate.get("release_id") and value.get("release_id") != candidate["release_id"]:
+            raise ValueError("installed evidence release_id does not match the candidate")
+        stages = value.get("stages")
+        if not isinstance(stages, dict):
+            raise ValueError("stages must be an object")
+        for name, expected in EXPECTED_IPS.items():
+            row = stages.get(name)
+            if not isinstance(row, dict) or row.get("status") != STATUS_PASS or row.get("evidence_level") != "L3":
+                raise ValueError(f"{name} is not an L3 PASS")
+            if row.get("source_commit") != value["source_commit"]:
+                raise ValueError(f"{name} source_commit is not bound")
+            if row.get("release_digest") != value["release_digest"]:
+                raise ValueError(f"{name} release_digest is not bound")
+            if row.get("installation_id") != value["installation_id"]:
+                raise ValueError(f"{name} installation_id is not bound")
+            ip_ids = row.get("ip_ids")
+            if not isinstance(ip_ids, list) or set(ip_ids) != expected:
+                raise ValueError(f"{name} does not enumerate its required IP cases")
+        return value, "installed-product L3 evidence passed schema and binding checks"
+    except (OSError, ValueError, TypeError, json.JSONDecodeError) as error:
+        return None, f"installed-product evidence unavailable or invalid: {error}"
+
+
 def _latest_candidate(before: set[Path]) -> Path | None:
     candidates = {
         path.resolve()
@@ -255,6 +318,34 @@ def run(args: argparse.Namespace) -> Path:
         failure_detail="M5 receipt is missing or invalid",
     )
     checks.append(m5)
+    m5_current_ok = False
+    if args.m5_current:
+        m5_current = _check(
+            "m5_current_compare",
+            [
+                sys.executable,
+                "tools/m5_release_audit.py",
+                "--compare",
+                str(args.m5_current.resolve()),
+                str(REPO / "docs/acceptance/m5-release-audit-artifacts"),
+            ],
+            log_dir,
+            success_detail="current-tree M5 artifact comparison passed",
+            failure_detail="current-tree M5 artifact comparison failed",
+        )
+        checks.append(m5_current)
+        m5_current_ok = m5_current["outcome"] == STATUS_PASS
+    else:
+        checks.append(
+            {
+                "check_id": "m5_current_compare",
+                "outcome": STATUS_BLOCKED,
+                "blocking": True,
+                "command": "--m5-current <fresh-current-tree-artifact-set>",
+                "log": None,
+                "detail": "a fresh current-tree M5 artifact set is required; receipt self-verification is insufficient",
+            }
+        )
 
     candidate_path: Path | None = args.candidate.resolve() if args.candidate else None
     package_result: dict[str, Any] | None = None
@@ -297,16 +388,25 @@ def run(args: argparse.Namespace) -> Path:
         if not core_ok:
             core["detail"] = "core receipt passed verification but its declared source binding is missing or stale"
     installed = None
+    installed_detail = "installed-product L3 evidence was not supplied"
     if args.installed_evidence:
-        try:
-            value = _read_json(args.installed_evidence.resolve())
-            installed = value if isinstance(value, dict) else None
-        except (OSError, ValueError, TypeError, json.JSONDecodeError):
-            installed = None
+        installed, installed_detail = inspect_installed_evidence(
+            args.installed_evidence.resolve(), state["head"], candidate
+        )
+    checks.append(
+        {
+            "check_id": "installed_product_l3",
+            "outcome": STATUS_PASS if installed is not None else STATUS_BLOCKED,
+            "blocking": installed is None,
+            "command": str(args.installed_evidence) if args.installed_evidence else "--installed-evidence <L3-receipt>",
+            "log": None,
+            "detail": installed_detail,
+        }
+    )
 
     stages, next_inputs = build_stages(
         resource_ok=resource["outcome"] == STATUS_PASS,
-        m5_ok=m5["outcome"] == STATUS_PASS,
+        m5_ok=m5_current_ok,
         core_ok=core_ok,
         candidate=candidate,
         installed=installed,
@@ -335,6 +435,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=REPO / "target/product-closure-current")
     parser.add_argument("--candidate", type=Path, help="existing pipeline-receipt.json to inspect")
+    parser.add_argument("--m5-current", type=Path, help="fresh current-tree M5 artifact set for --compare")
     parser.add_argument("--core-receipt", type=Path, help="core release-audit receipt directory")
     parser.add_argument("--core-source-commit", help="exact source commit attested by the core receipt")
     parser.add_argument("--installed-evidence", type=Path, help="machine-readable installed L3 evidence")
