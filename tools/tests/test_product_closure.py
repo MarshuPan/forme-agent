@@ -1,0 +1,89 @@
+"""Pure checks for the product-closure evidence aggregator."""
+
+import importlib.util
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+
+ENTRY = Path(__file__).resolve().parents[1] / "product_closure.py"
+spec = importlib.util.spec_from_file_location("forme_product_closure", ENTRY)
+closure = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = closure
+spec.loader.exec_module(closure)
+
+
+class ProductClosureTests(unittest.TestCase):
+    def test_source_matches_short_or_full_head(self):
+        head = "a" * 40
+        self.assertTrue(closure._source_matches("a" * 12, head))
+        self.assertTrue(closure._source_matches(head, head))
+        self.assertFalse(closure._source_matches("b" * 12, head))
+        self.assertFalse(closure._source_matches("invalid", head))
+
+    def test_candidate_requires_current_source_and_passed_pipeline(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "pipeline-receipt.json"
+            path.write_text(json.dumps({"status": "pass", "source_commit": "a" * 12}), encoding="utf-8")
+            result = closure.inspect_candidate(path, "a" * 40)
+            self.assertEqual(result["status"], closure.STATUS_PASS)
+            self.assertTrue(result["source_matches_head"])
+
+            path.write_text(json.dumps({"status": "pass", "source_commit": "b" * 12}), encoding="utf-8")
+            result = closure.inspect_candidate(path, "a" * 40)
+            self.assertEqual(result["status"], closure.STATUS_BLOCKED)
+
+    def test_invalid_candidate_is_blocked_without_exception(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "pipeline-receipt.json"
+            path.write_text("[]", encoding="utf-8")
+            result = closure.inspect_candidate(path, "a" * 40)
+            self.assertEqual(result["status"], closure.STATUS_BLOCKED)
+            self.assertIn("invalid", result["detail"])
+
+    def test_missing_l3_evidence_blocks_p1_to_p3_and_leaves_p4_unrun(self):
+        stages, required = closure.build_stages(
+            resource_ok=True,
+            m5_ok=True,
+            core_ok=True,
+            candidate={"status": closure.STATUS_PASS},
+            installed=None,
+        )
+        self.assertEqual(stages["P0"]["status"], closure.STATUS_PASS)
+        for name in ("P1", "P2", "P3"):
+            self.assertEqual(stages[name]["status"], closure.STATUS_BLOCKED)
+        self.assertEqual(stages["P4"]["status"], closure.STATUS_NOT_RUN)
+        self.assertEqual(required, [])
+
+    def test_all_l3_stages_are_required_before_p4(self):
+        installed = {
+            "stages": {
+                "P1": {"status": "PASS", "evidence_level": "L3"},
+                "P2": {"status": "PASS", "evidence_level": "L3"},
+                "P3": {"status": "PASS", "evidence_level": "L3"},
+            }
+        }
+        stages, _ = closure.build_stages(
+            resource_ok=True,
+            m5_ok=True,
+            core_ok=True,
+            candidate={"status": closure.STATUS_PASS},
+            installed=installed,
+        )
+        self.assertEqual(stages["P4"]["status"], closure.STATUS_NOT_RUN)
+
+        installed["stages"]["P4"] = {"status": "PASS", "evidence_level": "L3"}
+        stages, _ = closure.build_stages(
+            resource_ok=True,
+            m5_ok=True,
+            core_ok=True,
+            candidate={"status": closure.STATUS_PASS},
+            installed=installed,
+        )
+        self.assertEqual(stages["P4"]["status"], closure.STATUS_PASS)
+
+
+if __name__ == "__main__":
+    unittest.main()

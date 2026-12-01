@@ -1,0 +1,355 @@
+#!/usr/bin/env python3
+"""Aggregate current-tree, release and installed-product closure evidence.
+
+This command is deliberately read-mostly. It may invoke the existing Windows
+packaging entry point when requested, but it never installs a candidate,
+changes services, claims an owner, configures a provider or upgrades a weak
+component receipt into a product PASS.
+"""
+
+from __future__ import annotations
+
+import argparse
+from dataclasses import dataclass
+from datetime import datetime, timezone
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+from typing import Any
+
+
+REPO = Path(__file__).resolve().parents[1]
+SCHEMA_VERSION = 1
+TOOL_VERSION = "forme-product-closure/1"
+STATUS_PASS = "PASS"
+STATUS_BLOCKED = "BLOCKED"
+STATUS_NOT_RUN = "NOT_RUN"
+
+
+@dataclass(frozen=True)
+class CommandResult:
+    returncode: int
+    stdout: str
+    stderr: str
+
+
+def _canonical(value: object) -> bytes:
+    return json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+
+def _digest(value: object) -> str:
+    return "sha256:" + hashlib.sha256(_canonical(value)).hexdigest()
+
+
+def _read_json(path: Path) -> object:
+    def pairs(items: list[tuple[str, Any]]) -> dict[str, Any]:
+        result = dict(items)
+        if len(result) != len(items):
+            raise ValueError("duplicate JSON field")
+        return result
+
+    return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=pairs)
+
+
+def _run(command: list[str], root: Path = REPO) -> CommandResult:
+    completed = subprocess.run(
+        command,
+        cwd=root,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    return CommandResult(completed.returncode, completed.stdout, completed.stderr)
+
+
+def _write_log(log_dir: Path, name: str, result: CommandResult) -> str:
+    path = log_dir / f"{name}.log"
+    path.write_text(result.stdout + result.stderr, encoding="utf-8")
+    return path.relative_to(REPO).as_posix()
+
+
+def _git_state() -> dict[str, Any]:
+    head = _run(["git", "rev-parse", "HEAD"]).stdout.strip()
+    branch = _run(["git", "branch", "--show-current"]).stdout.strip()
+    status = _run(["git", "status", "--porcelain=v1", "--untracked-files=all"])
+    paths = [line[3:] for line in status.stdout.splitlines() if len(line) >= 4]
+    return {
+        "head": head,
+        "branch": branch,
+        "clean": status.returncode == 0 and not paths,
+        "changed_paths": paths,
+    }
+
+
+def _short_command(command: list[str]) -> str:
+    redacted: list[str] = []
+    hide_next = False
+    for item in command:
+        if hide_next:
+            redacted.append("<external>")
+            hide_next = False
+        elif item == "--release-config":
+            redacted.append(item)
+            hide_next = True
+        else:
+            redacted.append(item)
+    return " ".join(redacted)
+
+
+def _check(
+    check_id: str,
+    command: list[str],
+    log_dir: Path,
+    *,
+    success_detail: str,
+    failure_detail: str,
+) -> dict[str, Any]:
+    result = _run(command)
+    log = _write_log(log_dir, check_id, result)
+    passed = result.returncode == 0
+    return {
+        "check_id": check_id,
+        "outcome": STATUS_PASS if passed else STATUS_BLOCKED,
+        "blocking": not passed,
+        "command": _short_command(command),
+        "log": log,
+        "detail": success_detail if passed else failure_detail,
+        "returncode": result.returncode,
+    }
+
+
+def _source_matches(source: object, head: str) -> bool:
+    return isinstance(source, str) and bool(re.fullmatch(r"[0-9a-f]{7,64}", source)) and (
+        head == source or head.startswith(source) or source.startswith(head)
+    )
+
+
+def inspect_candidate(path: Path, head: str) -> dict[str, Any]:
+    result: dict[str, Any] = {
+        "path": path.relative_to(REPO).as_posix() if path.is_relative_to(REPO) else str(path),
+        "status": STATUS_BLOCKED,
+        "source_matches_head": False,
+        "native_installation": "unknown",
+        "product_acceptance": "unknown",
+    }
+    try:
+        value = _read_json(path)
+        if not isinstance(value, dict):
+            raise ValueError("receipt is not an object")
+        source = value.get("source_commit")
+        result.update(
+            {
+                "pipeline_status": value.get("status"),
+                "source_commit": source,
+                "source_matches_head": _source_matches(source, head),
+                "native_installation": value.get("native_installation", "unknown"),
+                "product_acceptance": value.get("product_acceptance", "unknown"),
+            }
+        )
+        if value.get("status") == "pass" and result["source_matches_head"]:
+            result["status"] = STATUS_PASS
+            result["detail"] = "candidate pipeline passed and is bound to the current HEAD"
+        else:
+            result["detail"] = "candidate is missing, failed, or bound to a different source commit"
+    except (OSError, ValueError, TypeError, json.JSONDecodeError) as error:
+        result["detail"] = f"candidate receipt unavailable or invalid: {error}"
+    return result
+
+
+def _stage(status: str, detail: str, required: list[str] | None = None) -> dict[str, Any]:
+    return {"status": status, "detail": detail, "required": required or []}
+
+
+def build_stages(
+    *,
+    resource_ok: bool,
+    m5_ok: bool,
+    core_ok: bool,
+    candidate: dict[str, Any] | None,
+    installed: dict[str, Any] | None,
+) -> tuple[dict[str, dict[str, Any]], list[str]]:
+    required: list[str] = []
+    candidate_ok = bool(candidate and candidate.get("status") == STATUS_PASS)
+    p0_ok = resource_ok and m5_ok and core_ok and candidate_ok
+    if not resource_ok:
+        required.append("available build space")
+    if not m5_ok:
+        required.append("current-tree M5 release audit")
+    if not core_ok:
+        required.append("current-tree core/C24 receipt")
+    if not candidate_ok:
+        required.append("candidate bound to current HEAD")
+    stages = {
+        "P0": _stage(
+            STATUS_PASS if p0_ok else STATUS_BLOCKED,
+            "current-tree release evidence is complete" if p0_ok else "current-tree release evidence is incomplete",
+            required,
+        )
+    }
+
+    l3_stages = installed.get("stages", {}) if isinstance(installed, dict) else {}
+    for name in ("P1", "P2", "P3"):
+        row = l3_stages.get(name)
+        if isinstance(row, dict) and row.get("status") == STATUS_PASS and row.get("evidence_level") == "L3":
+            stages[name] = _stage(STATUS_PASS, "installed-product L3 evidence supplied")
+        else:
+            stages[name] = _stage(
+                STATUS_BLOCKED,
+                "installed-product L3 evidence is missing or does not pass the required level",
+                [f"{name} L3 receipt"],
+            )
+
+    if all(stages[name]["status"] == STATUS_PASS for name in ("P1", "P2", "P3")):
+        row = l3_stages.get("P4")
+        if isinstance(row, dict) and row.get("status") == STATUS_PASS and row.get("evidence_level") == "L3":
+            stages["P4"] = _stage(STATUS_PASS, "IP01-IP24 product receipt supplied")
+        else:
+            stages["P4"] = _stage(STATUS_NOT_RUN, "IP01-IP24 receipt is missing", ["IP01-IP24 L3 receipt"])
+    else:
+        stages["P4"] = _stage(STATUS_NOT_RUN, "P1-P3 are not complete", ["P1-P3 L3 receipts"])
+    return stages, required
+
+
+def _latest_candidate(before: set[Path]) -> Path | None:
+    candidates = {
+        path.resolve()
+        for path in (REPO / "target/product-bundles").glob("*/pipeline-receipt.json")
+        if path.is_file()
+    }
+    new = candidates - before
+    pool = new or candidates
+    return max(pool, key=lambda path: path.stat().st_mtime, default=None)
+
+
+def run(args: argparse.Namespace) -> Path:
+    out = args.out.resolve()
+    log_dir = out / "logs"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    state = _git_state()
+    checks: list[dict[str, Any]] = []
+
+    resource = _check(
+        "build_resources",
+        [sys.executable, "tools/build_resources.py", "check", "--json"],
+        log_dir,
+        success_detail="build resource gate passed",
+        failure_detail="build resource gate did not pass",
+    )
+    checks.append(resource)
+
+    m5 = _check(
+        "m5_release_audit",
+        [sys.executable, "tools/m5_release_audit.py", "--verify", str(REPO / "docs/acceptance/m5-release-audit-artifacts")],
+        log_dir,
+        success_detail="current M5 receipt verified",
+        failure_detail="M5 receipt is missing or invalid",
+    )
+    checks.append(m5)
+
+    candidate_path: Path | None = args.candidate.resolve() if args.candidate else None
+    package_result: dict[str, Any] | None = None
+    if args.package:
+        before = {
+            path.resolve()
+            for path in (REPO / "target/product-bundles").glob("*/pipeline-receipt.json")
+            if path.is_file()
+        }
+        command = [sys.executable, "packaging/package_windows.py"]
+        if args.refresh_web:
+            command.append("--refresh-web")
+        if args.release_config:
+            command.extend(["--release-config", str(args.release_config.resolve()), "--version", args.version])
+        package_result = _check(
+            "windows_package",
+            command,
+            log_dir,
+            success_detail="Windows candidate packaging completed",
+            failure_detail="Windows candidate packaging failed",
+        )
+        checks.append(package_result)
+        candidate_path = _latest_candidate(before) or candidate_path
+
+    candidate = inspect_candidate(candidate_path, state["head"]) if candidate_path else None
+    core_ok = False
+    if args.core_receipt:
+        core = _check(
+            "core_release_audit",
+            [sys.executable, "tools/core_brain_release_audit.py", "--verify", str(args.core_receipt.resolve())],
+            log_dir,
+            success_detail="core receipt verifier passed",
+            failure_detail="core receipt verifier failed",
+        )
+        checks.append(core)
+        core_ok = core["outcome"] == STATUS_PASS and _source_matches(args.core_source_commit, state["head"])
+        if not core_ok:
+            core["detail"] = "core receipt passed verification but its declared source binding is missing or stale"
+    installed = None
+    if args.installed_evidence:
+        try:
+            value = _read_json(args.installed_evidence.resolve())
+            installed = value if isinstance(value, dict) else None
+        except (OSError, ValueError, TypeError, json.JSONDecodeError):
+            installed = None
+
+    stages, next_inputs = build_stages(
+        resource_ok=resource["outcome"] == STATUS_PASS,
+        m5_ok=m5["outcome"] == STATUS_PASS,
+        core_ok=core_ok,
+        candidate=candidate,
+        installed=installed,
+    )
+    body: dict[str, Any] = {
+        "schema_version": SCHEMA_VERSION,
+        "artifact_type": "forme-product-closure",
+        "tool_version": TOOL_VERSION,
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "source": state,
+        "candidate": candidate,
+        "checks": checks,
+        "stages": stages,
+        "next_required_inputs": next_inputs,
+    }
+    receipt = {**body, "digest": _digest(body)}
+    receipt_path = out / "product-closure-receipt.json"
+    receipt_path.write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"Product closure receipt: {receipt_path}")
+    for name, stage in stages.items():
+        print(f"{name}: {stage['status']} - {stage['detail']}")
+    return receipt_path
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", type=Path, default=REPO / "target/product-closure-current")
+    parser.add_argument("--candidate", type=Path, help="existing pipeline-receipt.json to inspect")
+    parser.add_argument("--core-receipt", type=Path, help="core release-audit receipt directory")
+    parser.add_argument("--core-source-commit", help="exact source commit attested by the core receipt")
+    parser.add_argument("--installed-evidence", type=Path, help="machine-readable installed L3 evidence")
+    parser.add_argument("--package", action="store_true", help="run the existing Windows candidate packager")
+    parser.add_argument("--refresh-web", action="store_true", help="pass --refresh-web to the package entry point")
+    parser.add_argument("--release-config", type=Path, help="external formal release configuration")
+    parser.add_argument("--version", help="formal release version")
+    args = parser.parse_args(argv)
+    if args.refresh_web and not args.package:
+        parser.error("--refresh-web requires --package")
+    if bool(args.release_config) != bool(args.version):
+        parser.error("--release-config and --version must be supplied together")
+    if args.core_receipt and not args.core_source_commit:
+        parser.error("--core-receipt requires --core-source-commit")
+    if args.core_source_commit and not args.core_receipt:
+        parser.error("--core-source-commit requires --core-receipt")
+    if args.release_config and not args.package:
+        parser.error("--release-config requires --package")
+    return args
+
+
+if __name__ == "__main__":
+    try:
+        run(parse_args())
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        sys.exit(f"Product closure failed: {error}")
