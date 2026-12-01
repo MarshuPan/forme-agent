@@ -1,5 +1,51 @@
 # Native packaging inputs
 
+## Unified local release workflow
+
+Use `tools/release-pipeline.mjs` as the single ordered entry point for a
+candidate or a formal Windows release. It builds the Web assets, release
+binaries and closed bundle in the same run, then the formal profile continues
+through the existing M5 gate, native compiler, Ed25519 release envelope and
+Windows Authenticode copy. Every run uses a new output directory and writes a
+`pipeline-receipt.json` plus `pipeline.log` there. The workflow never installs
+or publishes a package.
+
+The fast profile is intended for each feature update.
+
+Inspect the exact steps without creating an output directory. Fast runs use
+`build-web.mjs --check` by default, and `--refresh-web` is an explicit request
+to regenerate the committed Web assets before packaging.
+
+```powershell
+node tools/release-pipeline.mjs --profile fast --release-id forme-windows-local-<commit> --plan
+node tools/release-pipeline.mjs --profile fast --release-id forme-windows-local-<commit> --refresh-web
+```
+
+```powershell
+node tools/release-pipeline.mjs --profile fast `
+  --target windows-x86_64 --release-id forme-windows-local-<commit> `
+  --version 0.1.0 --output-root C:/code/forme/target/product-bundles/<commit>-pipeline
+```
+
+The release profile requires a clean tree, a pinned native toolchain, a
+compatibility file, an Ed25519 signing key and a Windows certificate
+thumbprint. The certificate private key remains in the Windows certificate
+store. The workflow records only public receipt data.
+
+```powershell
+node tools/release-pipeline.mjs --profile release `
+  --target windows-x86_64 --release-id forme-windows-<commit> `
+  --version 0.1.0 --toolchain C:/secure/forme-windows-toolchain.json `
+  --key-file C:/secure/forme-release-ed25519.pem --key-id forme-release-2026 `
+  --compatibility-file C:/secure/forme-compatibility.json `
+  --certificate-thumbprint 0123456789abcdef0123456789abcdef01234567 `
+  --output-root C:/code/forme/target/release-pipeline/<commit>
+```
+
+The resulting `release_artifact_ready` field means that the signed artifact
+chain completed. Native installation and IP01–IP24 acceptance remain separate
+evidence and are always recorded as unperformed by this workflow.
+
 These files are release inputs, not proof that a native package has been built or installed. The bundle inventory must be generated first and signed by a release pipeline that records the target OS/CPU, exact binary/UI digests, package-tool version and signing receipt.
 
 ## Service recovery status
