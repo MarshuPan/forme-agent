@@ -30,6 +30,12 @@
 | Failed gateway test targeted rerun | `PASS` | `target/product-closure-p0-current-head/gateway-bootstrap-targeted-3bc661cb.log`，1 passed、0 failed |
 | focused P2 replay regression | `PASS` | `cargo test -p forme-execution --lib --locked`，182 passed，1 ignored |
 | release compilation | `PASS` | `cargo build --locked --release --workspace --bins`，37 crates compiled |
+| Installed host foundation component gate | `PASS` | `target/product-closure-p0-current-head/verify-installed-host-current.log`，所有命名宿主/worker/recovery/readiness cases 通过，脚本明确 IP01–IP24 NOT_RUN |
+| Web identity component gate | `PASS` | `target/product-closure-p0-current-head/verify-web-identity-current.log`，25 named tests 通过，IP01–IP24 NOT_RUN |
+| Web workbench component gate | `PASS` | `target/product-closure-p0-current-head/verify-web-workbench-current.log`，8 named cases 通过，真实 Provider、claimed browser session 和 IP01–IP24 NOT_RUN |
+| Web ingress component gate | `PASS` | `target/product-closure-p0-current-head/verify-web-ingress-current.log`，15 named tests与4项多进程 smoke 通过，IP01–IP24 NOT_RUN |
+| Product configuration component gate | `PASS` | `target/product-closure-p0-current-head/verify-product-configuration-current-fixed.log`，81 Rust tests、network fence、brain preferences、managed skills 与4项多进程 smoke 通过 |
+| Workbench correction component gate | `PASS` | `target/product-closure-p0-current-head/verify-workbench-correction-current.log`，纠正、撤回、重启和认证桥接通过，真实 Provider与IP20/IP24 NOT_RUN |
 | C24 live | `UNVERIFIABLE` | `target/product-closure-p0-current-head/c24-live-2835be4`，runner exit 2，六类任务均 `unverifiable=1` |
 | core release audit | `BLOCKED` | `target/product-closure-p0-current-head/core-brain-audit-final-e72e897/`，8 项供应链检查 PASS，C24/Evidence 按预期 fail-closed |
 
