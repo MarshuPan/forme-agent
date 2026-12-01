@@ -130,6 +130,8 @@ P0 还要求把一次新生成的 M5 artifact set 作为 `--m5-current` 传入�
 
 `main` 的每次 push 使用项目流水线默认包版本 `0.1.0`，完整 commit SHA 区分每次构建。推送 `v1.2.3` 标签会构建 `1.2.3` 正式候选。手动运行使用表单中的 profile 和版本。在 Actions → Windows package → 对应运行的 Artifacts 下载候选，解压后在 `forme-release-pipeline/native/artifacts/` 找到 fast `.exe`，正式 Authenticode 副本位于 `forme-release-pipeline/windows/*.signed.exe`，在 `forme-release-pipeline/pipeline-receipt.json` 核对 `source_commit`。fast CI 还用随包 `forme-hostd` 实测受信测试签名和内容替换拒绝。
 
+release profile 会在同一 checkout 中生成 fresh M5 artifact set，并将其传给闭合比较。fast profile 不生成或伪造该工件，因此它只提供候选和预检回执。
+
 runner 使用 Node 24、Python 3.12、仓库指定的 Windows GNU Rust 工具链和 Inno Setup 6.6.1。workflow 会分别核对 NuGet 包和 `ISCC.exe` 的 SHA-256。正式候选需要配置 Actions secrets `FORME_RELEASE_PRIVATE_KEY`、`FORME_RELEASE_KEY_ID`、`FORME_RELEASE_COMPATIBILITY_JSON`、`FORME_RELEASE_TRUST_CONFIG_JSON`、`FORME_CERTIFICATE_PFX_BASE64`、`FORME_CERTIFICATE_PFX_PASSWORD` 和 `FORME_CERTIFICATE_THUMBPRINT`。信任配置通过管理员独立选定的公钥绑定 key ID。CI 在当前用户的证书存储中临时导入签名叶证书并清理该证书和临时密钥文件。使用独立的签名 runner 账户可避免与已有证书发生冲突。
 
 正式 M5 合规门需要 `research/upstreams` 的私有比对语料，Git、Cargo、cargo-audit 版本及语料摘要会进入与已封存回执的逐项核验。两种 profile 默认使用 `windows-2022`。若使用自备正式发布机，设置 repository variable `FORME_WINDOWS_RELEASE_RUNNER` 为该 Windows x64 runner 的标签，`FORME_UPSTREAM_CORPUS_PATH` 为工作目录外的语料绝对路径。workflow 会复制该语料至本次 checkout，安装缺少的 cargo-audit 0.22.2，并执行原有 M5 门。更换工具版本或语料后应先在受控环境按 M5 规则更新回执。fast 构建始终使用托管 runner。
@@ -138,4 +140,4 @@ Actions 只产生可审计候选，不执行安装、服务切换、Owner 认领
 
 ## 失败恢复
 
-输出目录和中断文件保留用于诊断。重新运行必须使用新的 `--release-id` 或先由人工审查并清理未采用的候选目录。receipt 缺失、步骤失败、摘要不匹配、dirty tree、toolchain 不匹配和签名状态不受信时，流水线保持失败状态。
+输出目录和中断文件保留用于诊断。`product_closure.py` 发现目标目录已有内容时，会在 `attempts/<source>-<utc>-<nonce>` 下写入新的闭合回执和日志，旧回执保持不变。重新运行发布仍必须使用新的 `--release-id` 或先由人工审查并清理未采用的候选目录。receipt 缺失、步骤失败、摘要不匹配、dirty tree、toolchain 不匹配和签名状态不受信时，流水线保持失败状态。
