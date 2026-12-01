@@ -7,7 +7,7 @@
 | 项目 | 当前值 |
 | --- | --- |
 | branch | `main` |
-| source HEAD | `8ab4fc51`，当前工作树 clean；M5 receipt 已绑定当前树，core/C24 receipt 尚未重新封存 |
+| source HEAD | `ebef782c`，当前工作树 clean；M5 receipt 已绑定当前树，core/C24 receipt 尚未重新封存 |
 | crate graph | 18 crates |
 | EventKind | 99，前 97 项保持严格前缀 |
 | M5 current-tree receipt | `docs/acceptance/m5-release-audit-artifacts/` 中的唯一 receipt，以独立 `--verify` 与 `--compare` 结果为准 |
@@ -16,7 +16,7 @@
 | Windows bundle | `target/product-bundles/windows-b4ad87165e93-d11fedba3a42-pipeline/bundle` |
 | Windows candidate | source `b4ad87165e93` 的本机开发候选，unsigned、未安装、`product_acceptance=not_performed` |
 
-历史 clean tree `d945c00` 上的完整 `verify-m5.ps1` 曾退出 0。该日志和对应 core/C24 工件属于历史源码输入，不能作为当前 `8ab4fc51` 的 core/C24 通过依据。当前树的 M5 release audit 已独立验证，core/C24 复核因缺少可用 `FORME_MODEL_*` 配置而未完成。fast 统一流水线和新的单命令 Windows 入口已通过本机候选构建，候选仍未安装或发布。
+历史 clean tree `d945c00` 上的完整 `verify-m5.ps1` 曾退出 0。该日志和对应 core/C24 工件属于历史源码输入，不能作为当前 `ebef782c` 的 core/C24 通过依据。当前树的 M5 release audit 已独立验证，core/C24 复核因缺少可用 `FORME_MODEL_*` 配置而未完成。fast 统一流水线和新的单命令 Windows 入口已通过本机候选构建，候选仍未安装或发布。
 
 ## P0 当前树证据
 
