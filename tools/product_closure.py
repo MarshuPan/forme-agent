@@ -236,6 +236,11 @@ EXPECTED_IPS = {
 }
 
 
+def _installed_evidence_digest(value: dict[str, Any]) -> str:
+    body = {key: item for key, item in value.items() if key != "receipt_digest"}
+    return _digest(body)
+
+
 def inspect_installed_evidence(
     path: Path,
     head: str,
@@ -254,6 +259,8 @@ def inspect_installed_evidence(
         for key in ("release_digest", "receipt_digest"):
             if not isinstance(value.get(key), str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", value[key]):
                 raise ValueError(f"{key} is missing or invalid")
+        if value["receipt_digest"] != _installed_evidence_digest(value):
+            raise ValueError("receipt_digest does not match the canonical evidence body")
         for key in ("installation_id", "owner_id", "provider_profile"):
             if not isinstance(value.get(key), str) or not value[key].strip():
                 raise ValueError(f"{key} is missing")

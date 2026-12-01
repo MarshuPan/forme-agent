@@ -80,7 +80,7 @@ class ProductClosureTests(unittest.TestCase):
                 "schema_version": 1,
                 "source_commit": "a" * 40,
                 "release_digest": "sha256:" + "b" * 64,
-                "receipt_digest": "sha256:" + "c" * 64,
+                "receipt_digest": "",
                 "installation_id": "installation:test",
                 "owner_id": "owner:test",
                 "provider_profile": "provider:test",
@@ -95,16 +95,48 @@ class ProductClosureTests(unittest.TestCase):
                     "installation_id": "installation:test",
                     "ip_ids": sorted(ip_ids),
                 }
+            value["receipt_digest"] = closure._installed_evidence_digest(value)
             path.write_text(json.dumps(value), encoding="utf-8")
             installed, detail = closure.inspect_installed_evidence(path, "a" * 40, None)
             self.assertIsNotNone(installed)
             self.assertIn("passed", detail)
 
             value["stages"]["P1"]["ip_ids"] = ["IP01"]
+            value["receipt_digest"] = closure._installed_evidence_digest(value)
             path.write_text(json.dumps(value), encoding="utf-8")
             installed, detail = closure.inspect_installed_evidence(path, "a" * 40, None)
             self.assertIsNone(installed)
             self.assertIn("P1", detail)
+
+    def test_installed_evidence_digest_rejects_body_tampering(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            value = {
+                "artifact_type": "forme-installed-product-l3",
+                "schema_version": 1,
+                "source_commit": "a" * 40,
+                "release_digest": "sha256:" + "b" * 64,
+                "receipt_digest": "",
+                "installation_id": "installation:test",
+                "owner_id": "owner:test",
+                "provider_profile": "provider:test",
+                "stages": {},
+            }
+            for name, ip_ids in closure.EXPECTED_IPS.items():
+                value["stages"][name] = {
+                    "status": "PASS",
+                    "evidence_level": "L3",
+                    "source_commit": "a" * 40,
+                    "release_digest": "sha256:" + "b" * 64,
+                    "installation_id": "installation:test",
+                    "ip_ids": sorted(ip_ids),
+                }
+            value["receipt_digest"] = closure._installed_evidence_digest(value)
+            value["owner_id"] = "owner:tampered"
+            path = Path(temporary) / "installed.json"
+            path.write_text(json.dumps(value), encoding="utf-8")
+            installed, detail = closure.inspect_installed_evidence(path, "a" * 40, None)
+            self.assertIsNone(installed)
+            self.assertIn("receipt_digest", detail)
 
     def test_missing_l3_evidence_blocks_p1_to_p3_and_leaves_p4_unrun(self):
         stages, required = closure.build_stages(
