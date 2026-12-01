@@ -218,8 +218,10 @@ def verified_signed_installer(output, receipt, config):
     return signed
 
 
-def package_windows(cache, release_config=None, version=None):
+def package_windows(cache, release_config=None, version=None, refresh_web=False):
     config = release_inputs(release_config, version) if release_config is not None else None
+    if config and refresh_web:
+        raise ValueError("Formal release packaging requires committed Web assets")
     node = shutil.which("node")
     if not node:
         raise ValueError("Node is required to build the Web bundle")
@@ -238,6 +240,8 @@ def package_windows(cache, release_config=None, version=None):
             toolchain = prepare_toolchain(cache, Path(temporary) / "inno")
             args = [node, "tools/release-pipeline.mjs", "--profile", "release" if config else "fast", "--release-id", attempt,
                     "--target", "windows-x86_64", "--toolchain", str(toolchain), "--output-root", str(output)]
+            if refresh_web:
+                args.append("--refresh-web")
             if config:
                 args.extend(["--version", version])
                 for field, value in config.items():
@@ -260,6 +264,8 @@ def main():
                         help="extract the verified compiler into a new directory and print its descriptor")
     mode.add_argument("--release-config", type=Path, metavar="FILE", help="load external signing profile")
     parser.add_argument("--version", help="explicit version for release packaging")
+    parser.add_argument("--refresh-web", action="store_true",
+                        help="regenerate committed Web assets before a fast candidate")
     args = parser.parse_args()
     if os.name != "nt":
         parser.error("The Windows package requires a native Windows host")
@@ -269,7 +275,7 @@ def main():
     if args.prepare_toolchain:
         print(prepare_toolchain(cache, args.prepare_toolchain.resolve()))
     else:
-        package_windows(cache, args.release_config, args.version)
+        package_windows(cache, args.release_config, args.version, args.refresh_web)
 
 
 if __name__ == "__main__":

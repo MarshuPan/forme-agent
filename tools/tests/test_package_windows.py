@@ -71,6 +71,12 @@ class WindowsPackageTests(unittest.TestCase):
         frontend.assert_not_called()
         tool.assert_not_called()
 
+    def test_formal_release_rejects_web_refresh_before_build(self):
+        with mock.patch.object(pack, "exclusive_local_build") as lock, \
+                self.assertRaisesRegex(ValueError, "committed Web assets"):
+            pack.package_windows(self.repo / "cache", self.config, "1.2.3", refresh_web=True)
+        lock.assert_not_called()
+
     def write_outputs(self, output):
         def record(name, data):
             return {"name": name, "bytes": len(data), "sha256": "sha256:" + hashlib.sha256(data).hexdigest()}

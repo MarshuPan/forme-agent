@@ -65,8 +65,7 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Check release build space
-        if: env.PACKAGE_PROFILE == 'release'
+      - name: Check build space
         run: python tools/build_resources.py check
 
       - name: Test Windows packaging entry points
