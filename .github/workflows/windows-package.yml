@@ -200,6 +200,14 @@ jobs:
           $env:FORME_RELEASE_VERIFIER = (Resolve-Path (Join-Path $env:RUNNER_TEMP 'forme-release-pipeline/bundle/bin/forme-hostd.exe')).Path
           node --test tools/tests/signed_release.test.mjs
 
+      - name: Write product closure receipt
+        if: always()
+        run: |
+          $candidate = Join-Path $env:RUNNER_TEMP 'forme-release-pipeline/pipeline-receipt.json'
+          $output = Join-Path $env:RUNNER_TEMP 'forme-product-closure'
+          python tools/product_closure.py --candidate $candidate --out $output
+          if ($LASTEXITCODE -ne 0) { throw 'Product closure receipt generation failed' }
+
       - name: Remove release key material
         if: always() && env.PACKAGE_PROFILE == 'release'
         run: |
@@ -230,3 +238,5 @@ jobs:
             ${{ runner.temp }}/forme-release-pipeline/signed-release/
             ${{ runner.temp }}/forme-release-pipeline/windows/
             ${{ runner.temp }}/forme-windows-toolchain.json
+            ${{ runner.temp }}/forme-product-closure/product-closure-receipt.json
+            ${{ runner.temp }}/forme-product-closure/logs/
