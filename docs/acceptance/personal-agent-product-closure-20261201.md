@@ -26,7 +26,7 @@
 | M5 audit source/release tree | `PASS` | `py -3 tools/m5_release_audit.py --verify docs/acceptance/m5-release-audit-artifacts` |
 | M5 audit comparison | `PASS` | `py -3 tools/m5_release_audit.py --compare <final-current-tree-output> docs/acceptance/m5-release-audit-artifacts` |
 | Full `verify-m5.ps1` | `PASS` | `target/product-closure-p0-current-head/verify-m5-e72e897-final.log`，退出 0，终线 M5 FINAL ACCEPTANCE PASS |
-| Unified release pipeline fast smoke | `PASS` | `target/product-bundles/pipeline-validation-61192d1/pipeline-receipt.json`，clean source，Web check、release binaries、bundle 三步通过 |
+| Unified release pipeline fast smoke | `PASS` | `target/product-bundles/pipeline-validation-03015e8-pipeline/pipeline-receipt.json`，当前 HEAD `03015e8` clean source，Web check、release binaries、bundle 三步通过 |
 | Failed gateway test targeted rerun | `PASS` | `target/product-closure-p0-current-head/gateway-bootstrap-targeted-3bc661cb.log`，1 passed、0 failed |
 | focused P2 replay regression | `PASS` | `cargo test -p forme-execution --lib --locked`，182 passed，1 ignored |
 | release compilation | `PASS` | `cargo build --locked --release --workspace --bins`，37 crates compiled |
