@@ -90,3 +90,9 @@
 ## 2026-12-02 闭合编排复核
 
 在 clean source `ab1d694967e8e9f63f47531d35cc7f65a2a735df` 上运行 `py -3 tools/product_closure.py --package --out target/product-closure-current`，生成回执 digest `sha256:22fe3a17b2b8d305d24be21814f31aa99a8216c8e5033986db4757e754960399`。标准 Windows 打包入口在构建资源门处停止，结果为 `LOW_SPACE`，没有产生新的当前 HEAD 候选。编排器自动发现的最近候选仍绑定旧 source `b4ad87165e93e09c7b5f33b19e877483eb4ad7a3`，因此保持 `BLOCKED`。P0–P3 和 P4 状态未提升。
+
+## 2026-12-02 闭合工作流硬化
+
+- `tools/product_closure.py` 在请求的输出目录已有内容时，自动创建 `attempts/<source>-<utc>-<nonce>` 子目录并写入新的回执和日志。旧回执保留原路径，重复运行不会覆盖审计证据。首次使用空目录时仍写入该目录，现有 CI 产物路径保持兼容。
+- Windows Actions 的 `release` profile 在闭合步骤前生成新的 M5 artifact set，并把它显式传给 `product_closure.py --m5-current`。因此 release workflow 的 P0 比较使用同一运行的 fresh 工件。`fast` profile 不伪造 M5 当前树证据，仍会保持相应阶段为 `BLOCKED`。
+- 本轮 focused 验证为 `py -3 -m unittest tools.tests.test_product_closure tools.tests.test_package_windows`，14/14 通过；`node --test tools/tests/release_pipeline.test.mjs`，9/9 通过；`py -3 tools/code-quality.py`，`PASS`。本机重新运行闭合编排器后生成的 attempt 回执仍正确判定 P0 `BLOCKED`、P1–P3 `BLOCKED`、P4 `NOT_RUN`，没有把流程硬化误报为产品验收。
