@@ -118,7 +118,7 @@ py -3 tools/product_closure.py `
 
 ## GitHub Actions
 
-`.github/workflows/windows-package.yml` 在 `main` push 上自动运行 `fast` profile，并提供 `workflow_dispatch` 的 `fast` 与 `release` profile，以及 `v*` tag 的 release 入口。每次功能更新会先检查 Web 资源、编译 release binaries、构建 bundle 和 unsigned Windows `.exe`，上传 `pipeline-receipt.json`、bundle、native receipt 和安装包候选。日常 fast 运行不读取签名 secret。
+`.github/workflows/windows-package.yml` 在 `main` push 上自动运行 `fast` profile，并提供 `workflow_dispatch` 的 `fast` 与 `release` profile，以及 `v*` tag 的 release 入口。每次功能更新会先检查 Web 资源、编译 release binaries、构建 bundle 和 unsigned Windows `.exe`，随后生成 `product-closure-receipt.json`，再上传 pipeline receipt、闭合回执、bundle、native receipt 和安装包候选。日常 fast 运行不读取签名 secret。
 
 `main` 的每次 push 使用项目流水线默认包版本 `0.1.0`，完整 commit SHA 区分每次构建。推送 `v1.2.3` 标签会构建 `1.2.3` 正式候选。手动运行使用表单中的 profile 和版本。在 Actions → Windows package → 对应运行的 Artifacts 下载候选，解压后在 `forme-release-pipeline/native/artifacts/` 找到 fast `.exe`，正式 Authenticode 副本位于 `forme-release-pipeline/windows/*.signed.exe`，在 `forme-release-pipeline/pipeline-receipt.json` 核对 `source_commit`。fast CI 还用随包 `forme-hostd` 实测受信测试签名和内容替换拒绝。
 
