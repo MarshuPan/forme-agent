@@ -2,6 +2,18 @@
 
 `tools/release-pipeline.mjs` 是 bundle、原生安装包、内容签名和 Windows Authenticode 步骤的统一入口。底层的 `build-product-bundle.mjs`、`build-native-package.mjs`、`sign-product-release.mjs` 和 `sign-windows-package.mjs` 继续负责各自的闭合集合与验签规则。
 
+## Windows 功能更新后打包
+
+在仓库根目录运行一行命令即可生成本机 Windows x64 安装候选：
+
+```powershell
+py -3 packaging/package_windows.py
+```
+
+入口会检查构建空间，准备锁定的前端依赖，复用已有 Cargo target，校验 Inno Setup 6.6.1 并调用 fast 流水线。第一次需要安装的开发工具为 Python 3.11+、Node/npm、Git 和项目指定的 Rust/MinGW。依赖尚未缓存时需要网络。
+
+每次运行会在 `target/product-bundles/` 下为当前 commit 创建独立的尝试目录。并发本机调用会排队。成功时终端给出未签名 EXE 和回执的绝对路径，并显示打包前后的 dirty 状态。流水线执行失败后按输出的尝试目录查看 `pipeline.log` 与 `pipeline-receipt.json`，修复后可直接重跑同一命令。经校验的编译器压缩包保存在 `target/packaging-cache/archives/`，本机与 Actions 使用同一个包摘要和 ISCC 摘要。
+
 ## 日常快速候选
 
 功能提交后先用 `fast` profile 生成一个可复用候选。它校验已提交的 Web 资源、构建 release Rust binaries 和 bundle，输出目录必须是新目录。需要更新嵌入资源时先显式使用 `--refresh-web`，提交生成结果后再运行 fast profile。

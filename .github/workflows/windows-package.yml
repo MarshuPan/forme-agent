@@ -107,23 +107,13 @@ jobs:
       - name: Install locked frontend dependencies
         run: npm ci --prefix frontend --ignore-scripts --no-fund
 
-      - name: Download and pin Inno Setup compiler
+      - name: Prepare verified Inno Setup compiler
         run: |
-          $url = 'https://api.nuget.org/v3-flatcontainer/tools.innosetup/6.6.1/tools.innosetup.6.6.1.nupkg'
-          $expectedPackage = '9c994256f6fb3ed7f28e9637b97a3a328c2a3d1d5ba57537ac6b7dcc414ddbe2'
-          $expectedCompiler = 'f8deb3e9e54303c178fd3513357ebc4d580a63bd072e24c221442b06f884b8fc'
-          $package = Join-Path $env:RUNNER_TEMP 'tools.innosetup.6.6.1.zip'
-          Invoke-WebRequest -Uri $url -OutFile $package
-          if ((Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expectedPackage) { throw 'Pinned Inno Setup package digest mismatch' }
-          $root = Join-Path $env:RUNNER_TEMP 'forme-innosetup-6.6.1'
-          [IO.Compression.ZipFile]::ExtractToDirectory($package, $root)
-          $iscc = @(Get-ChildItem -LiteralPath $root -Filter ISCC.exe -File -Recurse)
-          if ($iscc.Count -ne 1) { throw 'Expected one ISCC.exe in the pinned package' }
-          $toolDigest = (Get-FileHash -LiteralPath $iscc[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($toolDigest -ne $expectedCompiler) { throw 'Pinned ISCC.exe digest mismatch' }
-          $toolchain = Join-Path $env:RUNNER_TEMP 'forme-windows-toolchain.json'
-          @{ schema_version = 1; tools = @(@{ id = 'iscc'; path = $iscc[0].FullName; sha256 = $toolDigest; version_label = 'Inno Setup 6.6.1; Tools.InnoSetup 6.6.1' }) } |
-            ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $toolchain -Encoding utf8
+          $compilerDir = Join-Path $env:RUNNER_TEMP 'forme-innosetup'
+          $toolchain = python packaging/package_windows.py --prepare-toolchain $compilerDir
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup preparation failed' }
+          $evidence = Join-Path $env:RUNNER_TEMP 'forme-windows-toolchain.json'
+          Copy-Item -LiteralPath $toolchain -Destination $evidence
           "FORME_TOOLCHAIN=$toolchain" >> $env:GITHUB_ENV
 
       - name: Prepare release signing materials

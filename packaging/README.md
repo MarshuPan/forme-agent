@@ -10,7 +10,9 @@ Windows Authenticode copy. Every run uses a new output directory and writes a
 `pipeline-receipt.json` plus `pipeline.log` there. The workflow never installs
 or publishes a package.
 
-The fast profile is intended for each feature update.
+After a feature update on Windows, run `py -3 packaging/package_windows.py`
+from the repository root. It prepares the pinned compiler, invokes the fast
+profile and prints the verified installer and receipt paths.
 
 The Windows workflow builds an unsigned installer for each push to `main`.
 Manual runs select either profile. Pushing a version tag such as `v0.1.0`
