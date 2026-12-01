@@ -16,7 +16,7 @@
 | Windows bundle | `target/product-bundles/current-fast-pipeline/bundle` |
 | Windows candidate | 本地开发签名回执见 `installed-product-windows-local-dev-signing-20261201.md` |
 
-完整 `verify-m5.ps1` 在当前 clean tree 上退出 0。S1–S99、18-crate 图、97 EventKind 前缀、M4/M5 golden、workspace check/test、strict Clippy、Python gate、合规和 clean-tree receipt comparison 全部通过，终线为 `M5 FINAL ACCEPTANCE: PASS`。完整日志为 `target/product-closure-p0-current-head/verify-m5-live-d945c00.log`。Gateway bootstrap typed-error fixture 已改为先读完整 HTTP 请求，避免 Windows 连接关闭竞态，精确测试连续 50 次和完整 Gateway 测试均通过。当前 C24 与四波 core evidence 已在同一源码输入上重新封存，并由 core/M5 独立 verifier 复核。fast 统一流水线和新的单命令 Windows 入口均通过本机候选构建，未执行安装或发布。
+完整 `verify-m5.ps1` 在 clean tree `d945c00` 上退出 0。S1–S99、18-crate 图、97 EventKind 前缀、M4/M5 golden、workspace check/test、strict Clippy、Python gate、合规和 clean-tree receipt comparison 全部通过，终线为 `M5 FINAL ACCEPTANCE: PASS`。完整日志为 `target/product-closure-p0-current-head/verify-m5-live-d945c00.log`。随后仅更新验收台账并重新封存 current-tree receipts，未把文档变更冒充再次执行全量测试。Gateway bootstrap typed-error fixture 已改为先读完整 HTTP 请求，避免 Windows 连接关闭竞态，精确测试连续 50 次和完整 Gateway 测试均通过。当前 C24 与四波 core evidence 已在同一源码输入上重新封存，并由 core/M5 独立 verifier 复核。fast 统一流水线和新的单命令 Windows 入口均通过本机候选构建，未执行安装或发布。
 
 ## P0 当前树证据
 
@@ -57,7 +57,7 @@
 
 本轮修复 `b0b8a59` 让已有 legacy review 的 Apply replay 绑定完整原始请求。重放现在同时校验 request digest、review id、original operation id、idempotency key、expected revision、requested deadline、owner 和 evidence digest，并先校验已存 request 自身 digest。focused execution library tests 为 182 passed、1 ignored。
 
-生产 legacy collector 仍是 `UnavailableLegacyRecoveryEvidence`。仓库没有可受信任的历史档案 reader、输入 archive schema/path、publisher 或当前安装实例兼容证明。正式 reader 设计还必须保留首次 evidence 采集时的 journal checkpoint，不能在 intent 后简单重读 current head。IP14、IP15 和 Unknown 恢复矩阵继续保持 `BLOCKED`。
+生产 legacy collector 仍是 `UnavailableLegacyRecoveryEvidence`。同仓另有历史档案 reader 和 native Host 装配实现，但它与主线冻结 DTO 存在 schema nullable、历史/当前 release identity 和 held journal checkpoint 差异，不能直接折算为主线 Verified。当前没有可接受的历史实例输入，正式 reader 适配仍需保留首次 evidence 采集时的 journal checkpoint，不能在 intent 后简单重读 current head。IP14、IP15 和 Unknown 恢复矩阵继续保持 `BLOCKED`。
 
 ## 下一步顺序
 
