@@ -16,27 +16,46 @@ on:
         required: true
         default: 0.1.0
   push:
-    tags:
-      - 'v*'
+    branches: [main]
+    tags: ['v*']
 
 permissions:
   contents: read
 
-concurrency:
-  group: windows-package-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   package:
     name: windows-x86_64
-    runs-on: windows-2022
+    runs-on: ${{ (inputs.profile == 'release' || (github.event_name == 'push' && github.ref_type == 'tag')) && vars.FORME_WINDOWS_RELEASE_RUNNER || 'windows-2022' }}
     timeout-minutes: 120
+    env:
+      PACKAGE_PROFILE: ${{ inputs.profile || (github.ref_type == 'tag' && 'release' || 'fast') }}
+    defaults:
+      run:
+        shell: pwsh
     steps:
       - name: Check out repository
         uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
-      - name: Install pinned Node and Python
-        uses: actions/setup-node@v5
+      - name: Select package version
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
+        run: |
+          $version = $env:REQUESTED_VERSION
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF_TYPE -eq 'tag') {
+            if (-not $env:GITHUB_REF_NAME.StartsWith('v')) { throw 'Invalid version tag' }
+            $version = $env:GITHUB_REF_NAME.Substring(1)
+          }
+          if ([string]::IsNullOrEmpty($version)) {
+            if ($env:GITHUB_REF_TYPE -eq 'tag') { throw 'Empty tag version' }
+            $version = '0.1.0'
+          }
+          if ($version -cnotmatch '\A(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\z') { throw 'Invalid package version' }
+          "PACKAGE_VERSION=$version" >> $env:GITHUB_ENV
+
+      - uses: actions/setup-node@v5
         with:
           node-version: '24'
           cache: npm
@@ -46,108 +65,153 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Configure pinned Rust host toolchain
-        shell: pwsh
+      - name: Configure Rust host toolchain
         run: |
           if (-not (Test-Path 'C:\mingw64\bin\gcc.exe')) { throw 'MinGW-w64 is unavailable' }
-          'C:\mingw64\bin' | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          'C:\mingw64\bin' >> $env:GITHUB_PATH
           rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal --component rustfmt --component clippy
 
-      - name: Cache Cargo registry and release target
+      - name: Cache Cargo dependencies and fast compilation
         uses: actions/cache@v5
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            target
-          key: windows-package-${{ runner.os }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'frontend/package-lock.json') }}
+            target/release
+          key: windows-package-v3-${{ runner.arch }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+          restore-keys: windows-package-v3-${{ runner.arch }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml') }}-
+
+      - name: Prepare strict M5 release inputs
+        if: env.PACKAGE_PROFILE == 'release'
+        env:
+          AUDIT_CORPUS: ${{ vars.FORME_UPSTREAM_CORPUS_PATH }}
+        run: |
+          $destination = Join-Path $env:GITHUB_WORKSPACE 'research/upstreams'
+          if ($env:AUDIT_CORPUS) {
+            if (-not [IO.Path]::IsPathFullyQualified($env:AUDIT_CORPUS)) { throw 'Audit corpus path must be absolute' }
+            if (Test-Path -LiteralPath $destination) { throw 'Audit corpus destination already exists' }
+            New-Item -ItemType Directory -Path $destination -Force | Out-Null
+            Get-ChildItem -LiteralPath $env:AUDIT_CORPUS -Force | ForEach-Object {
+              Copy-Item -LiteralPath $_.FullName -Destination $destination -Recurse -Force -ErrorAction Stop
+            }
+          }
+          if (-not (Get-ChildItem -LiteralPath $destination -Force -File -Recurse | Select-Object -First 1)) {
+            throw 'The M5 gate requires the release audit corpus'
+          }
+          $audit = Get-Command cargo-audit -ErrorAction SilentlyContinue
+          if (-not $audit -or (& $audit.Source --version) -ne 'cargo-audit 0.22.2') {
+            cargo install --locked cargo-audit --version 0.22.2
+            if ($LASTEXITCODE -ne 0) { throw 'cargo-audit installation failed' }
+          }
 
       - name: Install locked frontend dependencies
-        shell: pwsh
         run: npm ci --prefix frontend --ignore-scripts --no-fund
 
       - name: Download and pin Inno Setup compiler
-        if: inputs.profile == 'release' || github.ref_type == 'tag'
-        shell: pwsh
         run: |
           $url = 'https://api.nuget.org/v3-flatcontainer/tools.innosetup/6.6.1/tools.innosetup.6.6.1.nupkg'
           $expectedPackage = '9c994256f6fb3ed7f28e9637b97a3a328c2a3d1d5ba57537ac6b7dcc414ddbe2'
           $expectedCompiler = 'f8deb3e9e54303c178fd3513357ebc4d580a63bd072e24c221442b06f884b8fc'
-          $package = Join-Path $env:RUNNER_TEMP 'tools.innosetup.6.6.1.nupkg'
+          $package = Join-Path $env:RUNNER_TEMP 'tools.innosetup.6.6.1.zip'
           Invoke-WebRequest -Uri $url -OutFile $package
           if ((Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expectedPackage) { throw 'Pinned Inno Setup package digest mismatch' }
           $root = Join-Path $env:RUNNER_TEMP 'forme-innosetup-6.6.1'
-          Expand-Archive -LiteralPath $package -DestinationPath $root -Force
-          $iscc = Get-ChildItem -LiteralPath $root -Filter ISCC.exe -File -Recurse | Select-Object -First 1
-          if ($null -eq $iscc) { throw 'Pinned Inno Setup package did not contain ISCC.exe' }
-          $toolDigest = (Get-FileHash -LiteralPath $iscc.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          [IO.Compression.ZipFile]::ExtractToDirectory($package, $root)
+          $iscc = @(Get-ChildItem -LiteralPath $root -Filter ISCC.exe -File -Recurse)
+          if ($iscc.Count -ne 1) { throw 'Expected one ISCC.exe in the pinned package' }
+          $toolDigest = (Get-FileHash -LiteralPath $iscc[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($toolDigest -ne $expectedCompiler) { throw 'Pinned ISCC.exe digest mismatch' }
           $toolchain = Join-Path $env:RUNNER_TEMP 'forme-windows-toolchain.json'
-          @{ schema_version = 1; tools = @(@{ id = 'iscc'; path = $iscc.FullName; sha256 = $toolDigest; version_label = 'Inno Setup 6.6.1; Tools.InnoSetup 6.6.1' }) } |
+          @{ schema_version = 1; tools = @(@{ id = 'iscc'; path = $iscc[0].FullName; sha256 = $toolDigest; version_label = 'Inno Setup 6.6.1; Tools.InnoSetup 6.6.1' }) } |
             ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $toolchain -Encoding utf8
-          "FORME_TOOLCHAIN=$toolchain" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "FORME_TOOLCHAIN=$toolchain" >> $env:GITHUB_ENV
 
-      - name: Run unified formal release workflow
-        shell: pwsh
+      - name: Prepare release signing materials
+        if: env.PACKAGE_PROFILE == 'release'
         env:
           FORME_RELEASE_PRIVATE_KEY: ${{ secrets.FORME_RELEASE_PRIVATE_KEY }}
-          FORME_RELEASE_KEY_ID: ${{ secrets.FORME_RELEASE_KEY_ID }}
           FORME_RELEASE_COMPATIBILITY_JSON: ${{ secrets.FORME_RELEASE_COMPATIBILITY_JSON }}
+          FORME_RELEASE_TRUST_CONFIG_JSON: ${{ secrets.FORME_RELEASE_TRUST_CONFIG_JSON }}
           FORME_CERTIFICATE_PFX_BASE64: ${{ secrets.FORME_CERTIFICATE_PFX_BASE64 }}
           FORME_CERTIFICATE_PFX_PASSWORD: ${{ secrets.FORME_CERTIFICATE_PFX_PASSWORD }}
-          FORME_CERTIFICATE_THUMBPRINT: ${{ secrets.FORME_CERTIFICATE_THUMBPRINT }}
+          SIGNER_THUMBPRINT: ${{ secrets.FORME_CERTIFICATE_THUMBPRINT }}
         run: |
-          $profile = '${{ inputs.profile }}'
-          if ([string]::IsNullOrWhiteSpace($profile)) { $profile = if ('${{ github.ref_type }}' -eq 'tag') { 'release' } else { 'fast' } }
-          $version = '${{ inputs.version }}'
-          if ([string]::IsNullOrWhiteSpace($version)) { $version = '${{ github.ref_name }}'.TrimStart('v') }
-          $releaseId = "windows-x86_64-$env:GITHUB_SHA"
-          $arguments = @('tools/release-pipeline.mjs', '--profile', $profile, '--target', 'windows-x86_64', '--release-id', $releaseId, '--version', $version, '--output-root', (Join-Path $env:RUNNER_TEMP 'forme-release-pipeline'))
-          if ($profile -eq 'release') {
-            if ([string]::IsNullOrWhiteSpace($env:FORME_RELEASE_PRIVATE_KEY) -or [string]::IsNullOrWhiteSpace($env:FORME_RELEASE_KEY_ID) -or [string]::IsNullOrWhiteSpace($env:FORME_RELEASE_COMPATIBILITY_JSON) -or [string]::IsNullOrWhiteSpace($env:FORME_CERTIFICATE_PFX_BASE64) -or [string]::IsNullOrWhiteSpace($env:FORME_CERTIFICATE_PFX_PASSWORD) -or [string]::IsNullOrWhiteSpace($env:FORME_CERTIFICATE_THUMBPRINT)) { throw 'Release profile requires configured signing secrets' }
-            $keyFile = Join-Path $env:RUNNER_TEMP 'forme-release-key.pem'
-            $compatibilityFile = Join-Path $env:RUNNER_TEMP 'forme-release-compatibility.json'
-            $certificateFile = Join-Path $env:RUNNER_TEMP 'forme-authenticode.pfx'
-            [IO.File]::WriteAllText($keyFile, $env:FORME_RELEASE_PRIVATE_KEY, [Text.UTF8Encoding]::new($false))
-            [IO.File]::WriteAllText($compatibilityFile, $env:FORME_RELEASE_COMPATIBILITY_JSON, [Text.UTF8Encoding]::new($false))
-            [IO.File]::WriteAllBytes($certificateFile, [Convert]::FromBase64String($env:FORME_CERTIFICATE_PFX_BASE64))
-            $securePassword = ConvertTo-SecureString $env:FORME_CERTIFICATE_PFX_PASSWORD -AsPlainText -Force
-            Import-PfxCertificate -FilePath $certificateFile -CertStoreLocation Cert:\CurrentUser\My -Password $securePassword | Out-Null
-            $arguments += @('--toolchain', $env:FORME_TOOLCHAIN, '--key-file', $keyFile, '--key-id', $env:FORME_RELEASE_KEY_ID, '--compatibility-file', $compatibilityFile, '--certificate-thumbprint', $env:FORME_CERTIFICATE_THUMBPRINT)
+          foreach ($name in 'FORME_RELEASE_PRIVATE_KEY','FORME_RELEASE_COMPATIBILITY_JSON','FORME_RELEASE_TRUST_CONFIG_JSON','FORME_CERTIFICATE_PFX_BASE64','FORME_CERTIFICATE_PFX_PASSWORD') {
+            if (-not [Environment]::GetEnvironmentVariable($name)) { throw "Missing release input $name" }
+          }
+          $thumbprint = ($env:SIGNER_THUMBPRINT -replace '[ -]', '').ToUpperInvariant()
+          if ($thumbprint -cnotmatch '\A[0-9A-F]{40}\z') { throw 'Invalid signer thumbprint' }
+          $certificatePath = "Cert:\CurrentUser\My\$thumbprint"
+          if (Test-Path -LiteralPath $certificatePath) { throw 'Signing store already contains this certificate; use an isolated release account' }
+          $keyRoot = Join-Path $env:RUNNER_TEMP 'forme-release-keys'
+          New-Item -ItemType Directory -Path $keyRoot | Out-Null
+          [IO.File]::WriteAllText((Join-Path $keyRoot 'release.pem'), $env:FORME_RELEASE_PRIVATE_KEY)
+          [IO.File]::WriteAllText((Join-Path $keyRoot 'compatibility.json'), $env:FORME_RELEASE_COMPATIBILITY_JSON)
+          [IO.File]::WriteAllText((Join-Path $keyRoot 'trust.json'), $env:FORME_RELEASE_TRUST_CONFIG_JSON)
+          $certBytes = [Convert]::FromBase64String($env:FORME_CERTIFICATE_PFX_BASE64)
+          $flags = [Security.Cryptography.X509Certificates.X509KeyStorageFlags]
+          $certType = [Security.Cryptography.X509Certificates.X509Certificate2]
+          $preview = $certType::new($certBytes, $env:FORME_CERTIFICATE_PFX_PASSWORD, $flags::EphemeralKeySet)
+          try {
+            if ($preview.Thumbprint -ne $thumbprint -or -not $preview.HasPrivateKey) { throw 'Configured PFX and thumbprint do not match' }
+          } finally { $preview.Dispose() }
+          $store = [Security.Cryptography.X509Certificates.X509Store]::new('My', 'CurrentUser')
+          $store.Open([Security.Cryptography.X509Certificates.OpenFlags]::ReadWrite)
+          try {
+            $cert = $certType::new($certBytes, $env:FORME_CERTIFICATE_PFX_PASSWORD, ($flags::UserKeySet -bor $flags::PersistKeySet))
+            try { $store.Add($cert) } finally { $cert.Dispose() }
+          } finally { $store.Close() }
+          "FORME_IMPORTED_THUMBPRINT=$thumbprint" >> $env:GITHUB_ENV
+
+      - name: Run package pipeline
+        env:
+          RELEASE_KEY_ID: ${{ env.PACKAGE_PROFILE == 'release' && secrets.FORME_RELEASE_KEY_ID || '' }}
+        run: |
+          $arguments = @('tools/release-pipeline.mjs', '--profile', $env:PACKAGE_PROFILE, '--target', 'windows-x86_64',
+            '--release-id', "windows-x86_64-$env:GITHUB_SHA", '--version', $env:PACKAGE_VERSION, '--toolchain', $env:FORME_TOOLCHAIN,
+            '--output-root', (Join-Path $env:RUNNER_TEMP 'forme-release-pipeline'))
+          if ($env:PACKAGE_PROFILE -eq 'release') {
+            if (-not $env:RELEASE_KEY_ID) { throw 'Missing release key id' }
+            $keyRoot = Join-Path $env:RUNNER_TEMP 'forme-release-keys'
+            $arguments += @('--key-file', (Join-Path $keyRoot 'release.pem'), '--key-id', $env:RELEASE_KEY_ID,
+              '--compatibility-file', (Join-Path $keyRoot 'compatibility.json'), '--trust-config', (Join-Path $keyRoot 'trust.json'),
+              '--certificate-thumbprint', $env:FORME_IMPORTED_THUMBPRINT)
           }
           node @arguments
 
-      - name: Surface workflow diagnostics
-        if: always()
-        shell: pwsh
+      - name: Verify the bundled hostd signing contract
+        if: env.PACKAGE_PROFILE == 'fast'
         run: |
-          $root = Join-Path $env:RUNNER_TEMP 'forme-release-pipeline'
-          if (Test-Path $root) {
-            Get-ChildItem -LiteralPath $root -Recurse -File | Select-Object FullName,Length
-            Get-Content -LiteralPath (Get-ChildItem -LiteralPath $root -Filter pipeline.log -File -Recurse | Select-Object -First 1).FullName -Tail 160 -ErrorAction SilentlyContinue
-          }
+          $env:FORME_RELEASE_VERIFIER = (Resolve-Path (Join-Path $env:RUNNER_TEMP 'forme-release-pipeline/bundle/bin/forme-hostd.exe')).Path
+          node --test tools/tests/signed_release.test.mjs
 
       - name: Remove release key material
-        if: always()
-        shell: pwsh
+        if: always() && env.PACKAGE_PROFILE == 'release'
         run: |
-          foreach ($path in @(
-            (Join-Path $env:RUNNER_TEMP 'forme-release-key.pem'),
-            (Join-Path $env:RUNNER_TEMP 'forme-release-compatibility.json'),
-            (Join-Path $env:RUNNER_TEMP 'forme-authenticode.pfx')
-          )) { if (Test-Path -LiteralPath $path) { [IO.File]::Delete($path) } }
-          if (-not [string]::IsNullOrWhiteSpace($env:FORME_CERTIFICATE_THUMBPRINT)) {
-            Get-ChildItem -Path Cert:\CurrentUser\My -ErrorAction SilentlyContinue |
-              Where-Object Thumbprint -EQ ($env:FORME_CERTIFICATE_THUMBPRINT -replace '[ -]', '') |
-              Remove-Item -Force -ErrorAction SilentlyContinue
+          try {
+            if ($env:FORME_IMPORTED_THUMBPRINT) {
+              Remove-Item -LiteralPath "Cert:\CurrentUser\My\$env:FORME_IMPORTED_THUMBPRINT" -DeleteKey -ErrorAction Stop
+            }
+          } finally {
+            $keyRoot = Join-Path $env:RUNNER_TEMP 'forme-release-keys'
+            if ([IO.Directory]::Exists($keyRoot)) {
+              foreach ($name in 'release.pem','compatibility.json','trust.json') {
+                [IO.File]::Delete((Join-Path $keyRoot $name))
+              }
+            }
           }
 
       - name: Upload Windows package evidence
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: forme-windows-x86_64-${{ github.sha }}
-          if-no-files-found: ignore
+          name: forme-windows-x86_64-${{ env.PACKAGE_PROFILE }}-${{ github.sha }}-${{ github.run_attempt }}
+          if-no-files-found: warn
           path: |
-            ${{ runner.temp }}/forme-release-pipeline/**
+            ${{ runner.temp }}/forme-release-pipeline/pipeline*.*
+            ${{ runner.temp }}/forme-release-pipeline/bundle/
+            ${{ runner.temp }}/forme-release-pipeline/native/artifacts/
+            ${{ runner.temp }}/forme-release-pipeline/native/native-build-receipt.json
+            ${{ runner.temp }}/forme-release-pipeline/signed-release/
+            ${{ runner.temp }}/forme-release-pipeline/windows/
             ${{ runner.temp }}/forme-windows-toolchain.json

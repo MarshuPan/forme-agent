@@ -150,6 +150,58 @@ pub(super) fn is_empty_directory(path: &Path) -> Result<bool, String> {
         .is_none())
 }
 
+pub(super) fn read_bundle_inventory(
+    path: &Path,
+    target_name: &str,
+) -> Result<(String, p::SchemaDigest), String> {
+    let bytes = read_bounded(path, 256 * 1024)?;
+    let value: serde_json::Value =
+        serde_json::from_slice(&bytes).map_err(|_| "bundle inventory is invalid".to_owned())?;
+    let object = value
+        .as_object()
+        .ok_or_else(|| "bundle inventory is invalid".to_owned())?;
+    let expected = [
+        "schema_version",
+        "product",
+        "release_id",
+        "target",
+        "development",
+        "files",
+        "content_digest",
+        "signature",
+        "native_installation",
+        "release_ready",
+        "binary_target_verification",
+    ];
+    if object.len() != expected.len() || expected.iter().any(|key| !object.contains_key(*key)) {
+        return Err("bundle inventory fields are incomplete or unknown".into());
+    }
+    let schema_version = object
+        .get("schema_version")
+        .and_then(serde_json::Value::as_u64);
+    let product = object.get("product").and_then(serde_json::Value::as_str);
+    if schema_version != Some(1) || product != Some("forme") {
+        return Err("bundle inventory product or schema is unsupported".into());
+    }
+    // Bundle target names separate OS and CPU with a dash; CPU names can contain underscores.
+    let target = object.get("target").and_then(serde_json::Value::as_str);
+    if target != Some(target_name.replacen('_', "-", 1).as_str()) {
+        return Err("bundle inventory does not match the requested target".into());
+    }
+    let release_id = object
+        .get("release_id")
+        .and_then(serde_json::Value::as_str)
+        .ok_or_else(|| "bundle inventory has no release id".to_owned())?;
+    let content_digest = object
+        .get("content_digest")
+        .and_then(serde_json::Value::as_str)
+        .ok_or_else(|| "bundle inventory has no content digest".to_owned())?;
+    Ok((
+        release_id.to_owned(),
+        p::SchemaDigest(format!("sha256:{content_digest}")),
+    ))
+}
+
 pub(super) fn read_bounded(path: &Path, limit: u64) -> Result<Vec<u8>, String> {
     reject_linked_ancestors(path)?;
     let file =

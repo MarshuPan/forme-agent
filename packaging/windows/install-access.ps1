@@ -22,6 +22,8 @@ try {
     $services = @(Get-Service -ErrorAction Stop | Where-Object { $_.Name -in $names })
     if ($Mode -eq 'Prepare') {
         if ($services.Count -ne 0) { throw 'Existing services require explicit lifecycle recovery' }
+        # Report an unavailable Product URL before provisioning files or services.
+        if (-not (Test-ForMeLoopbackPort 18765)) { exit 2 }
         # Check every root before changing either; never take over a nonempty root.
         foreach ($path in @($ProgramRoot, $DataRoot)) {
             if (Test-Path -LiteralPath $path) {

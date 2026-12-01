@@ -39,6 +39,16 @@ function Service-Rules($Security, [string]$Sid) {
         Where-Object { $_.IdentityReference.Value -eq $Sid })
 }
 try {
+    Test-Access 'first-install Product URL probe observes an occupied loopback socket' {
+        $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+        $listener.ExclusiveAddressUse = $true
+        $listener.Start()
+        try {
+            $port = $listener.LocalEndpoint.Port
+            Assert-That (-not (Test-ForMeLoopbackPort $port)) 'Occupied loopback port accepted'
+        } finally { $listener.Stop() }
+        Assert-That (Test-ForMeLoopbackPort $port) 'Released loopback port rejected'
+    }
     $program = Join-Path $scratch 'program'
     $data = Join-Path $scratch 'data'
     $plan = @(Get-ForMeAccessPlan $program $data $web $brain)
@@ -245,8 +255,8 @@ try {
         Assert-That ((Get-FileHash -LiteralPath $keyPath).Hash -eq $keyHash) 'Key was replaced'
         Assert-That (@(Get-ChildItem -LiteralPath (Join-Path $data 'brain') -Force).Count -eq 0) 'New brain was prematurely initialized'
     }
-    Assert-That ($script:passed -eq 8) 'Component cases did not all run'
-    Write-Host 'Windows access component: 8/8 PASS; native services, service-token denial and IP01-IP24: NOT_RUN'
+    Assert-That ($script:passed -eq 9) 'Component cases did not all run'
+    Write-Host 'Windows access component: 9/9 PASS; native services, service-token denial and IP01-IP24: NOT_RUN'
 } finally {
     # Only this independently created fixture is disposable; validate exact scope.
     Assert-That ([IO.Path]::GetDirectoryName($scratch) -ieq $tempRoot) 'Unsafe fixture cleanup root'

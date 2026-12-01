@@ -29,6 +29,114 @@ fn request(root: &Path) -> PrepareRequest {
     }
 }
 
+fn installer_command(root: &Path, target: &str) -> std::process::Command {
+    let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_forme-hostctl"));
+    command.arg("prepare-installation");
+    for (flag, name) in [
+        ("--install-root", "install"),
+        ("--state-root", "state"),
+        ("--config-root", "config"),
+        ("--log-root", "logs"),
+        ("--ipc-root", "ipc"),
+    ] {
+        command.arg(flag).arg(root.join(name));
+    }
+    command.args(["--target", target]);
+    command
+}
+
+fn bundle_identity(target: &str) -> serde_json::Value {
+    serde_json::json!({
+        "schema_version": 1, "product": "forme", "release_id": "test-release",
+        "target": target, "development": false, "files": [],
+        "content_digest": "a".repeat(64), "signature": "not_signed",
+        "native_installation": "not_performed", "release_ready": false,
+        "binary_target_verification": "not_performed"
+    })
+}
+
+#[test]
+fn installer_checks_each_package_target_and_reopens_by_explicit_identity() {
+    for (bundle_target, cli_target) in [
+        ("windows-x86_64", "windows_x86_64"),
+        ("macos-arm64", "macos_arm64"),
+        ("macos-x86_64", "macos_x86_64"),
+        ("ubuntu2404-x86_64", "ubuntu2404_x86_64"),
+        ("ubuntu2404-arm64", "ubuntu2404_arm64"),
+        ("rocky9-x86_64", "rocky9_x86_64"),
+    ] {
+        let root = temporary_root(cli_target);
+        let path = root.join("bundle-inventory.json");
+        fs::write(&path, bundle_identity(bundle_target).to_string()).unwrap();
+        let output = installer_command(&root, cli_target)
+            .arg("--bundle-inventory")
+            .arg(path)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let manifest: p::InstallationManifest =
+            serde_json::from_slice(&fs::read(root.join("config/installation.json")).unwrap())
+                .unwrap();
+        assert_eq!(serde_json::to_value(manifest.target).unwrap(), cli_target);
+        assert_eq!(manifest.release_id, "test-release");
+        let digest = format!("sha256:{}", "a".repeat(64));
+        assert_eq!(manifest.release_digest.0, digest);
+        let repeated = installer_command(&root, cli_target)
+            .args(["--release-id", "test-release", "--release-digest", &digest])
+            .output()
+            .unwrap();
+        assert!(
+            repeated.status.success(),
+            "{}",
+            String::from_utf8_lossy(&repeated.stderr)
+        );
+        let receipt: serde_json::Value = serde_json::from_slice(&repeated.stdout).unwrap();
+        assert_eq!(receipt["created"], false);
+        fs::remove_dir_all(root).unwrap();
+    }
+}
+
+#[test]
+fn installer_rejects_foreign_and_incomplete_inventory_before_writing() {
+    let root = temporary_root("inventory-refusal");
+    let path = root.join("bundle-inventory.json");
+    for (field, value) in [
+        ("target", serde_json::json!("ubuntu2404-x86_64")),
+        ("target", serde_json::json!("windows_x86_64")),
+        ("target", serde_json::json!("windows-x86-64")),
+        ("schema_version", serde_json::json!(2)),
+        ("product", serde_json::json!("foreign-product")),
+        ("target", serde_json::Value::Null),
+        ("product", serde_json::Value::Null),
+        ("schema_version", serde_json::Value::Null),
+    ] {
+        let mut inventory = bundle_identity("windows-x86_64");
+        if value.is_null() {
+            inventory.as_object_mut().unwrap().remove(field);
+        } else {
+            inventory[field] = value;
+        }
+        fs::write(&path, inventory.to_string()).unwrap();
+        let output = installer_command(&root, "windows_x86_64")
+            .arg("--bundle-inventory")
+            .arg(&path)
+            .output()
+            .unwrap();
+        assert!(!output.status.success(), "{inventory}");
+        let entries: Vec<_> = fs::read_dir(&root)
+            .unwrap()
+            .map(|item| item.unwrap().path())
+            .collect();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0], path);
+    }
+    fs::remove_dir_all(root).unwrap();
+}
+
 #[test]
 fn first_run_creates_unclaimed_web_setup_without_core_config() {
     let root = temporary_root("first");

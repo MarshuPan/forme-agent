@@ -153,6 +153,9 @@ test('Windows bundle refuses to omit either access-control helper before writing
 
 test('Windows installer registers and removes all three resident services', async () => {
   const template = await readFile(join(repositoryRoot, 'packaging/windows/forme.iss'), 'utf8');
+  assert.match(template, /^MinVersion=10\.0\.22000\s*$/m);
+  assert.match(template, /^ArchitecturesAllowed=x64os\s*$/m);
+  assert.match(template, /Version\.ProductType = VER_NT_WORKSTATION/);
   for (const [binary, config] of [
     ['forme-hostd', 'host.json'],
     ['forme-webd', 'web.json'],

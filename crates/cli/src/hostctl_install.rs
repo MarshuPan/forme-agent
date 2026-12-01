@@ -315,9 +315,11 @@ fn parse_args(args: &[String]) -> Result<PrepareRequest, String> {
         values.insert(key, value.clone());
         index += 2;
     }
-    let target = parse_target(&take_required(&mut values, "target")?)?;
+    let target_name = take_required(&mut values, "target")?;
+    let target = serde_json::from_value(serde_json::Value::String(target_name.clone()))
+        .map_err(|_| "target is not a supported forme product target".to_owned())?;
     let (release_id, release_digest) = match values.remove("bundle-inventory") {
-        Some(path) => read_bundle_inventory(Path::new(&path))?,
+        Some(path) => read_bundle_inventory(Path::new(&path), &target_name)?,
         None => {
             let release_id = take_required(&mut values, "release-id")?;
             let digest = take_required(&mut values, "release-digest")?;
@@ -351,33 +353,6 @@ fn take_required(
 }
 fn usage() -> String {
     "usage: forme-hostctl prepare-installation --install-root <abs> --state-root <abs> --config-root <abs> --log-root <abs> --ipc-root <abs> --target <product-target> (--bundle-inventory <abs> | --release-id <id> --release-digest sha256:<hex>)".into()
-}
-fn parse_target(value: &str) -> Result<p::ProductTarget, String> {
-    match value {
-        "windows_x86_64" => Ok(p::ProductTarget::WindowsX86_64),
-        "macos_arm64" => Ok(p::ProductTarget::MacosArm64),
-        "macos_x86_64" => Ok(p::ProductTarget::MacosX86_64),
-        "ubuntu2404_x86_64" => Ok(p::ProductTarget::Ubuntu2404X86_64),
-        "ubuntu2404_arm64" => Ok(p::ProductTarget::Ubuntu2404Arm64),
-        "rocky9_x86_64" => Ok(p::ProductTarget::Rocky9X86_64),
-        _ => Err("target is not a supported forme product target".into()),
-    }
-}
-fn read_bundle_inventory(path: &Path) -> Result<(String, p::SchemaDigest), String> {
-    let bytes = read_bounded(path, 256 * 1024)?;
-    let value: serde_json::Value =
-        serde_json::from_slice(&bytes).map_err(|_| "bundle inventory is invalid".to_owned())?;
-    let release_id = value
-        .get("release_id")
-        .and_then(serde_json::Value::as_str)
-        .ok_or_else(|| "bundle inventory has no release id".to_owned())?
-        .to_owned();
-    let digest = value
-        .get("content_digest")
-        .and_then(serde_json::Value::as_str)
-        .map(|value| format!("sha256:{value}"))
-        .ok_or_else(|| "bundle inventory has no content digest".to_owned())?;
-    Ok((release_id, p::SchemaDigest(digest)))
 }
 fn validate_request(request: &PrepareRequest) -> Result<(), String> {
     for (name, path) in [

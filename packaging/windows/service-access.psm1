@@ -2,6 +2,20 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+function Test-ForMeLoopbackPort {
+    param([Parameter(Mandatory)][int]$Port)
+    $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $Port)
+    try {
+        $listener.ExclusiveAddressUse = $true
+        $listener.Start()
+        return $true
+    } catch [Net.Sockets.SocketException] {
+        if ($_.Exception.SocketErrorCode -eq [Net.Sockets.SocketError]::AddressAlreadyInUse -or
+            $_.Exception.SocketErrorCode -eq [Net.Sockets.SocketError]::AccessDenied) { return $false }
+        throw
+    } finally { $listener.Stop() }
+}
+
 function Assert-ForMePath {
     param([Parameter(Mandatory)][string]$Path)
     if ($Path -notmatch '^[A-Za-z]:\\' -or $Path.Length -gt 240 -or
@@ -259,4 +273,4 @@ function Assert-ForMePreparedInventory {
 Export-ModuleMember -Function Assert-ForMePath, Get-ForMeTree, New-ForMeSecurity,
     Get-ForMeRuleSignature, Assert-ForMeSecurity, New-ForMeProtectedDirectory,
     Set-ForMeSecurity, Assert-ForMeInstallRoots, Get-ForMeAccessPlan, Get-ForMePlannedSecurity,
-    Assert-ForMePreparedLayout, Assert-ForMePreparedInventory
+    Assert-ForMePreparedLayout, Assert-ForMePreparedInventory, Test-ForMeLoopbackPort

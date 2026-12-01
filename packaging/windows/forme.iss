@@ -18,8 +18,9 @@ AppPublisher={#ProductPublisher}
 DefaultDirName={autopf}\ForMe
 DefaultGroupName=forme
 PrivilegesRequired=admin
-ArchitecturesInstallIn64BitMode=x64compatible
-ArchitecturesAllowed=x64compatible
+MinVersion=10.0.22000
+ArchitecturesInstallIn64BitMode=x64os
+ArchitecturesAllowed=x64os
 DisableProgramGroupPage=yes
 DisableDirPage=yes
 SetupMutex=Global\ForMeFirstInstall
@@ -61,6 +62,16 @@ Filename: "http://127.0.0.1:18765"; Description: "Open forme"; Flags: shellexec 
 var
   InstallStagesCompleted: Boolean;
 
+function InitializeSetup(): Boolean;
+var
+  Version: TWindowsVersion;
+begin
+  GetWindowsVersionEx(Version);
+  Result := Version.ProductType = VER_NT_WORKSTATION;
+  if not Result then
+    SuppressibleMsgBox('This release requires Windows 11 x64.', mbError, MB_OK, IDOK);
+end;
+
 function GetCustomSetupExitCode(): Integer;
 begin
   { A post-install exception can otherwise leave Setup's native result at zero.
@@ -93,14 +104,20 @@ begin
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ExitCode: Integer;
 begin
   Result := '';
   ExtractTemporaryFile('install-access.ps1');
   ExtractTemporaryFile('service-access.psm1');
   { Protect empty roots BEFORE payload or secrets are written. Existing data
     and installed services require the separate lifecycle/recovery workflow. }
-  if not RunChecked(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-    AccessArguments('Prepare'), 'protect empty installation roots') then
+  if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    AccessArguments('Prepare'), '', SW_HIDE, ewWaitUntilTerminated, ExitCode) then
+    Result := 'Could not start the first-installation check.'
+  else if ExitCode = 2 then
+    Result := 'ForMe cannot listen on 127.0.0.1:18765. Make this port available and retry installation.'
+  else if ExitCode <> 0 then
     Result := 'Cannot prepare a fresh protected installation. Existing files and services were retained.';
 end;
 
