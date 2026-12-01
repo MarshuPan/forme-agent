@@ -7,16 +7,16 @@
 | 项目 | 当前值 |
 | --- | --- |
 | branch | `main` |
-| source HEAD | `28d82382` (`docs(acceptance): finalize current m5 receipt`) |
+| source HEAD | `e72e8973` (`docs(acceptance): refresh m5 release receipt`) |
 | crate graph | 18 crates |
 | EventKind | 99，前 97 项保持严格前缀 |
-| M5 current-tree receipt | 见 `docs/acceptance/m5-release-audit-artifacts/`，以独立 `--verify` 与 `--compare` 结果为准 |
+| M5 current-tree receipt | `release-audit-116631bdc227c95141f1d2b9c3e3ae1eb39b8b5ce28d0f1a0a9222f41135c89b.json`，摘要 `sha256:116631bdc227c95141f1d2b9c3e3ae1eb39b8b5ce28d0f1a0a9222f41135c89b` |
 | M5 receipt directory | `docs/acceptance/m5-release-audit-artifacts/` |
 | M5 receipt verification | `PASS`，独立 `--verify` 和 `--compare` 已通过 |
 | Windows bundle | `target/product-bundles/forme-windows-x86_64-20261201-b0b8a59` |
 | Windows candidate | 本地开发签名回执见 `installed-product-windows-local-dev-signing-20261201.md` |
 
-`verify-m5.ps1` 在 `28d82382` 上完成完整回归并退出 0。S1–S99、18-crate 图、97 EventKind 前缀、M4/M5 golden、workspace check/test、strict Clippy、Python gate、合规和当前 clean-tree receipt comparison 全部通过，终线为 `M5 FINAL ACCEPTANCE: PASS`。此前一次并发运行中的 Gateway bootstrap typed-error 测试失败已由后续完整复跑覆盖，精确测试和完整 workspace 回归均通过。
+`verify-m5.ps1` 在 `e72e8973` 上完成完整回归并退出 0。S1–S99、18-crate 图、97 EventKind 前缀、M4/M5 golden、workspace check/test、strict Clippy、Python gate、合规和当前 clean-tree receipt comparison 全部通过，终线为 `M5 FINAL ACCEPTANCE: PASS`。此前一次并发运行中的 Gateway bootstrap typed-error 测试失败已由后续完整复跑覆盖，精确测试和完整 workspace 回归均通过。
 
 ## P0 当前树证据
 
@@ -25,12 +25,12 @@
 | M5 release audit | `PASS` | `m5-release-audit-artifacts/`，`py -3 tools/m5_release_audit.py --verify` 与 `--compare` 均 PASS |
 | M5 audit source/release tree | `PASS` | `py -3 tools/m5_release_audit.py --verify docs/acceptance/m5-release-audit-artifacts` |
 | M5 audit comparison | `PASS` | `py -3 tools/m5_release_audit.py --compare <final-current-tree-output> docs/acceptance/m5-release-audit-artifacts` |
-| Full `verify-m5.ps1` | `PASS` | `target/product-closure-p0-current-head/verify-m5-final-28d82382.log`，退出 0，终线 M5 FINAL ACCEPTANCE PASS |
+| Full `verify-m5.ps1` | `PASS` | `target/product-closure-p0-current-head/verify-m5-e72e897-final.log`，退出 0，终线 M5 FINAL ACCEPTANCE PASS |
 | Failed gateway test targeted rerun | `PASS` | `target/product-closure-p0-current-head/gateway-bootstrap-targeted-3bc661cb.log`，1 passed、0 failed |
 | focused P2 replay regression | `PASS` | `cargo test -p forme-execution --lib --locked`，182 passed，1 ignored |
 | release compilation | `PASS` | `cargo build --locked --release --workspace --bins`，37 crates compiled |
 | C24 live | `UNVERIFIABLE` | `target/product-closure-p0-current-head/c24-live-2835be4`，runner exit 2，六类任务均 `unverifiable=1` |
-| core release audit | `BLOCKED` | `target/product-closure-p0-current-head/core-brain-audit-final-28d82382/release-audit-009844de6867270f47f39ee79321043038a5db9830fd53121280613f00e9c2d5.json`，8 项供应链检查 PASS，C24/Evidence 按预期 fail-closed |
+| core release audit | `BLOCKED` | `target/product-closure-p0-current-head/core-brain-audit-final-e72e897/`，8 项供应链检查 PASS，C24/Evidence 按预期 fail-closed |
 
 C24 的当前 HEAD 实测使用正式 runner，三个文件摘要如下：`product-golden.json` `sha256:fce526ac6b05d355307b1fbde1bfb6743e430f1b475b67659dc36b896be58d3a`、`score.json` `sha256:f761575e6b75a5be8bb6c9e5c3bb50f2b4b550e881f474c445c1c0828715aafd`、`report.txt` `sha256:1ff14e405616a69dc5a5abe164bdbff3e8bf5192737b6afb2e9a6b7aa9f355dd`。该 runner 发现 Process、User 和 Machine 层均没有可用 `FORME_MODEL_*` 配置，因此保持不可验证，没有伪造成功。
 
@@ -38,7 +38,7 @@ C24 的当前 HEAD 实测使用正式 runner，三个文件摘要如下：`produ
 
 | 阶段 | 状态 | 当前事实和剩余门 |
 | --- | --- | --- |
-| P0 | `PARTIAL` | 当前 HEAD `28d82382` 的 A/B/C 为 47/50/36 Pass，D RuntimeOnly 为 Unverifiable。M5 current-tree audit 8/8 Pass，完整 `verify-m5.ps1` 通过，core closure 仍因 C24 live Unavailable 和 D RuntimeOnly 保持 fail-closed。 |
+| P0 | `PARTIAL` | 当前 HEAD `e72e8973` 的 A/B/C 为 47/50/36 Pass，D RuntimeOnly 为 Unverifiable。M5 current-tree audit 8/8 Pass，完整 `verify-m5.ps1` 通过，core closure 仍因 C24 live Unavailable 和 D RuntimeOnly 保持 fail-closed。 |
 | P1 | `BLOCKED` | 已有 Host/Web 服务可达，Brain/updater 停止，当前候选未安装。正式签名信任、安装后 SCM、Owner、配置 acknowledgement、BrainReady 和真实 Provider 缺失 |
 | P2 | `BLOCKED` | legacy replay binding 修复已提交。真实历史档案 reader、安装 updater/worker/helper、备份密钥和 L3 恢复证据缺失 |
 | P3 | `BLOCKED` | Web 五面有组件门，未在 BrainReady、真实 Provider 和 claimed browser session 上联合回归 |
