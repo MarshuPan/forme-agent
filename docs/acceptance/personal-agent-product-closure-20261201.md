@@ -66,3 +66,14 @@
 3. 在同一 release、Provider、owner 和安装实例上逐项执行 IP01–IP24，保存事件序列、stream watermark、反向场景、OS 服务状态、浏览器结果和证据 hash。
 
 在正式信任、安装后身份、真实 Provider、历史档案 reader 和 L3 联合证据到齐前，产品状态保持“核心内核已闭合，产品化进行中”。
+
+## 2026-12-02 当前发布工作流收口
+
+当前源码 HEAD 为 `b4ad8716`。本轮把功能更新后的 Windows 候选打包收敛为同一条入口，代码提交为 `a2650833`，流程文档提交为 `b4ad8716`。
+
+- 日常候选入口为 `py -3 packaging/package_windows.py`。它检查构建资源、准备锁定的 Inno Setup 工具链、复用 Cargo target、调用统一 `tools/release-pipeline.mjs --profile fast`，并在新的 attempt 目录写入 `pipeline.log`、`pipeline-receipt.json` 和原生构建回执。
+- 正式候选入口为 `py -3 packaging/package_windows.py --release-config <仓库外 JSON> --version <major.minor.patch>`。入口先校验 clean tree、外部签名输入、信任配置和证书指纹，再进入统一 release profile。私钥不进入仓库、日志或回执。
+- GitHub Actions 的 Windows workflow 复用同一 release pipeline。`main` push 走 fast，版本 tag 或手动 release 走 release，并上传候选和完整回执。流水线不执行安装、服务切换、Owner 认领或 Provider 配置。
+- focused 回归为 `python -m unittest tools.tests.test_package_windows` 5/5，以及 `node --test tools/tests/release_pipeline.test.mjs` 9/9。它们只证明打包入口和回执校验，不能提升 P1–P4 或 IP01–IP24。
+
+本段只记录当前发布路径的实现和 focused 回归。当前 HEAD 的 core/M5 receipt 是否需要随发布脚本变更重新封存，以 `target/product-closure-current` 中的当前树审计和独立比较结果为准。P1/P2/P3 继续为 `BLOCKED`，P4 继续为 `NOT_RUN`，直到取得正式安装后 L3 证据。
