@@ -17,6 +17,8 @@ node tools/release-pipeline.mjs `
 
 输出包含 `pipeline.log`、`pipeline-receipt.json` 和 `bundle/`。receipt 记录源码 commit、工作树状态、步骤顺序、每一步输出摘要和候选状态。该 profile 不运行安装、不写入服务、不调用 Provider，也不产生发布信任结论。
 
+本地需要 Windows 安装候选时，给 `fast` 增加 `--toolchain C:\path\to\toolchain.json`。Inno Setup 会生成 `native/artifacts/forme-<version>-windows-x86_64.exe`，相应的大小、SHA-256 和输入 bundle 摘要见 `native/native-build-receipt.json`。
+
 ## 正式 Windows 候选
 
 `release` profile 只接受 clean Git tree，并要求审查过的 Inno Setup toolchain、Ed25519 内容签名材料、兼容性文件和 Authenticode 证书指纹。
@@ -31,17 +33,24 @@ node tools/release-pipeline.mjs `
   --key-file C:\path\outside\repo\release-key.pem `
   --key-id <key-id> `
   --compatibility-file C:\path\to\compatibility.json `
+  --trust-config C:\path\to\administrator-trust.json `
   --certificate-thumbprint <40-hex-thumbprint> `
   --output-root C:\code\forme\target\product-bundles\windows-x86_64-<commit>-pipeline
 ```
 
 私钥只能来自仓库外的受保护输入。流水线 receipt、日志和上传目录不会保存私钥内容或私钥路径。原生签名和内容签名仍要分别验证。Windows Authenticode 只有独立观察为 `Valid` 且证书链受信时才可形成受信任状态。
 
-正式 profile 的顺序固定为 Web、Rust binaries、bundle、M5 永久门、native package、内容签名和 Authenticode。输出仍是候选交付物，安装、SCM、Owner、BrainReady、真实 Provider 和 IP01–IP24 需要后续安装后证据。
+正式 profile 依次检查 Web、构建 Rust binaries 和 bundle、运行 M5、编译原生包、签署内容、由随包 `forme-hostd` 读取管理员独立分发的信任配置并核对 release digest，最后执行 Authenticode。安装、SCM、Owner、BrainReady、真实 Provider 和 IP01–IP24 需要后续安装后证据。
 
 ## GitHub Actions
 
-`.github/workflows/windows-package.yml` 提供 `workflow_dispatch` 的 `fast` 与 `release` profile，以及 `v*` tag 的 release 入口。Actions 使用固定 Node、Python、Rust 和 Inno Setup 6.6.1 输入，分别核对 NuGet 包摘要和 `ISCC.exe` 摘要。release profile 从 Actions secrets 临时导入内容签名私钥和 Authenticode PFX，完成后清理临时文件，只上传 pipeline receipt、日志、bundle、安装包和签名回执。
+`.github/workflows/windows-package.yml` 在 `main` push 上自动运行 `fast` profile，并提供 `workflow_dispatch` 的 `fast` 与 `release` profile，以及 `v*` tag 的 release 入口。每次功能更新会先检查 Web 资源、编译 release binaries、构建 bundle 和 unsigned Windows `.exe`，上传 `pipeline-receipt.json`、bundle、native receipt 和安装包候选。日常 fast 运行不读取签名 secret。
+
+`main` 的每次 push 使用项目流水线默认包版本 `0.1.0`，完整 commit SHA 区分每次构建。推送 `v1.2.3` 标签会构建 `1.2.3` 正式候选。手动运行使用表单中的 profile 和版本。在 Actions → Windows package → 对应运行的 Artifacts 下载候选，解压后在 `forme-release-pipeline/native/artifacts/` 找到 `.exe`，在 `forme-release-pipeline/pipeline-receipt.json` 核对 `source_commit`。fast CI 还用随包 `forme-hostd` 实测受信测试签名和内容替换拒绝。
+
+runner 使用 Node 24、Python 3.12、仓库指定的 Windows GNU Rust 工具链和 Inno Setup 6.6.1。workflow 会分别核对 NuGet 包和 `ISCC.exe` 的 SHA-256。正式候选需要配置 Actions secrets `FORME_RELEASE_PRIVATE_KEY`、`FORME_RELEASE_KEY_ID`、`FORME_RELEASE_COMPATIBILITY_JSON`、`FORME_RELEASE_TRUST_CONFIG_JSON`、`FORME_CERTIFICATE_PFX_BASE64`、`FORME_CERTIFICATE_PFX_PASSWORD` 和 `FORME_CERTIFICATE_THUMBPRINT`。信任配置通过管理员独立选定的公钥绑定 key ID。CI 在当前用户的证书存储中临时导入签名叶证书并清理该证书和临时密钥文件。使用独立的签名 runner 账户可避免与已有证书发生冲突。
+
+正式 M5 合规门需要 `research/upstreams` 的私有比对语料，Git、Cargo、cargo-audit 版本及语料摘要会进入与已封存回执的逐项核验。两种 profile 默认使用 `windows-2022`。若使用自备正式发布机，设置 repository variable `FORME_WINDOWS_RELEASE_RUNNER` 为该 Windows x64 runner 的标签，`FORME_UPSTREAM_CORPUS_PATH` 为工作目录外的语料绝对路径。workflow 会复制该语料至本次 checkout，安装缺少的 cargo-audit 0.22.2，并执行原有 M5 门。更换工具版本或语料后应先在受控环境按 M5 规则更新回执。fast 构建始终使用托管 runner。
 
 Actions 只产生可审计候选，不执行安装、服务切换、Owner 认领或 Provider 配置。正式产品验收继续按 `docs/prd/27-personal-agent-product-closure-program.md` 的 P1–P4 和 IP01–IP24 证据门执行。
 

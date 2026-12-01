@@ -12,9 +12,10 @@ or publishes a package.
 
 The fast profile is intended for each feature update.
 
-The same profiles are available in `.github/workflows/windows-package.yml`. A
-manual run can select `fast` or `release`; a `v*` tag selects `release` and
-requires the configured signing secrets.
+The Windows workflow builds an unsigned installer for each push to `main`.
+Manual runs select either profile. Pushing a version tag such as `v0.1.0`
+selects the formal release path. See the [release runbook](../docs/runbooks/release-pipeline.md)
+for the compiler, trust configuration and runner setup.
 
 Inspect the exact steps without creating an output directory. Fast runs use
 `build-web.mjs --check` by default, and `--refresh-web` is an explicit request
@@ -26,15 +27,19 @@ node tools/release-pipeline.mjs --profile fast --release-id forme-windows-local-
 ```
 
 ```powershell
+$revision = git rev-parse --short HEAD
 node tools/release-pipeline.mjs --profile fast `
-  --target windows-x86_64 --release-id forme-windows-local-<commit> `
-  --version 0.1.0 --output-root C:/code/forme/target/product-bundles/<commit>-pipeline
+  --release-id "forme-windows-$revision" `
+  --toolchain C:/secure/forme-windows-toolchain.json
 ```
 
-The release profile requires a clean tree, a pinned native toolchain, a
-compatibility file, an Ed25519 signing key and a Windows certificate
-thumbprint. The certificate private key remains in the Windows certificate
-store. The workflow records only public receipt data.
+With the reviewed local toolchain, fast writes the installer under
+`native/artifacts/` and its SHA-256 to `native/native-build-receipt.json`.
+Omit the toolchain for a bundle-only check. Formal releases require a clean
+tree, the same compiler, a compatibility file, an Ed25519 signing key, an
+independently provisioned trust configuration and the release publisher's
+Windows certificate thumbprint. The built Host verifies the signed contents
+before Authenticode signing.
 
 ```powershell
 node tools/release-pipeline.mjs --profile release `
@@ -42,6 +47,7 @@ node tools/release-pipeline.mjs --profile release `
   --version 0.1.0 --toolchain C:/secure/forme-windows-toolchain.json `
   --key-file C:/secure/forme-release-ed25519.pem --key-id forme-release-2026 `
   --compatibility-file C:/secure/forme-compatibility.json `
+  --trust-config C:/secure/forme-administrator-trust.json `
   --certificate-thumbprint 0123456789abcdef0123456789abcdef01234567 `
   --output-root C:/code/forme/target/product-bundles/<commit>-pipeline
 ```
