@@ -7,7 +7,7 @@
 | 项目 | 当前值 |
 | --- | --- |
 | branch | `main` |
-| source HEAD | `d2673fdf87f59a598a86bd52b15eb1add5a014ad`, clean; `main` is ahead of `origin/main` by 120 commits and behind by 1 |
+| source HEAD | M5 gate source `d2673fdf87f59a598a86bd52b15eb1add5a014ad`; this ledger is a docs-only commit on top, with a clean tree; `main` is ahead of `origin/main` by 121 commits and behind by 1 |
 | crate graph | 18 crates |
 | EventKind | 99，前 97 项保持严格前缀 |
 | M5 current-tree receipt | `docs/acceptance/m5-release-audit-artifacts/` 中的唯一 receipt，以独立 `--verify` 与 `--compare` 结果为准 |
