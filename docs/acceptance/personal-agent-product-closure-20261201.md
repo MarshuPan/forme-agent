@@ -32,7 +32,7 @@
 | C24 live | `UNVERIFIABLE` | `target/product-closure-p0-current-head/c24-live-2835be4`，runner exit 2，六类任务均 `unverifiable=1` |
 | core release audit | `BLOCKED` | `target/product-closure-p0-current-head/core-brain-audit-final-e72e897/`，8 项供应链检查 PASS，C24/Evidence 按预期 fail-closed |
 
-C24 的当前 HEAD 实测使用正式 runner，三个文件摘要如下：`product-golden.json` `sha256:fce526ac6b05d355307b1fbde1bfb6743e430f1b475b67659dc36b896be58d3a`、`score.json` `sha256:f761575e6b75a5be8bb6c9e5c3bb50f2b4b550e881f474c445c1c0828715aafd`、`report.txt` `sha256:1ff14e405616a69dc5a5abe164bdbff3e8bf5192737b6afb2e9a6b7aa9f355dd`。该 runner 发现 Process、User 和 Machine 层均没有可用 `FORME_MODEL_*` 配置，因此保持不可验证，没有伪造成功。
+最近一次 C24 runner 实测使用正式 runner，三个文件摘要如下：`product-golden.json` `sha256:fce526ac6b05d355307b1fbde1bfb6743e430f1b475b67659dc36b896be58d3a`、`score.json` `sha256:f761575e6b75a5be8bb6c9e5c3bb50f2b4b550e881f474c445c1c0828715aafd`、`report.txt` `sha256:1ff14e405616a69dc5a5abe164bdbff3e8bf5192737b6afb2e9a6b7aa9f355dd`。该 runner 发现 Process、User 和 Machine 层均没有可用 `FORME_MODEL_*` 配置，因此保持不可验证，没有伪造成功。core audit 也拒绝了该 artifact 的 source mismatch。
 
 ## P1–P4 事实台账
 
