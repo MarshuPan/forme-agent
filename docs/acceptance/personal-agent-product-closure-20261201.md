@@ -7,7 +7,7 @@
 | 项目 | 当前值 |
 | --- | --- |
 | branch | `main` |
-| source HEAD | current clean HEAD, verified by the M5 release-tree check |
+| source HEAD | `d2673fdf87f59a598a86bd52b15eb1add5a014ad`, clean; `main` is ahead of `origin/main` by 120 commits and behind by 1 |
 | crate graph | 18 crates |
 | EventKind | 99，前 97 项保持严格前缀 |
 | M5 current-tree receipt | `docs/acceptance/m5-release-audit-artifacts/` 中的唯一 receipt，以独立 `--verify` 与 `--compare` 结果为准 |
@@ -16,7 +16,7 @@
 | Windows bundle | `target/product-bundles/current-fast-pipeline/bundle` |
 | Windows candidate | 本地开发签名回执见 `installed-product-windows-local-dev-signing-20261201.md` |
 
-完整 `verify-m5.ps1` 在 clean tree `2f5cdaaf` 上退出 0。S1–S99、18-crate 图、97 EventKind 前缀、M4/M5 golden、workspace check/test、strict Clippy、Python gate、合规和 clean-tree receipt comparison 全部通过，终线为 `M5 FINAL ACCEPTANCE: PASS`。Gateway bootstrap typed-error fixture 已改为先读完整 HTTP 请求，避免 Windows 连接关闭竞态，精确测试连续 50 次和完整 Gateway 测试均通过。之后只有验收文档和 M5 receipt 封存变化，当前树对这些变化已独立运行 M5 `--verify` 与 `--compare`，没有把文档变更误报成再次运行全量 Rust 测试。fast 统一流水线 receipt 绑定实现提交 `08a217c1f4394746d2b4a3aedc48e15da812a697`，未改变 bundle 输入，Web 检查、release binaries、bundle 和 Windows native installer 均通过。
+完整 `verify-m5.ps1` 在当前 clean tree `d2673fdf` 上退出 0。S1–S99、18-crate 图、97 EventKind 前缀、M4/M5 golden、workspace check/test、strict Clippy、Python gate、合规和 clean-tree receipt comparison 全部通过，终线为 `M5 FINAL ACCEPTANCE: PASS`。完整日志为 `target/product-closure-p0-current-head/verify-m5-after-config-count-fix-pass.log`。Gateway bootstrap typed-error fixture 已改为先读完整 HTTP 请求，避免 Windows 连接关闭竞态，精确测试连续 50 次和完整 Gateway 测试均通过。之后仅封存台账和回执，当前树又独立运行 M5 `--verify` 与 `--compare`，没有把文档变更误报成再次运行全量 Rust 测试。fast 统一流水线 receipt 绑定实现提交 `08a217c1f4394746d2b4a3aedc48e15da812a697`，未改变 bundle 输入，Web 检查、release binaries、bundle 和 Windows native installer 均通过。
 
 ## P0 当前树证据
 
@@ -25,7 +25,7 @@
 | M5 release audit | `PASS` | `m5-release-audit-artifacts/`，`py -3 tools/m5_release_audit.py --verify` 与 `--compare` 均 PASS |
 | M5 audit source/release tree | `PASS` | `py -3 tools/m5_release_audit.py --verify docs/acceptance/m5-release-audit-artifacts` |
 | M5 audit comparison | `PASS` | `py -3 tools/m5_release_audit.py --compare <final-current-tree-output> docs/acceptance/m5-release-audit-artifacts` |
-| Full `verify-m5.ps1` | `PASS` | `target/product-closure-p0-current-head/verify-m5-final-pass.log`，退出 0，终线 M5 FINAL ACCEPTANCE PASS |
+| Full `verify-m5.ps1` | `PASS` | `target/product-closure-p0-current-head/verify-m5-after-config-count-fix-pass.log`，退出 0，终线 M5 FINAL ACCEPTANCE PASS |
 | Unified release pipeline fast smoke | `PASS` | `target/product-bundles/current-fast-pipeline/pipeline-receipt.json`，pipeline source `08a217c1f4394746d2b4a3aedc48e15da812a697`，后续仅为 receipt 封存提交，Web check、release binaries、bundle、unsigned native Windows installer 四步通过 |
 | Failed gateway test targeted rerun | `PASS` | `target/product-closure-p0-current-head/gateway-bootstrap-targeted-3bc661cb.log`，1 passed、0 failed |
 | focused P2 replay regression | `PASS` | `cargo test -p forme-execution --lib --locked`，182 passed，1 ignored |
