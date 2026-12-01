@@ -7,7 +7,7 @@
         "blocking": false,
         "check_id": "release_tree",
         "findings": [],
-        "input_digest": "sha256:cab68d1f4b31b1015a961f06c996994ff02ff1439500bc29e9d33b2705f1ebcb",
+        "input_digest": "sha256:1296449aefbca3026676e1379fc70ba3506aa8099010188dff2a38b2fb2dda11",
         "observations": [],
         "outcome": "pass",
         "tool": "git",
@@ -47,7 +47,7 @@
         "blocking": false,
         "check_id": "upstream_copy",
         "findings": [],
-        "input_digest": "sha256:c9fbf9b1383d818f33da693fc3e5682008b8619c46132b099886a50160086b1e",
+        "input_digest": "sha256:3026262061644de68cf3e7dd572d026b1b0d52066a926396822e344fd6a96886",
         "observations": [],
         "outcome": "pass",
         "tool": "compliance-doctor",
@@ -121,10 +121,10 @@
       }
     ],
     "outcome": "pass",
-    "root_digest": "sha256:9fe12fb31608cc40edaed1686235ea14eb6e01e4d9721e95b9721da15f8e83c6",
+    "root_digest": "sha256:4ff6759572744a7e1d272385957e3d0fb0c2c382f11bd58056a4c313b1f7233a",
     "schema_version": 1,
     "tool_version": "forme-release-audit/5"
   },
-  "digest": "sha256:e5cc4dfa77437eb32b0d2adc713a95ca60af5891605894131d2c0dcf939fdd07",
+  "digest": "sha256:cc9f20f5ae6b1c036c79059d691bef3d47634a14cf85f24dc4b3b1c09995a863",
   "schema_version": 1
 }
