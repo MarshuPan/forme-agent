@@ -86,3 +86,7 @@
 - 当前唯一 M5 release audit receipt 已重新生成并写回仓库。对该目录执行 `--verify` 与针对本轮输出的 `--compare` 均为 `PASS`，receipt digest 以目录中唯一文件为准。
 - 同一 HEAD 的 core release audit 仍为 `FAIL`。现有 C24 product-golden 和四波 portable evidence 与当前源码证据不一致，重新生成 LiveConfigured C24 需要可用的 `FORME_MODEL_*` 配置。当前运行 `forme-core-brain-d-golden --live --out ... --repeats 2` 返回 `Unverifiable (Unavailable)`，退出码为 `2`。
 - 因此 core receipt 未重新封存，P0 的 M5 子门已通过，core/C24 子门保持 `BLOCKED`。没有使用旧 core receipt 或失败现场提升 P0，也没有改写已提交的 C24 工件。
+
+## 2026-12-02 闭合编排复核
+
+在 clean source `ab1d694967e8e9f63f47531d35cc7f65a2a735df` 上运行 `py -3 tools/product_closure.py --package --out target/product-closure-current`，生成回执 digest `sha256:22fe3a17b2b8d305d24be21814f31aa99a8216c8e5033986db4757e754960399`。标准 Windows 打包入口在构建资源门处停止，结果为 `LOW_SPACE`，没有产生新的当前 HEAD 候选。编排器自动发现的最近候选仍绑定旧 source `b4ad87165e93e09c7b5f33b19e877483eb4ad7a3`，因此保持 `BLOCKED`。P0–P3 和 P4 状态未提升。
