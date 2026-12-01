@@ -104,6 +104,8 @@ py -3 tools/product_closure.py `
   --out C:\code\forme\target\product-closure-current
 ```
 
+省略 `--candidate` 且不执行 `--package` 时，入口会读取 `target/product-bundles/` 中最近的候选并检查源码绑定。候选属于旧 commit 时会明确标为 `BLOCKED`，不会被当作当前产品包。
+
 当前树的 core receipt 只有在独立 verifier 通过且显式提供同一源码 commit 时才会计入 P0：
 
 ```powershell
