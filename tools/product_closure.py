@@ -19,6 +19,7 @@ import re
 import subprocess
 import sys
 from typing import Any
+from uuid import uuid4
 
 
 REPO = Path(__file__).resolve().parents[1]
@@ -294,11 +295,22 @@ def _latest_candidate(before: set[Path]) -> Path | None:
     return max(pool, key=lambda path: path.stat().st_mtime, default=None)
 
 
+def _select_output_dir(requested: Path, head: str) -> tuple[Path, bool]:
+    """Keep every closure attempt when the requested directory is occupied."""
+    if not requested.exists() or not any(requested.iterdir()):
+        return requested, False
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    attempt = requested / "attempts" / f"{head[:12]}-{stamp}-{uuid4().hex[:8]}"
+    return attempt, True
+
+
 def run(args: argparse.Namespace) -> Path:
-    out = args.out.resolve()
+    state = _git_state()
+    out, isolated = _select_output_dir(args.out.resolve(), state["head"])
     log_dir = out / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
-    state = _git_state()
+    if isolated:
+        print(f"Existing closure output preserved; writing a new attempt to {out}")
     checks: list[dict[str, Any]] = []
 
     resource = _check(

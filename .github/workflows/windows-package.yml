@@ -128,6 +128,10 @@ jobs:
           }
           cargo fetch --locked
           if ($LASTEXITCODE -ne 0) { throw 'Could not fetch the locked dependencies for offline M5 metadata' }
+          $m5Current = Join-Path $env:RUNNER_TEMP 'forme-m5-current'
+          python tools/m5_release_audit.py --output $m5Current
+          if ($LASTEXITCODE -ne 0) { throw 'The current-tree M5 release audit failed' }
+          "FORME_M5_CURRENT=$m5Current" >> $env:GITHUB_ENV
 
       - name: Install locked frontend dependencies
         run: npm ci --prefix frontend --ignore-scripts --no-fund
@@ -205,7 +209,9 @@ jobs:
         run: |
           $candidate = Join-Path $env:RUNNER_TEMP 'forme-release-pipeline/pipeline-receipt.json'
           $output = Join-Path $env:RUNNER_TEMP 'forme-product-closure'
-          python tools/product_closure.py --candidate $candidate --out $output
+          $arguments = @('--candidate', $candidate, '--out', $output)
+          if ($env:FORME_M5_CURRENT) { $arguments += @('--m5-current', $env:FORME_M5_CURRENT) }
+          python tools/product_closure.py @arguments
           if ($LASTEXITCODE -ne 0) { throw 'Product closure receipt generation failed' }
 
       - name: Remove release key material
@@ -240,3 +246,4 @@ jobs:
             ${{ runner.temp }}/forme-windows-toolchain.json
             ${{ runner.temp }}/forme-product-closure/product-closure-receipt.json
             ${{ runner.temp }}/forme-product-closure/logs/
+            ${{ runner.temp }}/forme-m5-current/

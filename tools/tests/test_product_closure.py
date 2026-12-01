@@ -61,6 +61,17 @@ class ProductClosureTests(unittest.TestCase):
         self.assertEqual(result["status"], closure.STATUS_BLOCKED)
         self.assertIn("unavailable", result["detail"])
 
+    def test_output_directory_is_isolated_when_occupied(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            requested = Path(temporary) / "closure"
+            requested.mkdir()
+            (requested / "product-closure-receipt.json").write_text("old", encoding="utf-8")
+            output, isolated = closure._select_output_dir(requested, "a" * 40)
+            self.assertTrue(isolated)
+            self.assertNotEqual(output, requested)
+            self.assertTrue(output.is_relative_to(requested / "attempts"))
+            self.assertFalse(output.exists())
+
     def test_installed_evidence_requires_bound_ip_sets(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "installed.json"
