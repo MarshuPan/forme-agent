@@ -12,6 +12,10 @@ or publishes a package.
 
 The fast profile is intended for each feature update.
 
+The same profiles are available in `.github/workflows/windows-package.yml`. A
+manual run can select `fast` or `release`; a `v*` tag selects `release` and
+requires the configured signing secrets.
+
 Inspect the exact steps without creating an output directory. Fast runs use
 `build-web.mjs --check` by default, and `--refresh-web` is an explicit request
 to regenerate the committed Web assets before packaging.
@@ -39,7 +43,7 @@ node tools/release-pipeline.mjs --profile release `
   --key-file C:/secure/forme-release-ed25519.pem --key-id forme-release-2026 `
   --compatibility-file C:/secure/forme-compatibility.json `
   --certificate-thumbprint 0123456789abcdef0123456789abcdef01234567 `
-  --output-root C:/code/forme/target/release-pipeline/<commit>
+  --output-root C:/code/forme/target/product-bundles/<commit>-pipeline
 ```
 
 The resulting `release_artifact_ready` field means that the signed artifact
