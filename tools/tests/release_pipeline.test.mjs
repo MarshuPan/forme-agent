@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { buildPlan, cargoBinaryDirectory, cleanEnvironment, parseArguments, runPipeline } from '../release-pipeline.mjs';
+import { buildPlan, cargoBinaryDirectory, cleanEnvironment, parseArguments, runPipeline, verifySignedRelease } from '../release-pipeline.mjs';
 import { productBinaries } from '../product-binaries.mjs';
 
 test('fast profile has a compact web, binary and bundle plan', () => {
@@ -67,6 +67,15 @@ test('child environment excludes release inputs and Git overrides regardless of 
     FORME_CERTIFICATE_THUMBPRINT: 'pin', git_config_count: '1',
   });
   assert.deepEqual(filtered, { PATH: 'system-path' });
+});
+
+test('a changed bundled Host is rejected before running the release verifier', async (t) => {
+  const bundle = await mkdtemp(join(tmpdir(), 'forme-bundle-host-'));
+  t.after(() => rm(bundle, { recursive: true, force: true }));
+  await mkdir(join(bundle, 'bin'));
+  await writeFile(join(bundle, 'bin', 'forme-hostd.exe'), 'other');
+  const inventory = { files: [{ path: 'bin/forme-hostd.exe', bytes: 5, sha256: '0'.repeat(64) }] };
+  await assert.rejects(verifySignedRelease(bundle, inventory), /Bundled Host verifier differs/);
 });
 
 test('a clean commit change during the Web check prevents release and records both revisions', async (t) => {

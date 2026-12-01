@@ -1,4 +1,4 @@
-"""Build a Windows fast candidate, or prepare the same pinned compiler for CI."""
+"""Build a Windows candidate, or prepare the same pinned compiler for CI."""
 import argparse
 from contextlib import contextmanager
 import errno
@@ -6,7 +6,9 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -124,11 +126,108 @@ def verified_installer(output):
     return installer
 
 
-def package_windows(cache):
+def external_input(value, field, maximum_bytes):
+    if not isinstance(value, str) or re.search(r"[\x00-\x1f%\x22'\x60$]", value):
+        raise ValueError(f"Invalid {field} path")
+    path = Path(value)
+    if not path.is_absolute() or ".." in path.parts or path.is_relative_to(REPO):
+        raise ValueError(f"{field} requires an absolute path outside the checkout")
+    try:
+        for part in (path, *path.parents):
+            info = part.lstat()
+            if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                raise ValueError(f"{field} path contains a link")
+        info = path.stat()
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 0 < info.st_size <= maximum_bytes:
+            raise ValueError(f"Invalid {field} file")
+        resolved = path.resolve(strict=True)
+        if resolved.is_relative_to(REPO):
+            raise ValueError(f"{field} must be outside the checkout")
+        return resolved
+    except OSError:
+        raise ValueError(f"{field} is unavailable") from None
+
+
+def json_fields(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("Duplicate JSON field")
+    return result
+
+
+def read_object(path, field):
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=json_fields)
+        if isinstance(value, dict):
+            return value
+    except (ValueError, OSError):
+        pass
+    raise ValueError(f"Invalid {field} JSON object")
+
+
+def release_inputs(config_file, version):
+    if not version or not re.fullmatch(r"(?:0|[1-9][0-9]{0,4})(?:\.(?:0|[1-9][0-9]{0,4})){2}", version):
+        raise ValueError("--release-config requires an explicit major.minor.patch --version")
+    config = read_object(external_input(str(config_file), "release_config", 65536), "release_config")
+    required = {"key_id", "key_file", "compatibility_file", "trust_config", "certificate_thumbprint"}
+    schema = config.pop("schema_version", 1)
+    store = config.pop("store_location", "CurrentUser")
+    if type(schema) is not int or schema != 1 or set(config) != required:
+        raise ValueError("Release configuration fields are incomplete or unsupported")
+    key_id = config["key_id"]
+    if not isinstance(key_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", key_id) or key_id.endswith("."):
+        raise ValueError("Invalid key_id")
+    if store not in ("CurrentUser", "LocalMachine"):
+        raise ValueError("Invalid store_location")
+    thumbprint = config["certificate_thumbprint"]
+    if not isinstance(thumbprint, str) or not re.fullmatch(r"[A-Fa-f0-9]{40}", thumbprint.replace(" ", "").replace("-", "")):
+        raise ValueError("Invalid certificate_thumbprint")
+    config["certificate_thumbprint"] = thumbprint.replace(" ", "").replace("-", "").upper()
+    config["store_location"] = store
+    for field, limit in (("key_file", 16384), ("compatibility_file", 4096), ("trust_config", 65536)):
+        config[field] = str(external_input(config[field], field, limit))
+    # Keep the signing key opaque to the wrapper, including under aliased inputs.
+    if len({Path(config[field]) for field in ("key_file", "compatibility_file", "trust_config")}) != 3:
+        raise ValueError("Signing, compatibility and public trust inputs must be distinct")
+    # The Node signer owns schema ranges; hostd owns the trust policy and
+    # cryptographic verification. Catch missing JSON or an unpinned identity here.
+    read_object(Path(config["compatibility_file"]), "compatibility_file")
+    keys = read_object(Path(config["trust_config"]), "trust_config").get("pinned_keys")
+    if not isinstance(keys, dict) or key_id not in keys:
+        raise ValueError("trust_config does not pin the configured signing key")
+    return config
+
+
+def verified_signed_installer(output, receipt, config):
+    unsigned = verified_installer(output)
+    signed = output / "windows" / (unsigned.name + ".signed.exe")
+    expected_path = signed.relative_to(output).as_posix()
+    artifacts = [item["path"] for item in receipt["artifacts"] if item["kind"] == "authenticode-installer"]
+    if (receipt["profile"] != "release" or receipt["status"] != "pass" or receipt["release_artifact_ready"] is not True
+            or artifacts != [expected_path] or signed.resolve(strict=True) != signed):
+        raise ValueError("Release receipt did not identify a completed signed installer")
+    signing = read_object(signed.with_name(signed.name + ".signing-receipt.json"), "native signing receipt")
+    if (signing.get("trust_status") != "trusted" or signing.get("signature_type") != "Authenticode"
+            or signing.get("signature_status") != "Valid" or signing["certificate"]["thumbprint"] != config["certificate_thumbprint"]
+            or signing["certificate"]["store_location"] != config["store_location"]):
+        raise ValueError("Unexpected certificate or trust status in native signing receipt")
+    for path, field in ((unsigned, "source_package"), (signed, "signed_package")):
+        package = signing[field]
+        if package["name"] != path.name or package["bytes"] != path.stat().st_size or package["sha256"] != "sha256:" + digest(path):
+            raise ValueError("Native signing receipt does not match the installer")
+    return signed
+
+
+def package_windows(cache, release_config=None, version=None):
+    config = release_inputs(release_config, version) if release_config is not None else None
     node = shutil.which("node")
     if not node:
         raise ValueError("Node is required to build the Web bundle")
     with exclusive_local_build(cache):
+        if config:
+            status = subprocess.check_output(["git", "status", "--porcelain=v1", "--untracked-files=all"], cwd=REPO)
+            if status:
+                raise ValueError("Release packaging requires a clean checkout")
         subprocess.run([sys.executable, "tools/build_resources.py", "check"], cwd=REPO, check=True)
         prepare_frontend(node)
         commit = subprocess.check_output(["git", "rev-parse", "--short=12", "HEAD"], cwd=REPO, text=True).strip()
@@ -137,29 +236,40 @@ def package_windows(cache):
         print(f"Package attempt: {output}", flush=True)
         with tempfile.TemporaryDirectory(dir=cache, prefix="compile-") as temporary:
             toolchain = prepare_toolchain(cache, Path(temporary) / "inno")
-            subprocess.run([node, "tools/release-pipeline.mjs", "--profile", "fast", "--release-id", attempt,
-                            "--target", "windows-x86_64", "--toolchain", str(toolchain),
-                            "--output-root", str(output)], cwd=REPO, check=True)
+            args = [node, "tools/release-pipeline.mjs", "--profile", "release" if config else "fast", "--release-id", attempt,
+                    "--target", "windows-x86_64", "--toolchain", str(toolchain), "--output-root", str(output)]
+            if config:
+                args.extend(["--version", version])
+                for field, value in config.items():
+                    args.extend(["--" + field.replace("_", "-"), value])
+            # CalledProcessError includes the entire command, including key paths.
+            if subprocess.run(args, cwd=REPO).returncode:
+                raise ValueError(f"Pipeline failed; inspect the attempt at {output}")
         receipt_path = output / "pipeline-receipt.json"
         receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
-        installer = verified_installer(output)
+        installer = verified_signed_installer(output, receipt, config) if config else verified_installer(output)
         print(f"Source {receipt['source_commit']} (dirty before={receipt['dirty_before']}, after={receipt['dirty_after']})")
-        print(f"Unsigned installer: {installer}")
+        print(f"{'Signed' if config else 'Unsigned'} installer: {installer}")
         print(f"Pipeline receipt: {receipt_path}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--prepare-toolchain", type=Path, metavar="NEW_DIR",
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--prepare-toolchain", type=Path, metavar="NEW_DIR",
                         help="extract the verified compiler into a new directory and print its descriptor")
+    mode.add_argument("--release-config", type=Path, metavar="FILE", help="load external signing profile")
+    parser.add_argument("--version", help="explicit version for release packaging")
     args = parser.parse_args()
     if os.name != "nt":
         parser.error("The Windows package requires a native Windows host")
+    if bool(args.release_config) != bool(args.version):
+        parser.error("--release-config and --version must be supplied together")
     cache = REPO / "target/packaging-cache"
     if args.prepare_toolchain:
         print(prepare_toolchain(cache, args.prepare_toolchain.resolve()))
     else:
-        package_windows(cache)
+        package_windows(cache, args.release_config, args.version)
 
 
 if __name__ == "__main__":

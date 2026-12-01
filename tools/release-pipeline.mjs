@@ -187,7 +187,13 @@ async function runAction(id, action, logPath, steps) {
   }
 }
 
-async function verifySignedRelease(verifier, signed, trustConfig, digest) {
+export async function verifySignedRelease(bundle, inventory, signed, trustConfig, digest) {
+  const verifierPath = 'bin/forme-hostd.exe';
+  const file = inventory.files.find((entry) => entry.path === verifierPath);
+  const verifier = join(bundle, verifierPath);
+  if (!file || await fileDigest(verifier, file.bytes) !== file.sha256) {
+    throw invalid('Bundled Host verifier differs from the build inventory');
+  }
   const { stdout } = await execute(verifier, ['--verify-release', signed, '--trust-config', trustConfig, '--target', 'windows_x86_64'], {
     windowsHide: true, env: cleanEnvironment(), maxBuffer: 64 * 1024,
   });
@@ -252,8 +258,7 @@ export async function runPipeline(config, root = repository) {
       const signature = await record('signed-release', () => signBundle({ bundle, output: signed, keyFile: config.keyFile, keyId: config.keyId, compatibilityFile: config.compatibilityFile }));
       receipt.artifacts.push({ kind: 'signed-release', path: slash(relative(outputRoot, signed)) });
       await requireStableSource();
-      const verifier = join(binaryDir, 'forme-hostd.exe');
-      await record('verify-signed-release', () => verifySignedRelease(verifier, signed, config.trustConfig, signature.release_digest));
+      await record('verify-signed-release', () => verifySignedRelease(bundle, inventory, signed, config.trustConfig, signature.release_digest));
       await requireStableSource();
       if (config.target === 'windows-x86_64') {
         const artifact = nativeResult.artifact;

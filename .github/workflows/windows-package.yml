@@ -65,6 +65,16 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Check release build space
+        if: env.PACKAGE_PROFILE == 'release'
+        run: python tools/build_resources.py check
+
+      - name: Test Windows packaging entry points
+        run: |
+          python -m unittest tools.tests.test_package_windows
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test tools/tests/release_pipeline.test.mjs
+
       - name: Configure Rust host toolchain
         run: |
           if (-not (Test-Path 'C:\mingw64\bin\gcc.exe')) { throw 'MinGW-w64 is unavailable' }
@@ -86,6 +96,20 @@ jobs:
         env:
           AUDIT_CORPUS: ${{ vars.FORME_UPSTREAM_CORPUS_PATH }}
         run: |
+          $receiptDirectory = 'docs/acceptance/m5-release-audit-artifacts'
+          python tools/m5_release_audit.py --verify $receiptDirectory
+          if ($LASTEXITCODE -ne 0) { throw 'The sealed M5 release audit receipt failed verification' }
+          $receiptFile = Get-ChildItem -LiteralPath $receiptDirectory -File
+          $receipt = Get-Content -Raw -LiteralPath $receiptFile.FullName | ConvertFrom-Json
+          foreach ($binding in @{git='release_tree'; cargo='direct_dependencies'}.GetEnumerator()) {
+            $check = @($receipt.body.checks | Where-Object check_id -ceq $binding.Value)
+            if ($check.Count -ne 1 -or -not $check[0].tool_version) { throw "Missing M5 tool version for $($binding.Key)" }
+            $actual = & $binding.Key --version
+            $expected = $check[0].tool_version
+            if ($LASTEXITCODE -ne 0 -or $actual -cne $expected) {
+              throw "M5 requires '$expected'. The release runner reported '$actual'. Use a runner with the sealed tool versions."
+            }
+          }
           $destination = Join-Path $env:GITHUB_WORKSPACE 'research/upstreams'
           if ($env:AUDIT_CORPUS) {
             if (-not [IO.Path]::IsPathFullyQualified($env:AUDIT_CORPUS)) { throw 'Audit corpus path must be absolute' }
@@ -103,6 +127,8 @@ jobs:
             cargo install --locked cargo-audit --version 0.22.2
             if ($LASTEXITCODE -ne 0) { throw 'cargo-audit installation failed' }
           }
+          cargo fetch --locked
+          if ($LASTEXITCODE -ne 0) { throw 'Could not fetch the locked dependencies for offline M5 metadata' }
 
       - name: Install locked frontend dependencies
         run: npm ci --prefix frontend --ignore-scripts --no-fund
