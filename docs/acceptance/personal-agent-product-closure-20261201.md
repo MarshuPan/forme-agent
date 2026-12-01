@@ -77,6 +77,7 @@
 - GitHub Actions 的 Windows workflow 复用同一 release pipeline。`main` push 走 fast，版本 tag 或手动 release 走 release，并上传候选和完整回执。流水线不执行安装、服务切换、Owner 认领或 Provider 配置。
 - 本机实际候选回执为 `target/product-bundles/windows-b4ad87165e93-d11fedba3a42-pipeline/pipeline-receipt.json`，source commit 为 `b4ad87165e93e09c7b5f33b19e877483eb4ad7a3`，pipeline 状态为 `pass`，Windows x64 安装器 SHA-256 为 `0ae474c7163970e6107c8f391ab568255a26989191c055831be4d241b385a95e`。该候选保持 unsigned、未安装和 `product_acceptance=not_performed`。
 - focused 回归为 `python -m unittest tools.tests.test_package_windows` 6/6，以及 `node --test tools/tests/release_pipeline.test.mjs` 9/9。它们只证明打包入口和回执校验，不能提升 P1–P4 或 IP01–IP24。
+- 产品闭合汇总入口 `py -3 tools/product_closure.py --out target/product-closure-current` 已在 clean source `5ac968b1fe0b0786aa4f3cbe5f9da76f6c929d1e` 上运行并生成 `target/product-closure-current/product-closure-receipt.json`。该回执把 build resources 标为 `BLOCKED`、M5 标为 `PASS`、P0 标为 `BLOCKED`、P1–P3 标为 `BLOCKED`、P4 标为 `NOT_RUN`，没有使用旧候选或组件门提升产品状态。新增闭合编排器与既有打包测试共 11/11 通过，`py -3 tools/code-quality.py` 通过。
 
 本段只记录当前发布路径的实现和 focused 回归。M5 当前树 receipt 的 `--verify` 与 `--compare` 已通过。core receipt 仍需在可用模型配置和足够构建空间下重跑 D runtime 与 C24 复核后封存，当前 P0 因此保持 `BLOCKED`。P1/P2/P3 继续为 `BLOCKED`，P4 继续为 `NOT_RUN`，直到取得正式安装后 L3 证据。
 
