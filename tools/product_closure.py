@@ -279,6 +279,9 @@ def run(args: argparse.Namespace) -> Path:
         checks.append(package_result)
         candidate_path = _latest_candidate(before) or candidate_path
 
+    if candidate_path is None:
+        candidate_path = _latest_candidate(set())
+
     candidate = inspect_candidate(candidate_path, state["head"]) if candidate_path else None
     core_ok = False
     if args.core_receipt:

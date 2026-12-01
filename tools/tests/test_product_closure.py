@@ -43,6 +43,11 @@ class ProductClosureTests(unittest.TestCase):
             self.assertEqual(result["status"], closure.STATUS_BLOCKED)
             self.assertIn("invalid", result["detail"])
 
+    def test_missing_candidate_path_is_allowed_for_first_run(self):
+        result = closure.inspect_candidate(Path("C:/does-not-exist/pipeline-receipt.json"), "a" * 40)
+        self.assertEqual(result["status"], closure.STATUS_BLOCKED)
+        self.assertIn("unavailable", result["detail"])
+
     def test_missing_l3_evidence_blocks_p1_to_p3_and_leaves_p4_unrun(self):
         stages, required = closure.build_stages(
             resource_ok=True,
