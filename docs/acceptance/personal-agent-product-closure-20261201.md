@@ -69,7 +69,7 @@
 
 ## 2026-12-02 当前发布工作流收口
 
-当前源码 HEAD 为 `713aee0`。本轮把功能更新后的 Windows 候选打包收敛为同一条入口，代码提交为 `a2650833`、`945e049c`，流程文档提交为 `b4ad8716`、`1220a17c`，M5 receipt 已按最终树重新封存。
+当前源码 HEAD 为 `c2107da`。本轮把功能更新后的 Windows 候选打包收敛为同一条入口，代码提交为 `a2650833`、`945e049c`，流程文档提交为 `b4ad8716`、`1220a17c`，M5 receipt 已按最终树重新封存。
 
 - 日常候选入口为 `py -3 packaging/package_windows.py`。它检查构建资源、准备锁定的 Inno Setup 工具链、复用 Cargo target、调用统一 `tools/release-pipeline.mjs --profile fast`，并在新的 attempt 目录写入 `pipeline.log`、`pipeline-receipt.json` 和原生构建回执。
 - Web 资源尚未提交时，日常候选使用 `py -3 packaging/package_windows.py --refresh-web`。正式模式会拒绝该选项，要求先提交生成资源，再从 clean tree 生成正式候选。
@@ -82,6 +82,6 @@
 
 ### 当前树复核结果
 
-- HEAD `713aee0` 的 M5 release audit 已重新生成并写回仓库。receipt digest 为 `sha256:8586be993a9d50dc3eb717a29c3517d4de1bdecdcda73bc202c53fe764471186`，`--verify` 与 `--compare` 均为 `PASS`。
+- HEAD `c2107da` 的 M5 release audit 已重新生成并写回仓库。receipt digest 为 `sha256:e6fd61e9c6969d6fabb12f74e563a109ac489fd399b96f3dafcde35c443a2e91`，`--verify` 与 `--compare` 均为 `PASS`。
 - 同一 HEAD 的 core release audit 仍为 `FAIL`。现有 C24 product-golden 和四波 portable evidence 与当前源码证据不一致，重新生成 LiveConfigured C24 需要可用的 `FORME_MODEL_*` 配置。当前运行 `forme-core-brain-d-golden --live --out ... --repeats 2` 返回 `Unverifiable (Unavailable)`，退出码为 `2`。
 - 因此 core receipt 未重新封存，P0 的 M5 子门已通过，core/C24 子门保持 `BLOCKED`。没有使用旧 core receipt 或失败现场提升 P0，也没有改写已提交的 C24 工件。
