@@ -7,16 +7,16 @@
 | 项目 | 当前值 |
 | --- | --- |
 | branch | `main` |
-| source HEAD | current clean HEAD, bound by the current core and M5 release-tree receipts |
+| source HEAD | `8ab4fc51`，当前工作树 clean；M5 receipt 已绑定当前树，core/C24 receipt 尚未重新封存 |
 | crate graph | 18 crates |
 | EventKind | 99，前 97 项保持严格前缀 |
 | M5 current-tree receipt | `docs/acceptance/m5-release-audit-artifacts/` 中的唯一 receipt，以独立 `--verify` 与 `--compare` 结果为准 |
 | M5 receipt directory | `docs/acceptance/m5-release-audit-artifacts/` |
 | M5 receipt verification | `PASS`，独立 `--verify` 和 `--compare` 已通过 |
-| Windows bundle | `target/product-bundles/current-fast-pipeline/bundle` |
-| Windows candidate | 本地开发签名回执见 `installed-product-windows-local-dev-signing-20261201.md` |
+| Windows bundle | `target/product-bundles/windows-b4ad87165e93-d11fedba3a42-pipeline/bundle` |
+| Windows candidate | source `b4ad87165e93` 的本机开发候选，unsigned、未安装、`product_acceptance=not_performed` |
 
-完整 `verify-m5.ps1` 在 clean tree `d945c00` 上退出 0。S1–S99、18-crate 图、97 EventKind 前缀、M4/M5 golden、workspace check/test、strict Clippy、Python gate、合规和 clean-tree receipt comparison 全部通过，终线为 `M5 FINAL ACCEPTANCE: PASS`。完整日志为 `target/product-closure-p0-current-head/verify-m5-live-d945c00.log`。随后仅更新验收台账并重新封存 current-tree receipts，未把文档变更冒充再次执行全量测试。Gateway bootstrap typed-error fixture 已改为先读完整 HTTP 请求，避免 Windows 连接关闭竞态，精确测试连续 50 次和完整 Gateway 测试均通过。当前 C24 与四波 core evidence 已在同一源码输入上重新封存，并由 core/M5 独立 verifier 复核。fast 统一流水线和新的单命令 Windows 入口均通过本机候选构建，未执行安装或发布。
+历史 clean tree `d945c00` 上的完整 `verify-m5.ps1` 曾退出 0。该日志和对应 core/C24 工件属于历史源码输入，不能作为当前 `8ab4fc51` 的 core/C24 通过依据。当前树的 M5 release audit 已独立验证，core/C24 复核因缺少可用 `FORME_MODEL_*` 配置而未完成。fast 统一流水线和新的单命令 Windows 入口已通过本机候选构建，候选仍未安装或发布。
 
 ## P0 当前树证据
 
@@ -36,16 +36,16 @@
 | Web ingress component gate | `PASS` | `target/product-closure-p0-current-head/verify-web-ingress-current.log`，15 named tests与4项多进程 smoke 通过，IP01–IP24 NOT_RUN |
 | Product configuration component gate | `PASS` | `target/product-closure-p0-current-head/verify-product-configuration-current-fixed.log`，81 Rust tests、network fence、brain preferences、managed skills 与4项多进程 smoke 通过 |
 | Workbench correction component gate | `PASS` | `target/product-closure-p0-current-head/verify-workbench-correction-current.log`，纠正、撤回、重启和认证桥接通过，真实 Provider与IP20/IP24 NOT_RUN |
-| C24 live | `PASS` | `target/product-closure-p0-current-head/c24-a260a75d`，正式 runner 返回 `Pass / LiveConfigured`，六类任务 quality/baseline/workflow 均 2/2，`unverifiable=0` |
-| core release audit | `PASS` | `target/product-closure-p0-current-head/core-brain-audit-live-a78b6fe-retry/`，core closure、C24、四波 evidence 和 8 项供应链检查均通过 |
+| C24 live | `BLOCKED` | 当前 HEAD 重新运行 `forme-core-brain-d-golden --live` 返回 `Unverifiable (Unavailable)`，当前环境缺少可用 `FORME_MODEL_*` 配置；`c24-a260a75d` 属于旧源码输入 |
+| core release audit | `BLOCKED` | 当前 HEAD 的 core receipt 尚未重新封存。`core-brain-audit-live-a78b6fe-retry/` 属于旧源码输入，不能提升当前 P0 |
 
-最近一次 C24 runner 使用项目已配置的本机模型配置并绑定 source `a260a75d33f4b542f69347ecc4b1c89a09274a1f`。三个工件为 `product-golden.json`、`score.json` 和 `report.txt`，保存在上述 target 目录，独立 typed verifier 返回 `Pass`。费用仍为 unknown，原因是 provider rate 未配置。
+旧 C24 runner 曾使用本机模型配置并绑定 source `a260a75d33f4b542f69347ecc4b1c89a09274a1f`。该结果仅作为历史证据保存，不能代表当前 HEAD。当前重新生成需要可用模型配置，并在资源门通过后重新运行 D runtime 和 core audit。
 
 ## P1–P4 事实台账
 
 | 阶段 | 状态 | 当前事实和剩余门 |
 | --- | --- | --- |
-| P0 | `PASS` | 当前 clean HEAD 的 A/B/C/D 为 47/50/36/71 Pass，C24 为 `LiveConfigured`，M5 current-tree audit 8/8 Pass，core release audit 与完整 `verify-m5.ps1` 均通过。 |
+| P0 | `BLOCKED` | 当前 HEAD 的 M5 current-tree audit 已通过，但 core/C24 未在同一源码输入上重新封存。历史完整 `verify-m5.ps1`、旧 C24 和旧 core audit 不关闭当前 P0。 |
 | P1 | `BLOCKED` | 已有 Host/Web 服务可达，Brain/updater 停止，当前候选未安装。正式签名信任、安装后 SCM、Owner、配置 acknowledgement、BrainReady 和真实 Provider 缺失 |
 | P2 | `BLOCKED` | legacy replay binding 修复已提交。主线默认 collector 仍 fail-closed。已有历史 reader 需要与主线冻结 DTO、schema nullable 规则和 held journal checkpoint 重新适配，当前没有可接受的历史实例输入。安装 updater/worker/helper、备份密钥和 L3 恢复证据仍缺失 |
 | P3 | `BLOCKED` | Web 五面有组件门，未在 BrainReady、真实 Provider 和 claimed browser session 上联合回归 |
@@ -78,7 +78,7 @@
 - 本机实际候选回执为 `target/product-bundles/windows-b4ad87165e93-d11fedba3a42-pipeline/pipeline-receipt.json`，source commit 为 `b4ad87165e93e09c7b5f33b19e877483eb4ad7a3`，pipeline 状态为 `pass`，Windows x64 安装器 SHA-256 为 `0ae474c7163970e6107c8f391ab568255a26989191c055831be4d241b385a95e`。该候选保持 unsigned、未安装和 `product_acceptance=not_performed`。
 - focused 回归为 `python -m unittest tools.tests.test_package_windows` 6/6，以及 `node --test tools/tests/release_pipeline.test.mjs` 9/9。它们只证明打包入口和回执校验，不能提升 P1–P4 或 IP01–IP24。
 
-本段只记录当前发布路径的实现和 focused 回归。M5 当前树 receipt 的 `--verify` 与 `--compare` 已通过。core receipt 仍需在可用模型配置和足够构建空间下重跑 D runtime 与 C24 复核后封存，当前不沿用旧 core receipt 关闭 P0。P1/P2/P3 继续为 `BLOCKED`，P4 继续为 `NOT_RUN`，直到取得正式安装后 L3 证据。
+本段只记录当前发布路径的实现和 focused 回归。M5 当前树 receipt 的 `--verify` 与 `--compare` 已通过。core receipt 仍需在可用模型配置和足够构建空间下重跑 D runtime 与 C24 复核后封存，当前 P0 因此保持 `BLOCKED`。P1/P2/P3 继续为 `BLOCKED`，P4 继续为 `NOT_RUN`，直到取得正式安装后 L3 证据。
 
 ### 当前树复核结果
 
