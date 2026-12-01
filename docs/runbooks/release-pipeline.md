@@ -10,6 +10,16 @@
 py -3 packaging/package_windows.py
 ```
 
+If a feature update changes the Web source and the generated assets are not
+committed yet, use the explicit fast-candidate refresh path:
+
+```powershell
+py -3 packaging/package_windows.py --refresh-web
+```
+
+The refresh path is unavailable for formal releases. Commit the generated
+assets, then run the formal profile from a clean checkout.
+
 入口会检查构建空间，准备锁定的前端依赖，复用已有 Cargo target，校验 Inno Setup 6.6.1 并调用 fast 流水线。第一次需要安装的开发工具为 Python 3.11+、Node/npm、Git 和项目指定的 Rust/MinGW。依赖尚未缓存时需要网络。
 
 每次运行会在 `target/product-bundles/` 下为当前 commit 创建独立的尝试目录。并发本机调用会排队。成功时终端给出未签名 EXE 和回执的绝对路径，并显示打包前后的 dirty 状态。流水线执行失败后按输出的尝试目录查看 `pipeline.log` 与 `pipeline-receipt.json`，修复后可直接重跑同一命令。经校验的编译器压缩包保存在 `target/packaging-cache/archives/`，本机与 Actions 使用同一个包摘要和 ISCC 摘要。

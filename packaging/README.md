@@ -14,6 +14,10 @@ After a feature update on Windows, run `py -3 packaging/package_windows.py`
 from the repository root. It prepares the pinned compiler, invokes the fast
 profile and prints the verified installer and receipt paths.
 
+When a Web source change requires regenerating the committed assets, use
+`py -3 packaging/package_windows.py --refresh-web` for the fast candidate.
+Formal releases require those generated assets to be committed first.
+
 This is the normal one-command candidate path after a feature update. It
 does not read release secrets, install the package, or register services.
 
