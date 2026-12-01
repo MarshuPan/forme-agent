@@ -1,6 +1,6 @@
-C24: Unverifiable
-Evidence grade: Unavailable
-Source commit: 7816e7e4865a1527d2f16a542801c4488a1922f4
+C24: Pass
+Evidence grade: LiveConfigured
+Source commit: a260a75d33f4b542f69347ecc4b1c89a09274a1f
 
 Primary protocol: fresh production runtime/SQLite/File fixtures; all store stream positions witnessed. Multi-agent and long-workspace cases start with a real owner turn through formal ingress before owner project controls; route output determines their final answer. Child-only sessions currently do not inherit the composition manifest.
 Baseline: one direct call to the configured default provider for the same arithmetic question, without tools, memory, orchestration or fallback. It measures factual answer quality, not baseline workflow completion.
