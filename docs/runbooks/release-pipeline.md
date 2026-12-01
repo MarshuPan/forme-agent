@@ -14,6 +14,8 @@ py -3 packaging/package_windows.py
 
 每次运行会在 `target/product-bundles/` 下为当前 commit 创建独立的尝试目录。并发本机调用会排队。成功时终端给出未签名 EXE 和回执的绝对路径，并显示打包前后的 dirty 状态。流水线执行失败后按输出的尝试目录查看 `pipeline.log` 与 `pipeline-receipt.json`，修复后可直接重跑同一命令。经校验的编译器压缩包保存在 `target/packaging-cache/archives/`，本机与 Actions 使用同一个包摘要和 ISCC 摘要。
 
+该入口适合每次功能更新后的快速候选。它不会读取发布私钥，也不会安装包或注册服务。
+
 ## 日常快速候选
 
 功能提交后先用 `fast` profile 生成一个可复用候选。它校验已提交的 Web 资源、构建 release Rust binaries 和 bundle，输出目录必须是新目录。需要更新嵌入资源时先显式使用 `--refresh-web`，提交生成结果后再运行 fast profile。
@@ -35,6 +37,16 @@ node tools/release-pipeline.mjs `
 
 `release` profile 只接受 clean Git tree，并要求审查过的 Inno Setup toolchain、Ed25519 内容签名材料、兼容性文件和 Authenticode 证书指纹。
 
+本机正式模式使用一个仓库外的 JSON 绑定这些输入。路径必须是绝对路径，文件必须位于仓库外并且不能经过链接或重解析点。入口先验证输入和 clean tree，再准备依赖和编译器，因此错误配置不会触发昂贵构建。
+
+```powershell
+py -3 packaging/package_windows.py `
+  --release-config C:\secure\forme-release.json `
+  --version 1.2.3
+```
+
+配置对象包含 `key_file`、`key_id`、`compatibility_file`、`trust_config` 和 `certificate_thumbprint`。`store_location` 可取 `CurrentUser` 或 `LocalMachine`，默认是 `CurrentUser`。`schema_version` 可省略，省略时按 `1` 处理。私钥文件只由 Node signer 读取，Python 入口不会读取或打印私钥内容。
+
 ```powershell
 node tools/release-pipeline.mjs `
   --profile release `
@@ -52,13 +64,13 @@ node tools/release-pipeline.mjs `
 
 私钥只能来自仓库外的受保护输入。流水线 receipt、日志和上传目录不会保存私钥内容或私钥路径。原生签名和内容签名仍要分别验证。Windows Authenticode 只有独立观察为 `Valid` 且证书链受信时才可形成受信任状态。
 
-正式 profile 依次检查 Web、构建 Rust binaries 和 bundle、运行 M5、编译原生包、签署内容、由随包 `forme-hostd` 读取管理员独立分发的信任配置并核对 release digest，最后执行 Authenticode。安装、SCM、Owner、BrainReady、真实 Provider 和 IP01–IP24 需要后续安装后证据。
+正式 profile 依次检查 Web、构建 Rust binaries 和 bundle、运行 M5、编译原生包、签署内容、由 bundle 中经过 inventory 校验的 `forme-hostd` 读取管理员独立分发的信任配置并核对 release digest，最后执行 Authenticode。安装、SCM、Owner、BrainReady、真实 Provider 和 IP01–IP24 需要后续安装后证据。
 
 ## GitHub Actions
 
 `.github/workflows/windows-package.yml` 在 `main` push 上自动运行 `fast` profile，并提供 `workflow_dispatch` 的 `fast` 与 `release` profile，以及 `v*` tag 的 release 入口。每次功能更新会先检查 Web 资源、编译 release binaries、构建 bundle 和 unsigned Windows `.exe`，上传 `pipeline-receipt.json`、bundle、native receipt 和安装包候选。日常 fast 运行不读取签名 secret。
 
-`main` 的每次 push 使用项目流水线默认包版本 `0.1.0`，完整 commit SHA 区分每次构建。推送 `v1.2.3` 标签会构建 `1.2.3` 正式候选。手动运行使用表单中的 profile 和版本。在 Actions → Windows package → 对应运行的 Artifacts 下载候选，解压后在 `forme-release-pipeline/native/artifacts/` 找到 `.exe`，在 `forme-release-pipeline/pipeline-receipt.json` 核对 `source_commit`。fast CI 还用随包 `forme-hostd` 实测受信测试签名和内容替换拒绝。
+`main` 的每次 push 使用项目流水线默认包版本 `0.1.0`，完整 commit SHA 区分每次构建。推送 `v1.2.3` 标签会构建 `1.2.3` 正式候选。手动运行使用表单中的 profile 和版本。在 Actions → Windows package → 对应运行的 Artifacts 下载候选，解压后在 `forme-release-pipeline/native/artifacts/` 找到 fast `.exe`，正式 Authenticode 副本位于 `forme-release-pipeline/windows/*.signed.exe`，在 `forme-release-pipeline/pipeline-receipt.json` 核对 `source_commit`。fast CI 还用随包 `forme-hostd` 实测受信测试签名和内容替换拒绝。
 
 runner 使用 Node 24、Python 3.12、仓库指定的 Windows GNU Rust 工具链和 Inno Setup 6.6.1。workflow 会分别核对 NuGet 包和 `ISCC.exe` 的 SHA-256。正式候选需要配置 Actions secrets `FORME_RELEASE_PRIVATE_KEY`、`FORME_RELEASE_KEY_ID`、`FORME_RELEASE_COMPATIBILITY_JSON`、`FORME_RELEASE_TRUST_CONFIG_JSON`、`FORME_CERTIFICATE_PFX_BASE64`、`FORME_CERTIFICATE_PFX_PASSWORD` 和 `FORME_CERTIFICATE_THUMBPRINT`。信任配置通过管理员独立选定的公钥绑定 key ID。CI 在当前用户的证书存储中临时导入签名叶证书并清理该证书和临时密钥文件。使用独立的签名 runner 账户可避免与已有证书发生冲突。
 

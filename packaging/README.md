@@ -14,6 +14,9 @@ After a feature update on Windows, run `py -3 packaging/package_windows.py`
 from the repository root. It prepares the pinned compiler, invokes the fast
 profile and prints the verified installer and receipt paths.
 
+This is the normal one-command candidate path after a feature update. It
+does not read release secrets, install the package, or register services.
+
 The Windows workflow builds an unsigned installer for each push to `main`.
 Manual runs select either profile. Pushing a version tag such as `v0.1.0`
 selects the formal release path. See the [release runbook](../docs/runbooks/release-pipeline.md)
@@ -57,6 +60,22 @@ node tools/release-pipeline.mjs --profile release `
 The resulting `release_artifact_ready` field means that the signed artifact
 chain completed. Native installation and IP01–IP24 acceptance remain separate
 evidence and are always recorded as unperformed by this workflow.
+
+For a local formal run, keep all signing inputs outside the checkout and bind
+them through one JSON file:
+
+```powershell
+py -3 packaging/package_windows.py `
+  --release-config C:\secure\forme-release.json `
+  --version 1.2.3
+```
+
+The JSON requires `key_file`, `key_id`, `compatibility_file`,
+`trust_config`, and `certificate_thumbprint`. It accepts `store_location`
+with `CurrentUser` or `LocalMachine`, defaulting to `CurrentUser`, and an
+optional `schema_version` of `1`. The wrapper validates external paths and
+the trust key binding before preparing dependencies. It never reads or prints
+the private-key contents.
 
 These files are release inputs, not proof that a native package has been built or installed. The bundle inventory must be generated first and signed by a release pipeline that records the target OS/CPU, exact binary/UI digests, package-tool version and signing receipt.
 
