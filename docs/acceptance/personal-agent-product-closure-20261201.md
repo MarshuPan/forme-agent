@@ -16,7 +16,7 @@
 | Windows bundle | `target/product-bundles/current-fast-pipeline/bundle` |
 | Windows candidate | 本地开发签名回执见 `installed-product-windows-local-dev-signing-20261201.md` |
 
-最新一次 `verify-m5.ps1` 在 receipt 重封前的 clean tree 上完成完整回归并退出 0。S1–S99、18-crate 图、97 EventKind 前缀、M4/M5 golden、workspace check/test、strict Clippy、Python gate、合规和 clean-tree receipt comparison 全部通过，终线为 `M5 FINAL ACCEPTANCE: PASS`。receipt 重封后已再次独立执行 `--verify` 与 `--compare`。Gateway bootstrap typed-error fixture 已改为先读完整 HTTP 请求，避免 Windows 连接关闭竞态，精确测试连续 50 次和完整 Gateway 测试均通过。最终 fast 统一流水线 receipt 会记录当前 clean HEAD，Web 检查、release binaries、bundle 和 Windows native installer 均通过。
+最新一次 `verify-m5.ps1` 在 clean tree 上完整退出 0。S1–S99、18-crate 图、97 EventKind 前缀、M4/M5 golden、workspace check/test、strict Clippy、Python gate、合规和 clean-tree receipt comparison 全部通过，终线为 `M5 FINAL ACCEPTANCE: PASS`。Gateway bootstrap typed-error fixture 已改为先读完整 HTTP 请求，避免 Windows 连接关闭竞态，精确测试连续 50 次和完整 Gateway 测试均通过。fast 统一流水线 receipt 绑定实现提交 `08a217c1f4394746d2b4a3aedc48e15da812a697`，随后仅有 M5 receipt 封存提交，未改变 bundle 输入，Web 检查、release binaries、bundle 和 Windows native installer 均通过。
 
 ## P0 当前树证据
 
@@ -26,7 +26,7 @@
 | M5 audit source/release tree | `PASS` | `py -3 tools/m5_release_audit.py --verify docs/acceptance/m5-release-audit-artifacts` |
 | M5 audit comparison | `PASS` | `py -3 tools/m5_release_audit.py --compare <final-current-tree-output> docs/acceptance/m5-release-audit-artifacts` |
 | Full `verify-m5.ps1` | `PASS` | `target/product-closure-p0-current-head/verify-m5-final.log`，退出 0，终线 M5 FINAL ACCEPTANCE PASS |
-| Unified release pipeline fast smoke | `PASS` | `target/product-bundles/current-fast-pipeline/pipeline-receipt.json`，pipeline source 与最终 clean HEAD 一致，Web check、release binaries、bundle、unsigned native Windows installer 四步通过 |
+| Unified release pipeline fast smoke | `PASS` | `target/product-bundles/current-fast-pipeline/pipeline-receipt.json`，pipeline source `08a217c1f4394746d2b4a3aedc48e15da812a697`，后续仅为 receipt 封存提交，Web check、release binaries、bundle、unsigned native Windows installer 四步通过 |
 | Failed gateway test targeted rerun | `PASS` | `target/product-closure-p0-current-head/gateway-bootstrap-targeted-3bc661cb.log`，1 passed、0 failed |
 | focused P2 replay regression | `PASS` | `cargo test -p forme-execution --lib --locked`，182 passed，1 ignored |
 | release compilation | `PASS` | `cargo build --locked --release --workspace --bins`，37 crates compiled |
