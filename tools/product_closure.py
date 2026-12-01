@@ -212,7 +212,12 @@ def build_stages(
             stages["P4"] = _stage(STATUS_NOT_RUN, "IP01-IP24 receipt is missing", ["IP01-IP24 L3 receipt"])
     else:
         stages["P4"] = _stage(STATUS_NOT_RUN, "P1-P3 are not complete", ["P1-P3 L3 receipts"])
-    return stages, required
+    all_required = list(required)
+    for stage in stages.values():
+        for item in stage["required"]:
+            if item not in all_required:
+                all_required.append(item)
+    return stages, all_required
 
 
 def _latest_candidate(before: set[Path]) -> Path | None:

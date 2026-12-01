@@ -55,7 +55,10 @@ class ProductClosureTests(unittest.TestCase):
         for name in ("P1", "P2", "P3"):
             self.assertEqual(stages[name]["status"], closure.STATUS_BLOCKED)
         self.assertEqual(stages["P4"]["status"], closure.STATUS_NOT_RUN)
-        self.assertEqual(required, [])
+        self.assertIn("P1 L3 receipt", required)
+        self.assertIn("P2 L3 receipt", required)
+        self.assertIn("P3 L3 receipt", required)
+        self.assertIn("P1-P3 L3 receipts", required)
 
     def test_all_l3_stages_are_required_before_p4(self):
         installed = {
