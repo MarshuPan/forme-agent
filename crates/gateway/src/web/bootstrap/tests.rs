@@ -49,6 +49,31 @@ impl Drop for Directory {
     }
 }
 
+fn read_request(stream: &mut std::net::TcpStream) {
+    let mut request = Vec::new();
+    let mut buffer = [0; 1024];
+    loop {
+        let count = stream.read(&mut buffer).unwrap();
+        assert!(count > 0);
+        request.extend_from_slice(&buffer[..count]);
+        assert!(request.len() <= 8192);
+        let Some(header_end) = request.windows(4).position(|window| window == b"\r\n\r\n") else {
+            continue;
+        };
+        let header = std::str::from_utf8(&request[..header_end]).unwrap();
+        let content_length = header
+            .lines()
+            .find_map(|line| line.strip_prefix("Content-Length:"))
+            .unwrap()
+            .trim()
+            .parse::<usize>()
+            .unwrap();
+        if request.len() >= header_end + 4 + content_length {
+            return;
+        }
+    }
+}
+
 #[test]
 fn private_setup_transport_rejects_lan_and_header_injection_before_connecting() {
     let directory = Directory::new();
@@ -130,8 +155,7 @@ fn setup_transport_preserves_typed_errors_and_rejects_unknown_reply_versions() {
             stream
                 .set_read_timeout(Some(Duration::from_secs(5)))
                 .unwrap();
-            let mut request = [0; 8192];
-            assert!(stream.read(&mut request).unwrap() > 0);
+            read_request(&mut stream);
             write!(stream, "HTTP/1.1 {status} Fixture\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
             stream.shutdown(Shutdown::Write).unwrap();
         });

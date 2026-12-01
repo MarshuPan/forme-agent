@@ -2,6 +2,12 @@ $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+# The desktop runner may inject an incomplete GIT_CONFIG_* tuple for its own
+# credential helper. Verification creates isolated Git fixtures, so inherited
+# values must not change those fixture repositories or their audit results.
+foreach ($variable in @(Get-ChildItem Env: | Where-Object { $_.Name -match '^GIT_CONFIG_' })) {
+    Remove-Item -LiteralPath ("Env:" + $variable.Name) -ErrorAction SilentlyContinue
+}
 $m4ArtifactRoot = Join-Path $repoRoot "docs\acceptance\m4-artifacts"
 $m4ReleaseRoot = Join-Path $repoRoot "docs\acceptance\m4-release-audit-artifacts"
 $m5ArtifactRoot = Join-Path $repoRoot "docs\acceptance\m5-artifacts"
