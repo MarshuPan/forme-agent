@@ -7,7 +7,7 @@
         "blocking": false,
         "check_id": "release_tree",
         "findings": [],
-        "input_digest": "sha256:ed68a6f08ab63b1cefa6a4ae6dff2ff001816fe24910413c3325549658e85ad2",
+        "input_digest": "sha256:4f53da26bfc8bd08c54e7aabc4ee4ad0a68f32ea7679d9a2c17ecfa53974ec52",
         "observations": [],
         "outcome": "pass",
         "tool": "git",
@@ -47,7 +47,7 @@
         "blocking": false,
         "check_id": "upstream_copy",
         "findings": [],
-        "input_digest": "sha256:80a9e1877edff92fb8b1d2cdf62877aab7bcff796d05ea490279c82b079f06fd",
+        "input_digest": "sha256:d8977718c715c83617f2449a658a4a58a736b03114027078cfbe645b1739973a",
         "observations": [],
         "outcome": "pass",
         "tool": "compliance-doctor",
@@ -57,7 +57,7 @@
         "blocking": false,
         "check_id": "acceptance_artifacts",
         "findings": [],
-        "input_digest": "sha256:d7a12eebf933f871648f103a78e226c75b73f0f58008da52a4436f5e8c2472c6",
+        "input_digest": "sha256:f991def6a0ba981bfb747804c740b0356e19618ffb957a03c76308c90fed8c55",
         "observations": [],
         "outcome": "pass",
         "tool": "forme-artifact-scan",
@@ -123,7 +123,7 @@
         "blocking": false,
         "check_id": "core_brain_closure",
         "findings": [],
-        "input_digest": "sha256:0f50ec40e29233933519f3876d71caf8c480b09371e872f518df6679283b63c5",
+        "input_digest": "sha256:ab31d033a39c5680879585bd9c1bedef97df9d570e7adbc5bec0182f891eaef8",
         "observations": [
           {
             "code": "CORE_BRAIN_CLOSURE_VERIFIED",
@@ -137,10 +137,10 @@
       }
     ],
     "outcome": "pass",
-    "root_digest": "sha256:464a7711afa32b02e23faf61a0c40649866fba84d4c1bbc6cc5886dc1c3f6989",
+    "root_digest": "sha256:2f6a35d48c998886acc9342d677395f0df89f91c2bf2467bf885fd3a7c9e74d1",
     "schema_version": 1,
     "tool_version": "forme-core-brain-release-audit/1"
   },
-  "digest": "sha256:8f9894fb61d707671465afc95cf4f53f18693204d1acb0f2269a3681e75125d3",
+  "digest": "sha256:82c604a2bb570cd5bd8a5ebb5912de9ba3ec409606978098ac91c0953225124a",
   "schema_version": 1
 }
