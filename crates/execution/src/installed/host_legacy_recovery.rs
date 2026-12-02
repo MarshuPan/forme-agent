@@ -8,6 +8,25 @@ use crate::installed::IsolatedExecutorHost;
 use forme_protocol as p;
 use std::time::{Duration, Instant};
 
+#[derive(Clone)]
+struct LegacyEvidenceObservation {
+    revision: u64,
+    head: p::SchemaDigest,
+    history_digest: p::SchemaDigest,
+    reviewed_at: p::Timestamp,
+}
+
+impl LegacyEvidenceObservation {
+    fn from_evidence(evidence: &p::LegacyReleaseRecoveryEvidence) -> Self {
+        Self {
+            revision: evidence.current_journal_sequence,
+            head: evidence.current_journal_head.clone(),
+            history_digest: evidence.current_journal_history_digest.clone(),
+            reviewed_at: evidence.reviewed_at,
+        }
+    }
+}
+
 pub struct LegacyRecoveryEvidenceContext {
     pub installation_id: String,
     pub owner: p::OwnerPrincipalRef,
@@ -66,12 +85,18 @@ impl<M: NativeServiceManager> ProductHostBroker<M> {
         let owner = config.maintenance_owner()?.ok_or_else(invalid)?;
         let mut evidence = None;
         workers.with_quiescent_workers(&mut |worker_digest| {
+            let (revision, head, history_digest) = self.journal.checkpoint()?;
             evidence = Some(self.collect_legacy_evidence(
                 operation_id,
                 owner.clone(),
                 &mut config,
                 worker_digest,
-                now,
+                LegacyEvidenceObservation {
+                    revision,
+                    head,
+                    history_digest,
+                    reviewed_at: now,
+                },
             )?);
             Ok(())
         })?;
@@ -148,12 +173,27 @@ impl<M: NativeServiceManager> ProductHostBroker<M> {
         }
         let mut result = None;
         workers.with_quiescent_workers(&mut |worker_digest| {
+            let evidence = self.cached_legacy_evidence(&apply.evidence_digest)?;
+            if evidence.owner != owner
+                || evidence.original_operation_id != apply.original_operation_id
+                || evidence.current_journal_sequence != apply.expected_revision
+            {
+                return Err(invalid());
+            }
+            let observation = LegacyEvidenceObservation::from_evidence(&evidence);
+            let checkpoint = self.journal.checkpoint()?;
+            if checkpoint.0 != observation.revision
+                || checkpoint.1 != observation.head
+                || checkpoint.2 != observation.history_digest
+            {
+                return Err(invalid());
+            }
             let evidence = self.collect_legacy_evidence(
                 &apply.original_operation_id,
                 owner.clone(),
                 &mut config,
                 worker_digest,
-                now,
+                observation,
             )?;
             if evidence.digest()? != apply.evidence_digest
                 || evidence.status != p::LegacyReleaseRecoveryEvidenceStatus::Verified
@@ -221,23 +261,38 @@ impl<M: NativeServiceManager> ProductHostBroker<M> {
         let view = self
             .journal
             .legacy_recovery_review_operation(&verification.review_id)?;
-        if view.request.owner != owner || view.request_digest != verification.request_digest {
+        if verification.owner != owner
+            || view.request.owner != owner
+            || view.request_digest != verification.request_digest
+        {
             return Err(invalid());
         }
         if view.stage == p::LegacyReleaseRecoveryReviewStage::Committed {
+            if !legacy_verification_replay_matches(&view, &verification, &owner)? {
+                return Err(invalid());
+            }
             return Ok(view);
         }
         let deadline = recovery_deadline(now, verification.requested_deadline)?;
-        if self.journal.revision()? != verification.expected_revision {
+        let intent_revision = view
+            .request
+            .expected_revision
+            .checked_add(1)
+            .ok_or_else(invalid)?;
+        if view.revision != intent_revision
+            || verification.expected_revision != intent_revision
+            || self.journal.revision()? != verification.expected_revision
+        {
             return Err(invalid());
         }
         workers.with_quiescent_workers(&mut |worker_digest| {
+            let observation = LegacyEvidenceObservation::from_evidence(&view.request.evidence);
             let evidence = self.collect_legacy_evidence(
                 &view.request.evidence.original_operation_id,
                 owner.clone(),
                 &mut config,
                 worker_digest,
-                now,
+                observation,
             )?;
             if evidence.digest()? != view.request.evidence_digest
                 || evidence.status != p::LegacyReleaseRecoveryEvidenceStatus::Verified
@@ -262,7 +317,7 @@ impl<M: NativeServiceManager> ProductHostBroker<M> {
         owner: p::OwnerPrincipalRef,
         config: &mut ProductConfigStore,
         worker_digest: p::SchemaDigest,
-        now: p::Timestamp,
+        observation: LegacyEvidenceObservation,
     ) -> p::Result<p::LegacyReleaseRecoveryEvidence> {
         let collector = self
             .legacy_recovery_collector
@@ -283,8 +338,9 @@ impl<M: NativeServiceManager> ProductHostBroker<M> {
         }
         let active = self.active_release_state()?;
         let active_release_digest = active.digest.ok_or_else(invalid)?;
-        let (current_revision, current_journal_head, current_history_digest) =
-            self.journal.checkpoint()?;
+        let current_revision = observation.revision;
+        let current_journal_head = observation.head.clone();
+        let current_history_digest = observation.history_digest.clone();
         let evidence = collector.collect(LegacyRecoveryEvidenceContext {
             installation_id: self.install_id.clone(),
             owner: owner.clone(),
@@ -297,7 +353,7 @@ impl<M: NativeServiceManager> ProductHostBroker<M> {
             config_revision,
             config_digest: config_digest.clone(),
             active_release_digest: active_release_digest.clone(),
-            reviewed_at: now,
+            reviewed_at: observation.reviewed_at,
         })?;
         evidence.validate()?;
         if evidence.installation_id != self.install_id
@@ -312,6 +368,7 @@ impl<M: NativeServiceManager> ProductHostBroker<M> {
             || evidence.original_command_digest != operation_command_digest
             || evidence.original_release_ref != operation_release_ref
             || evidence.original_release_digest != takeover_release_digest
+            || evidence.reviewed_at != observation.reviewed_at
         {
             return Err(invalid());
         }
@@ -320,14 +377,29 @@ impl<M: NativeServiceManager> ProductHostBroker<M> {
             .legacy_recovery_evidence
             .lock()
             .map_err(|_| invalid())?;
-        cache.insert(digest.0, evidence.clone());
-        while cache.len() > 32 {
-            let Some(key) = cache.keys().next().cloned() else {
-                break;
-            };
-            cache.remove(&key);
+        if !cache.contains_key(&digest.0) {
+            while cache.len() >= 32 {
+                let Some(key) = cache.keys().next().cloned() else {
+                    break;
+                };
+                cache.remove(&key);
+            }
         }
+        cache.insert(digest.0, evidence.clone());
         Ok(evidence)
+    }
+
+    fn cached_legacy_evidence(
+        &self,
+        digest: &p::SchemaDigest,
+    ) -> p::Result<p::LegacyReleaseRecoveryEvidence> {
+        p::validate_product_digest(digest)?;
+        self.legacy_recovery_evidence
+            .lock()
+            .map_err(|_| invalid())?
+            .get(&digest.0)
+            .cloned()
+            .ok_or_else(invalid)
     }
 }
 
@@ -336,6 +408,8 @@ fn legacy_apply_replay_matches(
     apply: &p::LegacyReleaseRecoveryApply,
     owner: &p::OwnerPrincipalRef,
 ) -> p::Result<bool> {
+    view.validate()?;
+    apply.validate()?;
     Ok(view.request_digest == view.request.digest()?
         && view.request.owner == *owner
         && view.request.review_id == apply.review_id
@@ -344,6 +418,27 @@ fn legacy_apply_replay_matches(
         && view.request.expected_revision == apply.expected_revision
         && view.request.requested_deadline == apply.requested_deadline
         && view.request.evidence_digest == apply.evidence_digest)
+}
+
+fn legacy_verification_replay_matches(
+    view: &p::LegacyReleaseRecoveryReviewView,
+    verification: &p::LegacyReleaseRecoveryReviewVerification,
+    owner: &p::OwnerPrincipalRef,
+) -> p::Result<bool> {
+    view.validate()?;
+    verification.validate()?;
+    let intent_revision = view
+        .request
+        .expected_revision
+        .checked_add(1)
+        .ok_or_else(invalid)?;
+    Ok(view.stage == p::LegacyReleaseRecoveryReviewStage::Committed
+        && view.request_digest == view.request.digest()?
+        && view.request.review_id == verification.review_id
+        && view.request.owner == *owner
+        && verification.owner == *owner
+        && verification.request_digest == view.request_digest
+        && verification.expected_revision == intent_revision)
 }
 
 fn recovery_deadline(now: p::Timestamp, deadline: p::Timestamp) -> p::Result<Instant> {
@@ -538,6 +633,53 @@ mod tests {
             },
         ] {
             assert!(!legacy_apply_replay_matches(&view, &changed, &request.owner).unwrap());
+        }
+    }
+
+    #[test]
+    fn legacy_verification_replay_requires_the_complete_original_binding() {
+        let request = review_request();
+        let view = p::LegacyReleaseRecoveryReviewView {
+            schema_version: p::SchemaVersion(1),
+            request: request.clone(),
+            request_digest: request.digest().unwrap(),
+            revision: 9,
+            stage: p::LegacyReleaseRecoveryReviewStage::Committed,
+            receipt_digest: Some(digest("receipt")),
+        };
+        let verification = p::LegacyReleaseRecoveryReviewVerification {
+            schema_version: p::SchemaVersion(1),
+            review_id: request.review_id.clone(),
+            request_digest: view.request_digest.clone(),
+            expected_revision: request.expected_revision + 1,
+            owner: request.owner.clone(),
+            requested_deadline: request.requested_deadline + 1,
+        };
+        verification.validate().unwrap();
+        assert!(legacy_verification_replay_matches(&view, &verification, &request.owner).unwrap());
+        for changed in [
+            {
+                let mut value = verification.clone();
+                value.review_id = "review:other".into();
+                value
+            },
+            {
+                let mut value = verification.clone();
+                value.request_digest = digest("other-request");
+                value
+            },
+            {
+                let mut value = verification.clone();
+                value.expected_revision += 1;
+                value
+            },
+            {
+                let mut value = verification.clone();
+                value.owner = p::OwnerPrincipalRef("owner:other".into());
+                value
+            },
+        ] {
+            assert!(!legacy_verification_replay_matches(&view, &changed, &request.owner).unwrap());
         }
     }
 }

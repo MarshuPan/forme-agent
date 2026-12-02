@@ -168,17 +168,30 @@ impl ProductJournal {
             .ok_or_else(invalid_journal)?;
         if view.request_digest != verification.request_digest
             || view.request.owner != verification.owner
+            || view.request.review_id != verification.review_id
         {
             return Err(invalid_journal());
         }
         if view.stage == p::LegacyReleaseRecoveryReviewStage::Committed {
+            let intent_revision = view
+                .request
+                .expected_revision
+                .checked_add(1)
+                .ok_or_else(invalid_journal)?;
             if view.request.evidence_digest != expected_evidence
-                || verification.expected_revision
-                    != view.request.expected_revision.saturating_add(1)
+                || verification.expected_revision != intent_revision
             {
                 return Err(invalid_journal());
             }
             return Ok(());
+        }
+        let intent_revision = view
+            .request
+            .expected_revision
+            .checked_add(1)
+            .ok_or_else(invalid_journal)?;
+        if view.revision != intent_revision || verification.expected_revision != intent_revision {
+            return Err(invalid_journal());
         }
         write_fact(
             &mut writer,
