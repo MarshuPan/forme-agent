@@ -99,22 +99,22 @@
 
 ## 2026-12-02 当前 HEAD 最终封存
 
-本节覆盖前文较早的当前树快照。最新 clean HEAD 为 `59a31ea548f6db7d2edc59be7b9ec72216c13360`，工作树状态为 clean。
+本节覆盖前文较早的当前树快照。每次 receipt re-seal 会绑定当时的 clean HEAD，提交文档或回执后必须重新执行同一封存顺序。最终值以当前工作树和下面的独立 verify 命令为准。
 
 | 项目 | 当前结果 | 证据 |
 | --- | --- | --- |
-| M5 current-tree receipt | `PASS` | `docs/acceptance/m5-release-audit-artifacts/`，receipt digest `sha256:731ef32c50023c1fb0602b1e629a8dbbe7d8aefbd466f9e45a6a2e6aeb8abd85` |
-| Core brain receipt | `PASS` | `docs/acceptance/core-brain-closure-release-audit-artifacts/`，receipt digest `sha256:82c604a2bb570cd5bd8a5ebb5912de9ba3ec409606978098ac91c0953225124a`，9 项检查通过 |
-| Fast Windows candidate | `PASS` | `target/product-bundles/windows-59a31ea548f6-0a88e40537be-pipeline/pipeline-receipt.json`，source 与当前 HEAD 一致，unsigned native package 已生成 |
-| Local development release candidate | `PASS` | `target/product-bundles/windows-59a31ea548f6-9a60088602a0-pipeline/pipeline-receipt.json`，M5、signed release、离线 Host 验签和 Authenticode 均通过 |
-| Product closure | `P0 PASS` | `target/product-closure-release-local-dev-59a31ea/product-closure-receipt.json`，digest `sha256:43c0e5cb8941dd1ad1a01cfb5ed32705c4c34043b36031813385abe22dc43a5f` |
+| M5 current-tree receipt | `PASS` | `docs/acceptance/m5-release-audit-artifacts/` 中的唯一 receipt，使用 `py -3 tools/m5_release_audit.py --verify` 与 `--compare` 核对 |
+| Core brain receipt | `PASS` | `docs/acceptance/core-brain-closure-release-audit-artifacts/` 中的唯一 receipt，使用 `py -3 tools/core_brain_release_audit.py --verify` 核对，9 项检查通过 |
+| Windows candidate | `PASS` | `target/product-bundles/*-pipeline/pipeline-receipt.json` 中 source_commit 等于 `git rev-parse HEAD` 的最新候选 |
+| Local development release candidate | `PASS` | release profile 的 pipeline receipt 记录 M5、signed release、离线 Host 验签和 Authenticode 结果，source_commit 必须等于当前 HEAD |
+| Product closure | `P0 PASS` | `target/product-closure-*/product-closure-receipt.json` 中 source.head 等于当前 HEAD 且 M5/core/candidate checks 均为 PASS |
 | Installed product stages | `P1–P3 BLOCKED`, `P4 NOT_RUN` | 当前没有可绑定的安装后 L3 receipt，IP01–IP24 未提升 |
 
 本机开发 release 的 release digest 为 `sha256:26fc41aeb07191f3bf0098047c119070d1ab2ad172f70723d929c3df12337a62`，signed installer 的 SHA-256 为 `7f33c0244aea0beaa2c514443e2bccae8e8eef2dbcbcaf47f747bcee63393e86d`。Authenticode 为 `Valid`，证书指纹为 `3A6241B8942F2CB07A342C76FB9A5D5CF68CB2B1`。该证书属于本机开发链，不能作为正式发布信任。正式发布 profile、正式证书和独立正式信任根仍未配置。
 
 本机 profile 位于仓库外的 `C:\Users\shu\.codex\local-secrets\forme\release-local-dev.json`。私钥没有进入仓库、日志或回执。该 profile 只用于当前设备的可验证开发候选和签名链预检。
 
-当前设备预检保存于 `target/product-closure-release-local-dev-59a31ea/current-device-preflight.json`。固定安装目录 `C:\Program Files\ForMe` 和 `C:\ProgramData\ForMe` 已存在，`forme-host` 与 `forme-web` 为 Running，`forme-brain` 与 `forme-release-updater` 为 Stopped，Product URL 返回 HTTP 200。当前 shell 不是管理员，现有服务和固定目录属于旧安装实例，安装器的首装逻辑会在 Prepare 阶段拒绝接管已有服务或非空根目录。因此本轮没有覆盖安装、停止旧服务、删除目录或迁移个人数据。当前旧实例 image 为 `forme-windows-x86_64-20261109-36f8662-dev`，与本候选 source 不同。
+当前设备预检保存于对应 `target/product-closure-*/current-device-preflight.json`。固定安装目录 `C:\Program Files\ForMe` 和 `C:\ProgramData\ForMe` 已存在，`forme-host` 与 `forme-web` 为 Running，`forme-brain` 与 `forme-release-updater` 为 Stopped，Product URL 返回 HTTP 200。当前 shell 不是管理员，现有服务和固定目录属于旧安装实例，安装器的首装逻辑会在 Prepare 阶段拒绝接管已有服务或非空根目录。因此本轮没有覆盖安装、停止旧服务、删除目录或迁移个人数据。当前旧实例 image 与待验收 candidate 的 source 必须分别读取并绑定。
 
 统一工作流现在固定为以下链路。功能更新后先运行 `py -3 tools/build_resources.py check`，再运行 `py -3 packaging/package_windows.py` 生成 fast candidate。需要 release candidate 时使用仓库外的 `--release-config` 和显式版本，入口会执行 M5、signed release、离线验签和 Authenticode。最后将 candidate、fresh M5 artifact set、core receipt 和当前 source commit 一起传给 `py -3 tools/product_closure.py`。该编排器只会把当前 HEAD 的 P0 证据标为 PASS，安装后 L3 缺失时保持 P1–P3 BLOCKED，并将 P4 标为 NOT_RUN。
 
