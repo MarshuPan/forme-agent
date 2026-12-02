@@ -242,8 +242,10 @@ export async function runPipeline(config, root = repository) {
     receipt.artifacts.push({ kind: 'bundle', path: slash(relative(outputRoot, bundle)) });
     await requireStableSource();
     if (config.profile === 'release') {
-      receipt.steps.push(await runCommand('verify-m5', 'powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(root, 'tools/verify-m5.ps1')], root, logPath));
+      const m5Current = join(outputRoot, 'm5-current');
+      receipt.steps.push(await runCommand('verify-m5', 'powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(root, 'tools/verify-m5.ps1'), '-ReleaseAuditOutput', m5Current], root, logPath));
       await requireStableSource();
+      receipt.artifacts.push({ kind: 'm5-current', path: 'm5-current' });
     }
     const native = join(outputRoot, 'native');
     let nativeResult;

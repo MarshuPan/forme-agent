@@ -1,3 +1,5 @@
+param([string]$ReleaseAuditOutput)
+
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 
@@ -25,6 +27,7 @@ $previousM4ArtifactRoot = $env:FORME_M4_ARTIFACT_DIR
 $previousM5ArtifactRoot = $env:FORME_M5_ARTIFACT_DIR
 $previousM5Executor = $env:FORME_M5_EXECUTORD_BIN
 $previousM5Registry = $env:FORME_M5_REGISTRYD_BIN
+$exportPendingRoot = $null
 
 Push-Location $repoRoot
 . (Join-Path $PSScriptRoot 'build-resources.ps1')
@@ -200,6 +203,13 @@ try {
         "-3", "tools/m4_release_audit.py", "--verify", $m4ReleaseRoot
     )
     $temporaryReleaseResolved = Assert-TemporaryPath $temporaryReleaseRoot "temporary M5 release audit root"
+    if ($ReleaseAuditOutput) {
+        $exportRoot = [System.IO.Path]::GetFullPath($ReleaseAuditOutput)
+        $exportPendingRoot = "$exportRoot.pending-$([Guid]::NewGuid().ToString('N'))"
+        $temporaryReleaseResolved = $exportPendingRoot
+        # Stage on the export volume. Only a successfully compared audit is published.
+        New-Item -ItemType Directory -Path $temporaryReleaseResolved -ErrorAction Stop | Out-Null
+    }
     Invoke-Checked -Label "S99 current M5 supply-chain release audit" -Program "py" -Arguments @(
         "-3", "tools/m5_release_audit.py", "--root", $repoRoot, "--output", $temporaryReleaseResolved
     )
@@ -212,6 +222,9 @@ try {
     Invoke-Checked -Label "Repository M5 release receipt matches current clean tree" -Program "py" -Arguments @(
         "-3", "tools/m5_release_audit.py", "--compare", $temporaryReleaseResolved, $m5ReleaseRoot
     )
+    if ($ReleaseAuditOutput) {
+        [System.IO.Directory]::Move($temporaryReleaseResolved, $exportRoot)
+    }
 
     Write-Host "M5 FINAL ACCEPTANCE: PASS (S1-S99 + 97 EventKinds + 18 crates + governed ecosystem golden + release compliance)"
 }
@@ -242,7 +255,7 @@ finally {
     }
 
     $tempParent = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath())
-    foreach ($path in @($temporaryM4ArtifactRoot, $temporaryM5ArtifactRoot, $temporaryReleaseRoot)) {
+    foreach ($path in @($temporaryM4ArtifactRoot, $temporaryM5ArtifactRoot, $temporaryReleaseRoot, $exportPendingRoot)) {
         $resolved = [System.IO.Path]::GetFullPath($path)
         if ($resolved.StartsWith($tempParent, [StringComparison]::OrdinalIgnoreCase) -and
             (Test-Path -LiteralPath $resolved)) {

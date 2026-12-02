@@ -71,7 +71,7 @@ def _run(command: list[str], root: Path = REPO) -> CommandResult:
 def _write_log(log_dir: Path, name: str, result: CommandResult) -> str:
     path = log_dir / f"{name}.log"
     path.write_text(result.stdout + result.stderr, encoding="utf-8")
-    return path.relative_to(REPO).as_posix()
+    return path.relative_to(log_dir.parent).as_posix()
 
 
 def _git_state() -> dict[str, Any]:
@@ -154,6 +154,8 @@ def inspect_candidate(path: Path, head: str) -> dict[str, Any]:
                 "product_acceptance": value.get("product_acceptance", "unknown"),
             }
         )
+        steps = value.get("steps")
+        artifacts = value.get("artifacts")
         if (
             value.get("status") == "pass"
             and value.get("dirty_before") is False
@@ -164,6 +166,18 @@ def inspect_candidate(path: Path, head: str) -> dict[str, Any]:
             result["detail"] = "candidate pipeline passed from a clean tree and is bound to the current HEAD"
         else:
             result["detail"] = "candidate is missing, failed, dirty, or bound to a different source commit"
+        if (
+            value.get("status") == "pass"
+            and value.get("profile") == "release"
+            and source == head == value.get("source_commit_after")
+            and value.get("dirty_before") is False and value.get("dirty_after") is False
+            and isinstance(steps, list)
+            and any(isinstance(step, dict) and step.get("id") == "verify-m5" and step.get("status") == "pass"
+                    for step in steps)
+            and isinstance(artifacts, list)
+            and {"kind": "m5-current", "path": "m5-current"} in artifacts
+        ):
+            result["m5_current"] = "m5-current"
     except (OSError, ValueError, TypeError, json.JSONDecodeError) as error:
         result["detail"] = f"candidate receipt unavailable or invalid: {error}"
     return result
@@ -302,21 +316,29 @@ def _latest_candidate(before: set[Path]) -> Path | None:
     return max(pool, key=lambda path: path.stat().st_mtime, default=None)
 
 
-def _select_output_dir(requested: Path, head: str) -> tuple[Path, bool]:
-    """Keep every closure attempt when the requested directory is occupied."""
-    if not requested.exists() or not any(requested.iterdir()):
-        return requested, False
+def _reserve_log_dir(requested: Path, head: str) -> Path:
+    """Reserve this attempt before writing any command output."""
+    requested.mkdir(parents=True, exist_ok=True)
+    if not any(requested.iterdir()):
+        log_dir = requested / "logs"
+        try:
+            log_dir.mkdir()
+            return log_dir
+        except FileExistsError:
+            pass  # A concurrent attempt claimed the empty output directory.
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     attempt = requested / "attempts" / f"{head[:12]}-{stamp}-{uuid4().hex[:8]}"
-    return attempt, True
+    log_dir = attempt / "logs"
+    log_dir.mkdir(parents=True)
+    return log_dir
 
 
 def run(args: argparse.Namespace) -> Path:
     state = _git_state()
-    out, isolated = _select_output_dir(args.out.resolve(), state["head"])
-    log_dir = out / "logs"
-    log_dir.mkdir(parents=True, exist_ok=True)
-    if isolated:
+    requested = args.out.resolve()
+    log_dir = _reserve_log_dir(requested, state["head"])
+    out = log_dir.parent
+    if out != requested:
         print(f"Existing closure output preserved; writing a new attempt to {out}")
     checks: list[dict[str, Any]] = []
 
@@ -337,35 +359,6 @@ def run(args: argparse.Namespace) -> Path:
         failure_detail="M5 receipt is missing or invalid",
     )
     checks.append(m5)
-    m5_current_ok = False
-    if args.m5_current:
-        m5_current = _check(
-            "m5_current_compare",
-            [
-                sys.executable,
-                "tools/m5_release_audit.py",
-                "--compare",
-                str(args.m5_current.resolve()),
-                str(REPO / "docs/acceptance/m5-release-audit-artifacts"),
-            ],
-            log_dir,
-            success_detail="current-tree M5 artifact comparison passed",
-            failure_detail="current-tree M5 artifact comparison failed",
-        )
-        checks.append(m5_current)
-        m5_current_ok = m5_current["outcome"] == STATUS_PASS
-    else:
-        checks.append(
-            {
-                "check_id": "m5_current_compare",
-                "outcome": STATUS_BLOCKED,
-                "blocking": True,
-                "command": "--m5-current <fresh-current-tree-artifact-set>",
-                "log": None,
-                "detail": "a fresh current-tree M5 artifact set is required; receipt self-verification is insufficient",
-            }
-        )
-
     candidate_path: Path | None = args.candidate.resolve() if args.candidate else None
     package_result: dict[str, Any] | None = None
     if args.package:
@@ -393,6 +386,38 @@ def run(args: argparse.Namespace) -> Path:
         candidate_path = _latest_candidate(set())
 
     candidate = inspect_candidate(candidate_path, state["head"]) if candidate_path else None
+    m5_current_ok = False
+    m5_path = args.m5_current
+    if m5_path is None and state["clean"] and candidate_path and candidate and candidate.get("m5_current"):
+        m5_path = candidate_path.parent / candidate["m5_current"]
+    if m5_path:
+        m5_current = _check(
+            "m5_current_compare",
+            [
+                sys.executable,
+                "tools/m5_release_audit.py",
+                "--compare",
+                str(m5_path.resolve()),
+                str(REPO / "docs/acceptance/m5-release-audit-artifacts"),
+            ],
+            log_dir,
+            success_detail="current-tree M5 artifact comparison passed",
+            failure_detail="current-tree M5 artifact comparison failed",
+        )
+        checks.append(m5_current)
+        m5_current_ok = m5_current["outcome"] == STATUS_PASS
+    else:
+        checks.append(
+            {
+                "check_id": "m5_current_compare",
+                "outcome": STATUS_BLOCKED,
+                "blocking": True,
+                "command": "--m5-current <fresh-current-tree-artifact-set>",
+                "log": None,
+                "detail": "a fresh current-tree M5 artifact set is required; receipt self-verification is insufficient",
+            }
+        )
+
     core_ok = False
     if args.core_receipt:
         core = _check(
