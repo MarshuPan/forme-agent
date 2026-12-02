@@ -96,3 +96,26 @@
 - `tools/product_closure.py` 在请求的输出目录已有内容时，自动创建 `attempts/<source>-<utc>-<nonce>` 子目录并写入新的回执和日志。旧回执保留原路径，重复运行不会覆盖审计证据。首次使用空目录时仍写入该目录，现有 CI 产物路径保持兼容。
 - Windows Actions 的 `release` profile 在闭合步骤前生成新的 M5 artifact set，并把它显式传给 `product_closure.py --m5-current`。因此 release workflow 的 P0 比较使用同一运行的 fresh 工件。`fast` profile 不伪造 M5 当前树证据，仍会保持相应阶段为 `BLOCKED`。
 - 本轮 focused 验证为 `py -3 -m unittest tools.tests.test_product_closure tools.tests.test_package_windows`，14/14 通过；`node --test tools/tests/release_pipeline.test.mjs`，9/9 通过；`py -3 tools/code-quality.py`，`PASS`。本机重新运行闭合编排器后生成的 attempt 回执仍正确判定 P0 `BLOCKED`、P1–P3 `BLOCKED`、P4 `NOT_RUN`，没有把流程硬化误报为产品验收。
+
+## 2026-12-02 当前 HEAD 最终封存
+
+本节覆盖前文较早的当前树快照。最新 clean HEAD 为 `59a31ea548f6db7d2edc59be7b9ec72216c13360`，工作树状态为 clean。
+
+| 项目 | 当前结果 | 证据 |
+| --- | --- | --- |
+| M5 current-tree receipt | `PASS` | `docs/acceptance/m5-release-audit-artifacts/`，receipt digest `sha256:731ef32c50023c1fb0602b1e629a8dbbe7d8aefbd466f9e45a6a2e6aeb8abd85` |
+| Core brain receipt | `PASS` | `docs/acceptance/core-brain-closure-release-audit-artifacts/`，receipt digest `sha256:82c604a2bb570cd5bd8a5ebb5912de9ba3ec409606978098ac91c0953225124a`，9 项检查通过 |
+| Fast Windows candidate | `PASS` | `target/product-bundles/windows-59a31ea548f6-0a88e40537be-pipeline/pipeline-receipt.json`，source 与当前 HEAD 一致，unsigned native package 已生成 |
+| Local development release candidate | `PASS` | `target/product-bundles/windows-59a31ea548f6-9a60088602a0-pipeline/pipeline-receipt.json`，M5、signed release、离线 Host 验签和 Authenticode 均通过 |
+| Product closure | `P0 PASS` | `target/product-closure-release-local-dev-59a31ea/product-closure-receipt.json`，digest `sha256:43c0e5cb8941dd1ad1a01cfb5ed32705c4c34043b36031813385abe22dc43a5f` |
+| Installed product stages | `P1–P3 BLOCKED`, `P4 NOT_RUN` | 当前没有可绑定的安装后 L3 receipt，IP01–IP24 未提升 |
+
+本机开发 release 的 release digest 为 `sha256:26fc41aeb07191f3bf0098047c119070d1ab2ad172f70723d929c3df12337a62`，signed installer 的 SHA-256 为 `7f33c0244aea0beaa2c514443e2bccae8e8eef2dbcbcaf47f747bcee63393e86d`。Authenticode 为 `Valid`，证书指纹为 `3A6241B8942F2CB07A342C76FB9A5D5CF68CB2B1`。该证书属于本机开发链，不能作为正式发布信任。正式发布 profile、正式证书和独立正式信任根仍未配置。
+
+本机 profile 位于仓库外的 `C:\Users\shu\.codex\local-secrets\forme\release-local-dev.json`。私钥没有进入仓库、日志或回执。该 profile 只用于当前设备的可验证开发候选和签名链预检。
+
+当前设备预检保存于 `target/product-closure-release-local-dev-59a31ea/current-device-preflight.json`。固定安装目录 `C:\Program Files\ForMe` 和 `C:\ProgramData\ForMe` 已存在，`forme-host` 与 `forme-web` 为 Running，`forme-brain` 与 `forme-release-updater` 为 Stopped，Product URL 返回 HTTP 200。当前 shell 不是管理员，现有服务和固定目录属于旧安装实例，安装器的首装逻辑会在 Prepare 阶段拒绝接管已有服务或非空根目录。因此本轮没有覆盖安装、停止旧服务、删除目录或迁移个人数据。当前旧实例 image 为 `forme-windows-x86_64-20261109-36f8662-dev`，与本候选 source 不同。
+
+统一工作流现在固定为以下链路。功能更新后先运行 `py -3 tools/build_resources.py check`，再运行 `py -3 packaging/package_windows.py` 生成 fast candidate。需要 release candidate 时使用仓库外的 `--release-config` 和显式版本，入口会执行 M5、signed release、离线验签和 Authenticode。最后将 candidate、fresh M5 artifact set、core receipt 和当前 source commit 一起传给 `py -3 tools/product_closure.py`。该编排器只会把当前 HEAD 的 P0 证据标为 PASS，安装后 L3 缺失时保持 P1–P3 BLOCKED，并将 P4 标为 NOT_RUN。
+
+下一次继续产品验收需要隔离的 Windows 11 验收机或明确批准的旧安装恢复操作、管理员安装会话、正式发布证书与独立信任根、Owner 认领、真实 Provider profile 和 BrainReady。现有组件测试、旧安装服务和本机开发签名不能代替这些 L3 条件。
