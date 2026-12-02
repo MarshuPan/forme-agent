@@ -446,6 +446,14 @@ fn legacy_review_interruption_requires_explicit_same_review_verification() {
             10_002,
         )
         .unwrap();
+    let committed_bytes = bytes(&fixture.journal);
+    let mut changed_owner = verification(&request, intent.revision, 30_000);
+    changed_owner.owner = p::OwnerPrincipalRef("owner:other".into());
+    assert!(fixture
+        .journal
+        .commit_legacy_recovery_review(changed_owner, request.evidence_digest.clone(), 10_003,)
+        .is_err());
+    assert_eq!(bytes(&fixture.journal), committed_bytes);
     let changed_evidence = hash("changed-evidence");
     assert!(fixture
         .journal
