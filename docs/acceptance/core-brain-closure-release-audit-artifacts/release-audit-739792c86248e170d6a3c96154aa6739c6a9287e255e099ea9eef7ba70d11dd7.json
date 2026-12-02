@@ -7,7 +7,7 @@
         "blocking": false,
         "check_id": "release_tree",
         "findings": [],
-        "input_digest": "sha256:fd557184ea20b5d06b7207d5680fdd51afef4b84680e5095051eeda1eb2c0798",
+        "input_digest": "sha256:55c7b97c02ffa411ae4d281677069e498bb65bc531a997f7c8dac386a4779c53",
         "observations": [],
         "outcome": "pass",
         "tool": "git",
@@ -47,7 +47,7 @@
         "blocking": false,
         "check_id": "upstream_copy",
         "findings": [],
-        "input_digest": "sha256:71770c218ec191695f1e4de633c5e6d9b3e76d2a9034035268b7e59e3d3c56e2",
+        "input_digest": "sha256:d7fde915a389495e350a03d3b814e2e67bec9c7decba9a6309ea1e1bd852d940",
         "observations": [],
         "outcome": "pass",
         "tool": "compliance-doctor",
@@ -137,10 +137,10 @@
       }
     ],
     "outcome": "pass",
-    "root_digest": "sha256:6330b8b9f9aa7389c7061dfbf2c1d633144ce7e50e2fbd0ba7de1064e305c278",
+    "root_digest": "sha256:ec8bd5944c6d28c8e6ac678c248d9c94d40fc9204c92b1c2a6ac582c616fc75c",
     "schema_version": 1,
     "tool_version": "forme-core-brain-release-audit/1"
   },
-  "digest": "sha256:2ceb863ed53be0c19f3f9e409a1eba67fa4532db2104e85e904bb1cb498f7c4c",
+  "digest": "sha256:739792c86248e170d6a3c96154aa6739c6a9287e255e099ea9eef7ba70d11dd7",
   "schema_version": 1
 }
