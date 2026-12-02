@@ -27,7 +27,6 @@ $previousM4ArtifactRoot = $env:FORME_M4_ARTIFACT_DIR
 $previousM5ArtifactRoot = $env:FORME_M5_ARTIFACT_DIR
 $previousM5Executor = $env:FORME_M5_EXECUTORD_BIN
 $previousM5Registry = $env:FORME_M5_REGISTRYD_BIN
-$exportPendingRoot = $null
 
 Push-Location $repoRoot
 . (Join-Path $PSScriptRoot 'build-resources.ps1')
@@ -205,8 +204,7 @@ try {
     $temporaryReleaseResolved = Assert-TemporaryPath $temporaryReleaseRoot "temporary M5 release audit root"
     if ($ReleaseAuditOutput) {
         $exportRoot = [System.IO.Path]::GetFullPath($ReleaseAuditOutput)
-        $exportPendingRoot = "$exportRoot.pending-$([Guid]::NewGuid().ToString('N'))"
-        $temporaryReleaseResolved = $exportPendingRoot
+        $temporaryReleaseResolved = "$exportRoot.pending-$([Guid]::NewGuid().ToString('N'))"
         # Stage on the export volume. Only a successfully compared audit is published.
         New-Item -ItemType Directory -Path $temporaryReleaseResolved -ErrorAction Stop | Out-Null
     }
@@ -255,7 +253,8 @@ finally {
     }
 
     $tempParent = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath())
-    foreach ($path in @($temporaryM4ArtifactRoot, $temporaryM5ArtifactRoot, $temporaryReleaseRoot, $exportPendingRoot)) {
+    # A requested export retains its pending audit for diagnosis if verification fails.
+    foreach ($path in @($temporaryM4ArtifactRoot, $temporaryM5ArtifactRoot, $temporaryReleaseRoot)) {
         $resolved = [System.IO.Path]::GetFullPath($path)
         if ($resolved.StartsWith($tempParent, [StringComparison]::OrdinalIgnoreCase) -and
             (Test-Path -LiteralPath $resolved)) {

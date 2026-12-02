@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -19,6 +20,60 @@ SPEC.loader.exec_module(m5)
 
 
 class M5ReleaseAuditProfileTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("powershell"), "Windows PowerShell is required")
+    def test_verify_m5_keeps_original_error_and_pending_audit(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            tools = root / "tools"
+            tools.mkdir()
+            shutil.copyfile(SCRIPT.with_name("verify-m5.ps1"), tools / "verify-m5.ps1")
+            (tools / "build-resources.ps1").write_text(
+                "function Assert-FormeBuildSpace { if ($Failure -eq 'early') { throw 'LOW_SPACE fixture' } }",
+                encoding="ascii",
+            )
+            binaries = root / "target" / "debug"
+            binaries.mkdir(parents=True)
+            for name in ("forme-m5-executord.exe", "forme-m5-registryd.exe"):
+                (binaries / name).touch()
+
+            # Run the real orchestration and cleanup, replacing expensive child processes.
+            (root / "fixture.ps1").write_text(
+                """param([string]$Failure)
+$global:LASTEXITCODE = 0
+function powershell { }
+function cargo { 'fixture-digest' }
+function bash { }
+function git { }
+function py {
+    if ($args -contains '--output') {
+        $dir = $args[[Array]::IndexOf($args, '--output') + 1]
+        [IO.File]::WriteAllText((Join-Path $dir 'receipt.json'), 'evidence')
+    }
+    if ($args -contains '--compare') { $global:LASTEXITCODE = 17 }
+}
+& ./tools/verify-m5.ps1 -ReleaseAuditOutput (Join-Path $PSScriptRoot 'export')
+""",
+                encoding="ascii",
+            )
+            for failure, expected in (
+                ("early", "LOW_SPACE fixture"),
+                ("compare", "Repository M5 release receipt matches current clean tree failed with exit code 17"),
+            ):
+                with self.subTest(failure=failure):
+                    result = subprocess.run(
+                        ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "fixture.ps1", failure],
+                        cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30,
+                    )
+                    self.assertNotEqual(result.returncode, 0)
+                    output = " ".join(result.stdout.decode(errors="replace").split())
+                    self.assertIn(expected, output)
+                    self.assertFalse((root / "export").exists())
+                    receipts = list(root.glob("export.pending-*/receipt.json"))
+                    if failure == "early":
+                        self.assertEqual(receipts, [])
+                    else:
+                        self.assertEqual([p.read_text() for p in receipts], ["evidence"])
+
     def test_m5_profile_has_an_independent_type_domain_and_closed_check_set(self) -> None:
         self.assertEqual(m5.audit.TOOL_VERSION, "forme-release-audit/5")
         self.assertEqual(m5.audit.ARTIFACT_TYPE, "forme-m5-release-audit")
