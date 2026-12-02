@@ -4,9 +4,13 @@
 
 ## 1. 当前设备预检与需要另行批准的本机操作
 
-每个候选先在当前设备执行只读预检，并将结果保存到对应的 `target/product-closure-*/current-device-preflight.json`。预检绑定 candidate/source digest、现有 installation/release、固定服务及 image、端口、Product URL、固定数据根、当前权限和数据处理策略。预检只读取状态，不停止服务、不写入固定目录、不修改 ACL，也不迁移个人数据。当前设备已有固定目录或服务时，首装路径必须保持 fail-closed，不能把旧实例当作新候选的安装成功证据。
+每个候选先在当前设备执行只读预检，将结果写入本次闭合回执所在目录的 `current-device-preflight.json`。记录候选源码提交、包摘要、现有安装与 active release、四项服务的注册 image 和状态、监听端口、Product URL、固定根及当前权限。受保护字段无法读取时记为 `UNVERIFIABLE`。例如，候选 `c85e194e` 的本机记录位于 `target/product-closure-final-c85e194-release/current-device-preflight.json`。
 
-只有在预检结果明确、目标 candidate digest 已确认且 owner 另行批准后，才以管理员/UAC 启动指定的开发候选，使用安装器的固定目录 `C:\Program Files\ForMe` 与 `C:\ProgramData\ForMe`。首装要求这两个确切目录为空/不存在、固定服务未注册且所需端口可用。覆盖、停止、替换、卸载或数据迁移须逐项指定准确目标、保存回退证据并由管理员/UAC 执行，不能清空、接管或自动重新设置其 ACL。
+根据预检选择后续操作。
+
+- **首装**。在 `C:\Program Files\ForMe` 和 `C:\ProgramData\ForMe` 均缺失或为空且已有目录 ACL 符合约定、四项固定服务均未注册、端口 18765 可用时，按已确认的候选摘要与授权范围，通过管理员/UAC 运行安装器。
+- **已有安装**。保留现有服务、数据和 ACL。通过受保护 Host 核对安装身份、活动版本及待处理操作后，按第 2 节的升级或恢复步骤继续。需要停服、替换、卸载或迁移时，绑定具体实例、候选、授权操作及回退证据。首装条件冲突时停在预检，禁止用首装程序覆盖旧实例。
+- **逐项记账**。按[验证策略](../requirements/18-installed-product-verification-strategy.md)记录实际覆盖的场景。IP01 中“无 Rust/Node 的目标系统安装”和 IP04 中“清洁、未配置安装”分别需要对应的实测记录。已有开发工具和旧安装的设备可以继续执行适用场景，未执行的首装子项记录为 `NOT_RUN`。
 
 允许的安装副作用应明确限定为：该候选的程序/静态资源和受保护产品目录、固定四个 SCM 注册项 `forme-host`、`forme-web`、`forme-brain`、`forme-release-updater`，以及安装器已定义的服务账户/Service SID、ACL 与恢复策略。前三个是业务服务，updater 是按需维护服务，不增加第四个大脑。初始化阶段只启动 Host/Web，未认领/未配置的 core 不伪装 Ready。
 

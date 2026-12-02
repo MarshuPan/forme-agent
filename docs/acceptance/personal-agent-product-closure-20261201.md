@@ -97,20 +97,20 @@
 - Windows Actions 的 `release` profile 在闭合步骤前生成新的 M5 artifact set，并把它显式传给 `product_closure.py --m5-current`。因此 release workflow 的 P0 比较使用同一运行的 fresh 工件。`fast` profile 不伪造 M5 当前树证据，仍会保持相应阶段为 `BLOCKED`。
 - 本轮 focused 验证为 `py -3 -m unittest tools.tests.test_product_closure tools.tests.test_package_windows`，14/14 通过；`node --test tools/tests/release_pipeline.test.mjs`，9/9 通过；`py -3 tools/code-quality.py`，`PASS`。本机重新运行闭合编排器后生成的 attempt 回执仍正确判定 P0 `BLOCKED`、P1–P3 `BLOCKED`、P4 `NOT_RUN`，没有把流程硬化误报为产品验收。
 
-## 2026-12-02 当前 HEAD 最终封存
+## 2026-12-02 候选 `c85e194e` 的封存与当前设备验收安排
 
-本节覆盖前文较早的当前树快照。每次 receipt re-seal 会绑定当时的 clean HEAD，提交文档或回执后必须重新执行同一封存顺序。最终值以当前工作树和下面的独立 verify 命令为准。
+本节记录候选 `c85e194e` 的封存结果，对应 `target/product-closure-final-c85e194-release/product-closure-receipt.json`。查验后续候选时，按表中步骤核对其源码提交及同次回执。
 
 | 项目 | 当前结果 | 证据 |
 | --- | --- | --- |
 | M5 current-tree receipt | `PASS` | `docs/acceptance/m5-release-audit-artifacts/` 中的唯一 receipt，使用 `py -3 tools/m5_release_audit.py --verify` 与 `--compare` 核对 |
 | Core brain receipt | `PASS` | `docs/acceptance/core-brain-closure-release-audit-artifacts/` 中的唯一 receipt，使用 `py -3 tools/core_brain_release_audit.py --verify` 核对，9 项检查通过 |
-| Windows candidate | `PASS` | `target/product-bundles/*-pipeline/pipeline-receipt.json` 中 source_commit 等于 `git rev-parse HEAD` 的最新候选 |
-| Local development release candidate | `PASS` | release profile 的 pipeline receipt 记录 M5、signed release、离线 Host 验签和 Authenticode 结果，source_commit 必须等于当前 HEAD |
-| Product closure | `P0 PASS` | `target/product-closure-*/product-closure-receipt.json` 中 source.head 等于当前 HEAD 且 M5/core/candidate checks 均为 PASS |
+| Windows candidate | `PASS` | `target/product-bundles/windows-c85e194eee27-695d916a9eba-pipeline/pipeline-receipt.json` 记录本次源码提交与构建产物 |
+| Local development release candidate | `PASS` | 同一 pipeline receipt 的 release profile 记录 M5、signed release、离线 Host 验签和 Authenticode 结果 |
+| Product closure | `P0 PASS` | 本次闭合回执记录匹配的源码提交及通过的 M5、core 和 candidate 检查 |
 | Installed product stages | `P1–P3 BLOCKED`, `P4 NOT_RUN` | 当前没有可绑定的安装后 L3 receipt，IP01–IP24 未提升 |
 
-本机开发 release 的 release digest 为 `sha256:26fc41aeb07191f3bf0098047c119070d1ab2ad172f70723d929c3df12337a62`，signed installer 的 SHA-256 为 `7f33c0244aea0beaa2c514443e2bccae8e8eef2dbcbcaf47f747bcee63393e86d`。Authenticode 为 `Valid`，证书指纹为 `3A6241B8942F2CB07A342C76FB9A5D5CF68CB2B1`。该证书属于本机开发链，不能作为正式发布信任。正式发布 profile、正式证书和独立正式信任根仍未配置。
+该本机开发 release 的 release digest 为 `sha256:c4bc3d2e7535daf81ccd951dc295ebe340de5eadc463c691a2d0e0ac21e2ce1a`，signed installer 的 SHA-256 为 `ffdfc05a8b9bc4b082dd38a92d16428df860d6937266a23c98308696f3b31e54`。Authenticode 为 `Valid`，证书指纹为 `3A6241B8942F2CB07A342C76FB9A5D5CF68CB2B1`。该证书属于本机开发链，不能作为正式发布信任。正式发布 profile、正式证书和独立正式信任根仍未配置。
 
 本机 profile 位于仓库外的 `C:\Users\shu\.codex\local-secrets\forme\release-local-dev.json`。私钥没有进入仓库、日志或回执。该 profile 只用于当前设备的可验证开发候选和签名链预检。
 

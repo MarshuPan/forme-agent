@@ -115,7 +115,9 @@ P0–P4 是当前阶段的强制路径。P5 不修改 IP01–IP24 的语义。
 
 ### 6.1 安装和信任
 
-生成当前源码 bundle，完成正式签名和链验证，在已完成预检绑定的当前设备或其他可控 Windows 主机执行安装器，验证安装路径、服务账户、ACL、Product URL、端口冲突、错误 OS、损坏包拒绝和卸载清理。记录安装包 digest、签名 digest、manifest、OS、CPU、安装时间和服务版本。当前设备作为默认验收环境时，必须先保存 `current-device-preflight.json`，绑定 candidate/source digest、现有 installation/release、SCM 服务、端口、数据根和权限状态。固定目录或服务已存在时首装保持 fail-closed，覆盖、停止、替换、卸载和数据迁移只能作为明确批准的管理员/UAC 生命周期操作执行。
+默认在当前 Windows 11 x86_64 设备验收。按[原生验收计划](../acceptance/installed-product-windows-native-acceptance-plan.md)执行只读预检，将候选源码和包摘要、现有安装与版本、SCM 服务、端口、数据根和权限状态记入 `current-device-preflight.json`。其他符合平台要求的可控主机也可沿用此流程。
+
+正式候选完成签名和链验证后，按设备状态选择首装或已有实例的升级、恢复流程。首装要求固定根缺失或为空且 ACL 符合约定、四项服务均未注册且产品端口可用。涉及现有实例的停服、替换、卸载或数据迁移按已授权的目标和范围执行，系统操作使用管理员/UAC 会话。验证安装路径、服务账户、ACL、Product URL、端口冲突、错误 OS、损坏包拒绝和卸载清理，并记录包和签名摘要、manifest、OS、CPU、安装时间和服务版本。
 
 退出门是 IP01 的正式安装证据，release_ready 与系统验签结果一致。
 
