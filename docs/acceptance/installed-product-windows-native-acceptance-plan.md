@@ -8,6 +8,16 @@
 
 本机预检是所有原生验收的唯一环境绑定。当前设备已有固定根或服务时，验收必须记录 installation id、active release、服务 image、数据根和待处理 operation，再进入受管升级或恢复流程。首装前置不满足时，预检只产生阻断证据，不能把旧安装或开发服务计为新候选通过。
 
+预检入口固定为只读脚本，候选路径和回执输出必须来自同一次 release attempt：
+
+```powershell
+pwsh -NoLogo -NoProfile -NonInteractive -File tools/current-device-preflight.ps1 `
+  -Candidate (Resolve-Path target/product-bundles/<candidate>-pipeline/pipeline-receipt.json) `
+  -Out (Join-Path (Resolve-Path target/product-closure-current).Path current-device-preflight.json)
+```
+
+脚本只写 `-Out` 指定的证据目录。它不调用安装器、不停止或启动 SCM、不修改固定根或产品数据，也不读取口令、cookie、bootstrap proof、Provider key 或脑数据正文。受保护的 manifest、active release 和 ACL 在非管理员会话下必须保留 `UNVERIFIABLE`，不能用服务名、HTTP 200 或旧 receipt 推断安装后通过。
+
 根据预检选择后续操作。
 
 - **首装**。在 `C:\Program Files\ForMe` 和 `C:\ProgramData\ForMe` 均缺失或为空且已有目录 ACL 符合约定、四项固定服务均未注册、端口 18765 可用时，按已确认的候选摘要与授权范围，通过管理员/UAC 运行安装器。
