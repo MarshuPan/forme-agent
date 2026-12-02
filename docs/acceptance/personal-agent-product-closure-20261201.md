@@ -129,3 +129,11 @@
 当前设备只读预检位于 `target/product-closure-final-adb83a47-release/current-device-preflight.json`。固定根和四个服务属于旧安装，Host/Web 运行中，Brain/updater 停止，Product URL 返回 200，首装前置为 `BLOCKED_EXISTING_FIXED_INSTALLATION`。本轮没有安装、停服、覆盖目录、卸载或迁移数据。浏览器只观察到登录页，没有 Owner 工作台或 BrainReady 证据。管理员/UAC 运行 managed C24 runner 的请求被取消，D/C24 仍没有当前源码的 live 配置证据。
 
 当前产品闭合回执为 P0 `BLOCKED`、P1–P3 `BLOCKED`、P4 `NOT_RUN`。P0 的唯一阻断是 `core-brain-d-artifacts/product-golden.json` 与当前源码来源不匹配，且闭合清单引用因此失效；没有用旧 C24 或组件门提升状态。正式发布证书、当前 Owner 会话、真实 Provider profile、BrainReady 和安装后 IP01–IP24 仍待在当前设备上取得 L3 证据。
+
+## 2026-12-03 当前源码复核（b0cb6029d213f549f2bb3ec0ca6e2000e28dc455）
+
+本轮修复了 `forme-execution` legacy recovery 文件的质量门超限，将生产文件拆为 464 行实现和 221 行测试模块，保持 public API、事件语义和恢复绑定不变。`cargo fmt --all -- --check`、`cargo check -p forme-execution --lib`、`cargo test -p forme-execution --lib`（184 passed、1 ignored）、strict clippy、`py -3 tools/code-quality.py` 和 `bash tools/compliance-doctor.sh` 均通过。
+
+当前源码 A、B、C 波逐名证据已重新采集并通过独立校验，D runtime-only 也通过。当前 D 产品工件由本机缺少 `FORME_MODEL_*` 配置的 live runner 重新生成，分类为 `Unavailable/Unverifiable`，不计为 C24 通过。四波 manifest 和汇总清单已按当前源码重建，`tools/core_brain_evidence.py --verify` 返回 `Unverifiable`，原因仅为 D/C24 缺少真实 Provider 证据。
+
+当前设备仍按既有预检结果处理。旧固定根和服务没有被覆盖，服务停止、安装、卸载、迁移和 Provider 配置均未执行。正式签名信任、Owner 认领、BrainReady、真实 Provider、历史档案 reader 及 IP01–IP24 L3 证据仍是产品闭合阻断项。新的 Windows candidate、M5 current-tree receipt 和 core audit 只在生成后写入对应 `target` attempt，并以其自身 source commit 和 digest 为准。

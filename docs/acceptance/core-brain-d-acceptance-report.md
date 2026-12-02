@@ -144,3 +144,7 @@ core release receipt 为 `sha256:ad82603edab268efef0bf7b712738ae11201b60a1c57c01
 ## 10. 产品化分支的 current-tree core audit（2026-10-27）
 
 文档与四波工件提交后，干净 `shu/installed-product@5375d9d` 上运行 `py -3 tools/core_brain_release_audit.py --root C:\code\forme --output <ignored-output>`，9 项检查全部 PASS；独立 `--verify` 返回 `0`。当前 core receipt 为 `sha256:89294813276b54e6b161f67e8535e6cee35f0e3d8654e1e12670644d55c6de99`。该 receipt 已替换 acceptance 当前文件，旧 receipt 仍由 Git 历史保留；M5 receipt 与完整 Final 作为独立发布门记录于 `m5-acceptance-report.md`。此项不把 core audit 单独提升为完整 Final，也不改变安装/IP01–IP24 的独立边界。
+
+## 11. 当前源码复核（2026-12-03）
+
+当前源码 `b0cb6029d213f549f2bb3ec0ca6e2000e28dc455` 的 D runtime-only 逐名场景通过，C24 live runner 因本机缺少 `FORME_MODEL_*` 配置返回 `Unavailable/Unverifiable`，退出码 2。当前 D 工件已替换为该源码的 unavailable receipt，避免继续引用旧 source 的产品 golden。core release audit 和产品 P0 因此保持阻断，历史 LiveConfigured 回执不参与当前验收。

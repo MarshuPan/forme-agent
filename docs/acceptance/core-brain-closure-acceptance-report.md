@@ -77,3 +77,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/verify-core-brain-clos
 四波工件与汇总清单已回填；`tools/core_brain_evidence.py --verify --require-pass` 返回 `0`，总清单 digest 为 `sha256:167c669b575333237064321304e8cb90c262bba346df9ad504f3fedc7f761e69`。A/B/C 保持 `ControlledRuntime`，D 为 `LiveConfigured`，不混淆等级。运行日志在本地 `target/installed-file-worker-evidence/closure-da0d686-{a,b,c,d}.log`，秘密未导出。
 
 当前提交已完成 clean-tree core release audit：9 项检查全部 PASS，core receipt 为 `sha256:89294813276b54e6b161f67e8535e6cee35f0e3d8654e1e12670644d55c6de99`，独立 `--verify` 返回 `0`。M5 receipt 与完整 Final 是独立发布门，具体状态以 `m5-acceptance-report.md` 的当前记录为准；core audit 单独不提升为完整 Final。原生开发安装已恢复到 Host/Web 运行与未认领初始化页面，但 Brain/真实 provider/worker 与 IP01–IP24 继续独立验收，不据源码门推断。
+
+## 7. 当前源码复核（2026-12-03）
+
+当前源码为 `b0cb6029d213f549f2bb3ec0ca6e2000e28dc455`。A、B、C 波已重新执行并独立验证，D runtime-only 逐名场景通过。legacy recovery 质量修复后的 `forme-execution` 生产文件已拆分，仓库质量、格式、focused execution tests、strict clippy 和 compliance doctor 均通过。
+
+当前 D 产品工件由 `forme-core-brain-d-golden --live` 在缺少可用 `FORME_MODEL_*` 配置时生成，结果为 `Unavailable/Unverifiable`，退出码 2。四波 manifest 已按当前源码重建，独立汇总校验结果为 `Unverifiable`。历史 `LiveConfigured` C24、旧 core receipt 和旧 Final 仍只代表各自历史源码输入，不能关闭当前 core release audit 或产品 P0。
