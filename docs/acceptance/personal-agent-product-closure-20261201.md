@@ -2,7 +2,19 @@
 
 日期为 2026-12-01。本台账按 `docs/prd/27-personal-agent-product-closure-program.md` 记录当前树的可审计事实。状态只取 `PASS`、`FAIL`、`UNVERIFIABLE`、`NOT_RUN` 和 `BLOCKED`。旧 receipt、组件测试和开发服务不提升产品阶段状态。
 
-## 当前源码和产品候选
+## 2026-12-03 当前设备上的候选 d7b96597
+
+Windows 原生验收使用当前 Windows 11 x86_64 设备。[原生验收计划](installed-product-windows-native-acceptance-plan.md)给出可重复执行的预检命令及已认领实例的升级路径。
+
+| 检查 | 本次结果 | 本机证据 |
+| --- | --- | --- |
+| 候选打包 | `d7b965974c791378a352043c9f60f1ef2adb05c0` 的 release 流水线通过，M5 通过。安装包采用本机开发证书，SHA-256 为 `053bae83b808e766138be3fa512346a26b2b5ae65b247fdca0317b8d8f313f5f` | `target/product-bundles/windows-d7b965974c79-b29961c7a028-pipeline/pipeline-receipt.json` |
+| 本机预检 | 已有固定目录与四个 SCM 服务，Host/Web 运行，Brain/updater 停止。首装前置为 `BLOCKED_EXISTING_FIXED_INSTALLATION`。下一项为从受保护 Host 核对安装身份、活动版本与待处理操作 | `target/product-closure-d7b96597-local/current-device-preflight.json` |
+| 产品阶段 | P0–P3 `BLOCKED`，P4 `NOT_RUN`。Core 审计报告 C24 真实 Provider 证据不可验证及四波证据清单失效。候选安装、BrainReady 与 IP01–IP24 L3 仍待执行 | `target/product-closure-d7b96597-local/product-closure-receipt.json`、`target/core-audit-d7b96597/` |
+
+后续各节保留相应日期与源码提交的历史记录。
+
+## 2026-12-01 源码和产品候选
 
 | 项目 | 当前值 |
 | --- | --- |
