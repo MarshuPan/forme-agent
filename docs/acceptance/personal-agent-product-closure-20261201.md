@@ -118,4 +118,4 @@
 
 统一工作流现在固定为以下链路。功能更新后先运行 `py -3 tools/build_resources.py check`，再运行 `py -3 packaging/package_windows.py` 生成 fast candidate。需要 release candidate 时使用仓库外的 `--release-config` 和显式版本，入口会执行 M5、signed release、离线验签和 Authenticode。最后将 candidate、fresh M5 artifact set、core receipt 和当前 source commit 一起传给 `py -3 tools/product_closure.py`。该编排器只会把当前 HEAD 的 P0 证据标为 PASS，安装后 L3 缺失时保持 P1–P3 BLOCKED，并将 P4 标为 NOT_RUN。
 
-下一次继续产品验收需要隔离的 Windows 11 验收机或明确批准的旧安装恢复操作、管理员安装会话、正式发布证书与独立信任根、Owner 认领、真实 Provider profile 和 BrainReady。现有组件测试、旧安装服务和本机开发签名不能代替这些 L3 条件。
+下一次继续产品验收在当前设备完成管理员/UAC 会话。若固定根或服务与候选冲突，先执行明确批准的旧安装恢复或替换，并保存 preflight、回退和数据留存证据；不因当前设备已有安装而自动停止服务、覆盖目录或迁移数据。正式发布证书与独立信任根、Owner 认领、真实 Provider profile 和 BrainReady 仍是后续 L3 门。现有组件测试、旧安装服务和本机开发签名不能代替这些条件。
