@@ -1,10 +1,12 @@
 # Windows 安装候选的原生验收执行边界
 
-状态：执行计划，当前设备为默认验收环境，也允许使用其他可控 Windows 主机。2026-10-27 已按 owner 批准执行一次本机开发安装及一次限定恢复；安装已产生受保护目录和四个 SCM 注册，Host 启动失败后保留现场，不是 IP PASS 报告。实测与失败边界见[本机安装报告](installed-product-windows-native-install-20261027.md)。承接 requirements/18 与当前安装候选报告。候选必须先核对准确路径、SHA-256、六程序清单和编译回执，不能用旧候选覆盖新代码。
+状态：执行计划，本阶段固定使用当前 Windows 11 x86_64 设备验收，不建立或切换到隔离验证机。2026-10-27 已按 owner 批准执行一次本机开发安装及一次限定恢复；安装已产生受保护目录和四个 SCM 注册，Host 启动失败后保留现场，不是 IP PASS 报告。实测与失败边界见[本机安装报告](installed-product-windows-native-install-20261027.md)。承接 requirements/18 与当前安装候选报告。候选必须先核对准确路径、SHA-256、六程序清单和编译回执，不能用旧候选覆盖新代码。
 
 ## 1. 当前设备预检与需要另行批准的本机操作
 
 每个候选先在当前设备执行只读预检，将结果写入本次闭合回执所在目录的 `current-device-preflight.json`。记录候选源码提交、包摘要、现有安装与 active release、四项服务的注册 image 和状态、监听端口、Product URL、固定根及当前权限。受保护字段无法读取时记为 `UNVERIFIABLE`。例如，候选 `c85e194e` 的本机记录位于 `target/product-closure-final-c85e194-release/current-device-preflight.json`。
+
+本机预检是所有原生验收的唯一环境绑定。当前设备已有固定根或服务时，验收必须记录 installation id、active release、服务 image、数据根和待处理 operation，再进入受管升级或恢复流程。首装前置不满足时，预检只产生阻断证据，不能把旧安装或开发服务计为新候选通过。
 
 根据预检选择后续操作。
 

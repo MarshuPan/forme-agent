@@ -78,7 +78,7 @@
 | 阶段 | 入场条件 | 工作重点 | 退出条件 | 退出前禁止宣称 |
 |---|---|---|---|---|
 | P0 | 当前 HEAD 可读 | 当前树、资源、质量门和 receipt 收口 | 当前 HEAD 的 release evidence 可重现 | 不能宣称产品源码已发布 |
-| P1 | P0 通过、可控 Windows test host | Windows 安装、SCM、认领、配置、BrainReady、真实 Provider | IP01–IP09 取得 L3 证据 | 不能宣称完整 BrainReady 或全链路 |
+| P1 | P0 通过、当前 Windows 11 设备可控 | Windows 安装、SCM、认领、配置、BrainReady、真实 Provider | IP01–IP09 取得 L3 证据 | 不能宣称完整 BrainReady 或全链路 |
 | P2 | P1 通过、signed release | worker、helper、数据密钥、备份恢复、升级回滚 | IP10–IP16 和 Unknown 反向场景通过 | 不能宣称完整产品回归 |
 | P3 | BrainReady 和真实 Provider | 正式浏览器工作台和完整产品链 | IP17–IP23 取得 L3 证据 | 不能宣称 IP24 |
 | P4 | P1–P3 全部通过 | IP24 全链路和发布 | 正式包完成安装到回滚的完整回归 | 不能宣称长期价值已证明 |
@@ -115,7 +115,7 @@ P0–P4 是当前阶段的强制路径。P5 不修改 IP01–IP24 的语义。
 
 ### 6.1 安装和信任
 
-默认在当前 Windows 11 x86_64 设备验收。按[原生验收计划](../acceptance/installed-product-windows-native-acceptance-plan.md)执行只读预检，将候选源码和包摘要、现有安装与版本、SCM 服务、端口、数据根和权限状态记入 `current-device-preflight.json`。其他符合平台要求的可控主机也可沿用此流程。
+本阶段固定在当前 Windows 11 x86_64 设备验收。按[原生验收计划](../acceptance/installed-product-windows-native-acceptance-plan.md)执行只读预检，将候选源码和包摘要、现有安装与版本、SCM 服务、端口、数据根和权限状态记入 `current-device-preflight.json`。本阶段不建立或切换到隔离验证机，当前设备的既有安装按受管升级或恢复流程处理。
 
 正式候选完成签名和链验证后，按设备状态选择首装或已有实例的升级、恢复流程。首装要求固定根缺失或为空且 ACL 符合约定、四项服务均未注册且产品端口可用。涉及现有实例的停服、替换、卸载或数据迁移按已授权的目标和范围执行，系统操作使用管理员/UAC 会话。验证安装路径、服务账户、ACL、Product URL、端口冲突、错误 OS、损坏包拒绝和卸载清理，并记录包和签名摘要、manifest、OS、CPU、安装时间和服务版本。
 
@@ -231,7 +231,7 @@ Windows 首发通过后，Linux 和 macOS 分别建立独立的安装包、签�
 1. 生成源码和依赖摘要。
 2. 运行质量、合规、core、M5 和产品审计。
 3. 构建并签名 release bundle。
-4. 在已完成 preflight 绑定的当前设备或其他可控 Windows 主机执行 IP01–IP13。
+4. 在已完成 preflight 绑定的当前 Windows 11 设备执行 IP01–IP13。
 5. 取得 owner 对精确 candidate digest 的确认。
 6. 执行排空、备份、切换、健康探测和 IP14。
 7. 执行对话、工具、审批、项目、认知、重启和 IP17–IP23。
