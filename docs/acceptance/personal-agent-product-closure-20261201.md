@@ -119,3 +119,13 @@
 统一工作流现在固定为以下链路。功能更新后先运行 `py -3 tools/build_resources.py check`，再运行 `py -3 packaging/package_windows.py` 生成 fast candidate。需要 release candidate 时使用仓库外的 `--release-config` 和显式版本，入口会执行 M5、signed release、离线验签和 Authenticode。最后将 candidate、fresh M5 artifact set、core receipt 和当前 source commit 一起传给 `py -3 tools/product_closure.py`。该编排器只会把当前 HEAD 的 P0 证据标为 PASS，安装后 L3 缺失时保持 P1–P3 BLOCKED，并将 P4 标为 NOT_RUN。
 
 下一次继续产品验收在当前设备完成管理员/UAC 会话。若固定根或服务与候选冲突，先执行明确批准的旧安装恢复或替换，并保存 preflight、回退和数据留存证据；不因当前设备已有安装而自动停止服务、覆盖目录或迁移数据。正式发布证书与独立信任根、Owner 认领、真实 Provider profile 和 BrainReady 仍是后续 L3 门。现有组件测试、旧安装服务和本机开发签名不能代替这些条件。
+
+## 2026-12-03 当前设备候选与闭合结果
+
+当前源码提交为 `adb83a4796d51b39c62978299d126dbfea89199d`。依赖锁已将被撤回的 `pin-project-lite 0.2.17` 更新为 `0.2.19`，M5 审计、S1–S99、18-crate 图、97 EventKinds 前缀和统一发布流水线均通过。P2 legacy recovery 还补充了 evidence cache、journal checkpoint、review time 和 committed replay 的完整绑定，`forme-execution` 全库为 184 passed、1 ignored。
+
+当前 Windows x64 本机开发候选位于 `target/product-bundles/windows-adb83a4796d5-e691f2990c46-pipeline/`。pipeline 状态为 `pass`，release digest 为 `sha256:7fc408e9aad7c19a1e54c7a16db6bf669f4309014fda2f0a7ea8fa1cc40d7d6d`，签名安装包 SHA-256 为 `sha256:76bb0f05beccc8c0e5bf75b341a52a57fd3decf060da7c0c825abe4ec62fda6a`。Authenticode 为 `Valid`，证书仍是本机开发证书，正式发布信任没有配置。
+
+当前设备只读预检位于 `target/product-closure-final-adb83a47-release/current-device-preflight.json`。固定根和四个服务属于旧安装，Host/Web 运行中，Brain/updater 停止，Product URL 返回 200，首装前置为 `BLOCKED_EXISTING_FIXED_INSTALLATION`。本轮没有安装、停服、覆盖目录、卸载或迁移数据。浏览器只观察到登录页，没有 Owner 工作台或 BrainReady 证据。管理员/UAC 运行 managed C24 runner 的请求被取消，D/C24 仍没有当前源码的 live 配置证据。
+
+当前产品闭合回执为 P0 `BLOCKED`、P1–P3 `BLOCKED`、P4 `NOT_RUN`。P0 的唯一阻断是 `core-brain-d-artifacts/product-golden.json` 与当前源码来源不匹配，且闭合清单引用因此失效；没有用旧 C24 或组件门提升状态。正式发布证书、当前 Owner 会话、真实 Provider profile、BrainReady 和安装后 IP01–IP24 仍待在当前设备上取得 L3 证据。
