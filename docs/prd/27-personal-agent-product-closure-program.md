@@ -30,7 +30,7 @@
 - BrainReady、真实 Provider、安装后 worker/helper、升级恢复和完整浏览器工作台没有完整联合证据。
 - Windows release candidate 可能仍为 release_ready=false，正式信任和原生安装必须重新取证。
 - IP01–IP24 尚无完整联合 PASS 报告。
-- legacy recovery review 已接入 Host-only evidence collector seam 和 opaque digest 绑定的 Apply/verify 路由。默认运行时仍使用 fail-closed Unavailable collector，真实历史档案 reader、source baseline 验证和 L3 证据尚未完成。
+- legacy recovery review 已按 PI 的独立历史审查协议接入独立产品 DTO/domain/facts、journal schema 3 和 reader/updater floor 3，要求完整原 journal、历史档案、代码审计、服务/程序/配置/worker 连续性、独立签名的管理修复和当前独占检查。缺项为 Unverifiable，确定冲突为 Rejected，只有完整 Verified 才能成为新的 owner 决定输入；实际原生 collector 未完成时不产生 Verified。
 - 模型传输以完整响应为主。streaming、内容 parts、本地模型运行时和 provider-native adapter 需要独立协议与验收。
 - 当前工作树和历史 receipt 可能绑定不同源码。所有历史证据必须与当前 HEAD 重新对账。
 
@@ -145,9 +145,10 @@ P0–P4 是当前阶段的强制路径。P5 不修改 IP01–IP24 的语义。
 
 ## 7. P2 运行和恢复硬化
 
-### 7.1 Host evidence 和 legacy recovery
+### 7.1 历史安装审查和 legacy recovery
 
-trusted Host evidence collector 通过现有 journal seam 生成 evidence，并在 Host 内绑定 installation binding、active release、schema、service state、operation、worker 和 source baseline。当前已接入只读 evidence/review/verify seam，默认 collector 返回不可用并保持 fail closed。Web 只提交 owner 对精确 evidence digest 的裁决，不能提交 evidence、路径、owner、服务状态或验证结果。
+缺基线旧安装的历史审查使用独立产品 DTO/domain/facts，按精确历史审查协议 §6–9 校验八类证据。历史裁决使用 envelope schema 3，reader/updater floor 为 3，旧 v1/v2 reader 拒绝新事实；浏览器不能自报材料、路径、公钥或验证成功。
+完整原 journal、历史档案、代码审计、服务/程序/配置/worker 连续性、独立签名的管理修复和当前独占检查缺一项即不形成可执行决定；缺项保持 Unverifiable，确定冲突为 Rejected，实际原生 collector 未完成时不产生 Verified。
 
 AbortBeforeSwitch、RecoveryRequired、Committed、Aborted 和 Unknown 使用独立状态和 receipt。恢复协议不得自动启动 Brain、自动切换 release、自动重试外部动作或删除原件。
 
@@ -284,8 +285,8 @@ P1–P4 清单：
 - [ ] 完成 claim、账号、配置、ack、BrainReady。
 - [ ] 完成真实 Provider 对话、工具审批、worker、helper、artifact、项目、Inbox 和认知。
 - [ ] 完成重启、崩溃、备份、恢复、升级、回滚、卸载和 IP24。
-- [x] 接入 Host-only evidence collector seam 和 opaque digest 绑定的 legacy recovery 路由。
-- [ ] 配置真实历史档案 reader，取得 Verified evidence 和 legacy review 的 L3 安装证据。
+- [x] 接入 PI 侧独立历史审查 DTO、domain、facts、review/{id}/operations/verify 路由和 fail-closed Host 入口。
+- [ ] 在真实安装上完成八类历史证据、reader/updater 3/3、签名管理修复和当前独占检查，取得 Verified evidence 与 legacy review 的 L3 安装证据。
 - [ ] 完成 Unknown、RecoveryRequired、AbortBeforeSwitch 和回滚矩阵。
 
 P5 清单：
