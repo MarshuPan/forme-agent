@@ -8,7 +8,8 @@ use sha2::{Digest, Sha256};
 use url::Url;
 
 use super::{
-    storage, ConfigState, ProductConfigStore, SnapshotRef, MAX_CONFIG_BYTES, MAX_STATE_BYTES,
+    journal::SnapshotRef, storage, ConfigState, ProductConfigStore, MAX_CONFIG_BYTES,
+    MAX_STATE_BYTES,
 };
 use storage::invalid;
 

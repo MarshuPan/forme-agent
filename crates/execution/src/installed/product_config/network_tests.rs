@@ -1,5 +1,6 @@
 //! Network projection and LAN maintenance evidence without touching a real firewall.
 use super::{
+    journal::Intent,
     tests::{fixture, patch},
     *,
 };

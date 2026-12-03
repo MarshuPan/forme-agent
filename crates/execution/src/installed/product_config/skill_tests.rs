@@ -1,5 +1,6 @@
 //! Managed skills use the existing durable configuration CAS, never a second registry.
 use super::{
+    journal::Intent,
     tests::{fixture, patch},
     *,
 };

@@ -1,4 +1,4 @@
-use super::*;
+use super::{journal::Intent, *};
 use ed25519_dalek::SigningKey;
 use std::fs;
 mod bootstrap;

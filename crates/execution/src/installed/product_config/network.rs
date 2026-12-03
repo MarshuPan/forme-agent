@@ -1,4 +1,5 @@
 //! Staged versus published Web exposure under the configuration writer lock.
+use super::journal::Intent;
 use super::*;
 use rustls_pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer};
 use zeroize::Zeroizing;

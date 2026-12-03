@@ -1,5 +1,6 @@
 //! Configuration preferences share the durable CAS and publication boundary.
 use super::{
+    journal::Intent,
     tests::{fixture, patch},
     *,
 };
