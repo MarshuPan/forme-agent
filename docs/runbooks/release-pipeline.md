@@ -132,9 +132,11 @@ py -3 tools/product_closure.py `
 
 正式候选在同一次 `verify-m5.ps1` 通过独立验证和仓库回执比对后，把生成的审计回执保存在该候选的 `m5-current/`。闭合命令会从当前源码的正式候选自动读取这份回执，再执行 `m5_release_audit.py --compare`。使用 fast 候选时可用 `--m5-current` 指定单独从本次源码生成的审计目录。
 
-`--installed-evidence` 只接受 `artifact_type=forme-installed-product-l3`、`schema_version=1` 的结构化回执。回执必须绑定当前 source commit、release digest、installation id、owner、真实 provider profile 和各阶段完整 IP 集合。P1、P2、P3、P4 分别需要 IP01–09、IP10–16、IP17–23、IP24。任意字段缺失时阶段保持 `BLOCKED` 或 `NOT_RUN`。
+`--installed-evidence` 只接受 `artifact_type=forme-installed-product-l3`、`schema_version=1` 的结构化回执，并且必须同时传入 `inspect_candidate` 已判定为 `PASS` 的正式候选。回执顶层的 `release_id`、`release_digest` 和 `source_commit` 必须与该候选一致。回执还必须包含 `installation_binding` 对象，字段固定为 `schema_version`、`installation_id`、`release_id`、`release_digest`、`source_commit` 和 `binding_digest`。前五个字段分别绑定回执同名字段，`binding_digest` 是对该对象正文（排除 `binding_digest` 自身）的规范化 SHA-256 摘要。
 
-回执的 `receipt_digest` 是对整个规范化 JSON 正文的 SHA-256 摘要，计算时排除 `receipt_digest` 自身。验证器会重新计算该摘要并拒绝正文被修改的回执。生成器必须在填充全部顶层字段和阶段 IP 集合后再计算摘要。
+每个阶段行必须绑定当前 `source_commit`、`release_id`、`release_digest`、`installation_id`，并列出完整 IP 集合。P1、P2、P3、P4 分别需要 IP01–09、IP10–16、IP17–23、IP24。每个 IP 都要有独立的文件证据对象，推荐放入阶段行的 `evidence_files` 数组。每项字段固定为 `path`、`bytes`、`sha256`、`ip_id`。`path` 必须是相对 L3 receipt 所在目录的普通文件路径，不能是绝对路径、链接、目录或包含 `..` 的路径。验证器会核对文件大小和 SHA-256，并要求 `ip_id` 与阶段 IP 集合一一对应。单 IP 阶段也可以使用同样字段的 `evidence_file` 对象。
+
+回执的 `receipt_digest` 是对整个规范化 JSON 正文的 SHA-256 摘要，计算时排除 `receipt_digest` 自身。验证器会重新计算该摘要并拒绝正文被修改的回执。生成器必须在填充全部顶层字段、安装绑定、阶段 IP 集合和每个 IP 的文件证据后再计算摘要。
 
 回执保存在 `product-closure-receipt.json`，命令日志在同目录的 `logs/`。缺少安装后真实证据时，P1–P3 会保持 `BLOCKED`，P4 会保持 `NOT_RUN`。组件门、旧 receipt、开发服务、截图和 unsigned 候选不会被提升为产品通过。安装、Owner 认领、Provider 配置、BrainReady、服务切换和 IP01–IP24 仍按产品闭合程序单独执行。
 

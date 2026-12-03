@@ -78,7 +78,7 @@ py -3 tools/product_closure.py `
   --out $runDir
 ```
 
-闭合工具按 source commit、release digest、installation id 和 IP 集合验证回执。缺少安装后真实证据时，P1–P3 保持 `BLOCKED`，P4 保持 `NOT_RUN`。设备策略本身不提升阶段状态。
+闭合工具要求安装后回执绑定一个已判定 `PASS` 的正式候选，并按 source commit、release id、release digest、installation id 和 IP 集合验证回执。回执的 `installation_binding` 必须包含 schema version、installation id、release id、release digest、source commit 和可重算的 binding digest。每个 IP 行还要提供独立 `evidence_file`，其中包含相对 receipt 目录的 path、bytes、sha256 和 ip_id。验证器会拒绝缺失、链接、目录、越界路径或摘要不一致的文件。缺少安装后真实证据时，P1–P3 保持 `BLOCKED`，P4 保持 `NOT_RUN`。设备策略本身不提升阶段状态。
 
 ## 5. 现场保护
 
