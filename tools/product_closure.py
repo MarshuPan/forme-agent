@@ -16,6 +16,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import stat
 import subprocess
 import sys
 from typing import Any
@@ -130,6 +131,33 @@ def _source_matches(source: object, head: str) -> bool:
     )
 
 
+def _receipt_file(root: Path, relative: str) -> Path:
+    relative_path = Path(relative) if isinstance(relative, str) else None
+    if (
+        relative_path is None
+        or relative_path.is_absolute()
+        or "\\" in relative
+        or any(part in ("", ".", "..") for part in relative_path.parts)
+    ):
+        raise ValueError("candidate artifact path is invalid")
+    path = root / relative
+    if path.resolve(strict=True) != path or not path.is_file():
+        raise ValueError("candidate artifact is missing or linked")
+    return path
+
+
+def _step_pass(steps: object, step_id: str) -> bool:
+    return isinstance(steps, list) and any(
+        isinstance(step, dict) and step.get("id") == step_id and step.get("status") == "pass"
+        for step in steps
+    )
+
+
+def _sha256_file(path: Path) -> str:
+    with path.open("rb") as stream:
+        return "sha256:" + hashlib.file_digest(stream, "sha256").hexdigest()
+
+
 def inspect_candidate(path: Path, head: str) -> dict[str, Any]:
     result: dict[str, Any] = {
         "path": path.relative_to(REPO).as_posix() if path.is_relative_to(REPO) else str(path),
@@ -139,6 +167,7 @@ def inspect_candidate(path: Path, head: str) -> dict[str, Any]:
         "product_acceptance": "unknown",
     }
     try:
+        path = path.resolve(strict=True)
         value = _read_json(path)
         if not isinstance(value, dict):
             raise ValueError("receipt is not an object")
@@ -152,31 +181,67 @@ def inspect_candidate(path: Path, head: str) -> dict[str, Any]:
                 "source_matches_head": _source_matches(source, head),
                 "native_installation": value.get("native_installation", "unknown"),
                 "product_acceptance": value.get("product_acceptance", "unknown"),
+                "release_id": value.get("release_id"),
+                "release_digest": None,
+                "installer_sha256": None,
             }
         )
         steps = value.get("steps")
         artifacts = value.get("artifacts")
-        if (
+        artifact_paths: dict[str, object] = {}
+        if isinstance(artifacts, list):
+            for item in artifacts:
+                if not isinstance(item, dict) or not isinstance(item.get("kind"), str) or item["kind"] in artifact_paths:
+                    raise ValueError("candidate artifact list is invalid")
+                artifact_paths[item["kind"]] = item.get("path")
+        required_steps = ("signed-release", "verify-signed-release", "authenticode")
+        release_candidate = (
             value.get("status") == "pass"
+            and value.get("profile") == "release"
+            and value.get("release_artifact_ready") is True
             and value.get("dirty_before") is False
             and value.get("dirty_after") is False
             and result["source_matches_head"]
-        ):
-            result["status"] = STATUS_PASS
-            result["detail"] = "candidate pipeline passed from a clean tree and is bound to the current HEAD"
+            and source == value.get("source_commit_after") == head
+            and all(_step_pass(steps, step_id) for step_id in required_steps)
+            and artifact_paths.get("signed-release") == "signed-release"
+            and isinstance(artifact_paths.get("authenticode-installer"), str)
+            and re.fullmatch(r"windows/[A-Za-z0-9][A-Za-z0-9._-]*\.signed\.exe", artifact_paths["authenticode-installer"]) is not None
+        )
+        if release_candidate:
+            signed = _read_json(_receipt_file(path.parent, "signed-release/signing-receipt.json"))
+            installer_path = _receipt_file(path.parent, artifact_paths["authenticode-installer"])
+            native = _read_json(_receipt_file(path.parent, artifact_paths["authenticode-installer"] + ".signing-receipt.json"))
+            release_digest = signed.get("release_digest")
+            release_id = signed.get("release_id")
+            signed_package = native.get("signed_package")
+            if (
+                not isinstance(release_id, str) or not release_id
+                or release_id != value.get("release_id")
+                or not isinstance(release_digest, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", release_digest)
+                or native.get("signature_type") != "Authenticode"
+                or native.get("signature_status") != "Valid"
+                or native.get("trust_status") != "trusted"
+                or not isinstance(signed_package, dict)
+                or signed_package.get("name") != installer_path.name
+                or signed_package.get("sha256") != _sha256_file(installer_path)
+            ):
+                raise ValueError("signed release or Authenticode evidence is invalid")
+            result.update(
+                {
+                    "status": STATUS_PASS,
+                    "detail": "formal release candidate passed signed artifact and current-tree binding checks",
+                    "release_id": release_id,
+                    "release_digest": release_digest,
+                    "installer_sha256": signed_package["sha256"],
+                    "installer_path": artifact_paths["authenticode-installer"],
+                    "authenticode_trust_status": native["trust_status"],
+                    "certificate_thumbprint": native.get("certificate", {}).get("thumbprint"),
+                }
+            )
         else:
-            result["detail"] = "candidate is missing, failed, dirty, or bound to a different source commit"
-        if (
-            value.get("status") == "pass"
-            and value.get("profile") == "release"
-            and source == head == value.get("source_commit_after")
-            and value.get("dirty_before") is False and value.get("dirty_after") is False
-            and isinstance(steps, list)
-            and any(isinstance(step, dict) and step.get("id") == "verify-m5" and step.get("status") == "pass"
-                    for step in steps)
-            and isinstance(artifacts, list)
-            and {"kind": "m5-current", "path": "m5-current"} in artifacts
-        ):
+            result["detail"] = "candidate is missing a clean formal release, signed artifacts, or current source binding"
+        if release_candidate and _step_pass(steps, "verify-m5") and artifact_paths.get("m5-current") == "m5-current":
             result["m5_current"] = "m5-current"
     except (OSError, ValueError, TypeError, json.JSONDecodeError) as error:
         result["detail"] = f"candidate receipt unavailable or invalid: {error}"
@@ -194,10 +259,11 @@ def build_stages(
     core_ok: bool,
     candidate: dict[str, Any] | None,
     installed: dict[str, Any] | None,
+    tree_clean: bool = True,
 ) -> tuple[dict[str, dict[str, Any]], list[str]]:
     required: list[str] = []
     candidate_ok = bool(candidate and candidate.get("status") == STATUS_PASS)
-    p0_ok = resource_ok and m5_ok and core_ok and candidate_ok
+    p0_ok = resource_ok and m5_ok and core_ok and candidate_ok and tree_clean
     if not resource_ok:
         required.append("available build space")
     if not m5_ok:
@@ -206,6 +272,8 @@ def build_stages(
         required.append("current-tree core/C24 receipt")
     if not candidate_ok:
         required.append("candidate bound to current HEAD")
+    if not tree_clean:
+        required.append("clean current tree")
     stages = {
         "P0": _stage(
             STATUS_PASS if p0_ok else STATUS_BLOCKED,
@@ -215,16 +283,17 @@ def build_stages(
     }
 
     l3_stages = installed.get("stages", {}) if isinstance(installed, dict) else {}
-    for name in ("P1", "P2", "P3"):
+    for name, prerequisite in (("P1", "P0"), ("P2", "P1"), ("P3", "P2")):
         row = l3_stages.get(name)
-        if isinstance(row, dict) and row.get("status") == STATUS_PASS and row.get("evidence_level") == "L3":
-            stages[name] = _stage(STATUS_PASS, "installed-product L3 evidence supplied")
+        missing = []
+        if stages[prerequisite]["status"] != STATUS_PASS:
+            missing.append(f"{prerequisite} PASS")
+        if not (isinstance(row, dict) and row.get("status") == STATUS_PASS and row.get("evidence_level") == "L3"):
+            missing.append(f"{name} L3 receipt")
+        if missing:
+            stages[name] = _stage(STATUS_BLOCKED, "stage prerequisites or installed L3 evidence are incomplete", missing)
         else:
-            stages[name] = _stage(
-                STATUS_BLOCKED,
-                "installed-product L3 evidence is missing or does not pass the required level",
-                [f"{name} L3 receipt"],
-            )
+            stages[name] = _stage(STATUS_PASS, "installed-product L3 evidence supplied")
 
     if all(stages[name]["status"] == STATUS_PASS for name in ("P1", "P2", "P3")):
         row = l3_stages.get("P4")
@@ -242,78 +311,40 @@ def build_stages(
     return stages, all_required
 
 
-EXPECTED_IPS = {
-    "P1": {f"IP{number:02d}" for number in range(1, 10)},
-    "P2": {f"IP{number:02d}" for number in range(10, 17)},
-    "P3": {f"IP{number:02d}" for number in range(17, 24)},
-    "P4": {"IP24"},
-}
+try:
+    from tools.product_closure_evidence import (
+        EXPECTED_IPS,
+        _installation_binding_digest,
+        _installed_evidence_digest,
+        inspect_installed_evidence,
+    )
+except ModuleNotFoundError:
+    from product_closure_evidence import (
+        EXPECTED_IPS,
+        _installation_binding_digest,
+        _installed_evidence_digest,
+        inspect_installed_evidence,
+    )
 
 
-def _installed_evidence_digest(value: dict[str, Any]) -> str:
-    body = {key: item for key, item in value.items() if key != "receipt_digest"}
-    return _digest(body)
-
-
-def inspect_installed_evidence(
-    path: Path,
-    head: str,
-    candidate: dict[str, Any] | None,
-) -> tuple[dict[str, Any] | None, str]:
+def _packaged_candidate(result_path: Path) -> Path:
+    result = _read_json(result_path)
+    if (not isinstance(result, dict) or set(result) != {"schema_version", "pipeline_receipt"}
+            or type(result["schema_version"]) is not int or result["schema_version"] != 1):
+        raise ValueError("invalid package result")
+    receipt = result["pipeline_receipt"]
+    if not isinstance(receipt, str) or not re.fullmatch(
+        r"target/product-bundles/windows-[0-9a-f]{12,64}-[0-9a-f]{12}-pipeline/pipeline-receipt\.json", receipt
+    ):
+        raise ValueError("invalid package receipt location")
+    path = REPO / receipt
     try:
-        value = _read_json(path)
-        if not isinstance(value, dict):
-            raise ValueError("receipt is not an object")
-        if value.get("artifact_type") != "forme-installed-product-l3":
-            raise ValueError("artifact_type must be forme-installed-product-l3")
-        if value.get("schema_version") != 1:
-            raise ValueError("schema_version must be 1")
-        if not _source_matches(value.get("source_commit"), head):
-            raise ValueError("source_commit does not match the current HEAD")
-        for key in ("release_digest", "receipt_digest"):
-            if not isinstance(value.get(key), str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", value[key]):
-                raise ValueError(f"{key} is missing or invalid")
-        if value["receipt_digest"] != _installed_evidence_digest(value):
-            raise ValueError("receipt_digest does not match the canonical evidence body")
-        for key in ("installation_id", "owner_id", "provider_profile"):
-            if not isinstance(value.get(key), str) or not value[key].strip():
-                raise ValueError(f"{key} is missing")
-        if candidate and isinstance(candidate.get("source_commit"), str) and not _source_matches(
-            value.get("source_commit"), candidate["source_commit"]
-        ):
-            raise ValueError("installed evidence source does not match the candidate")
-        if candidate and candidate.get("release_id") and value.get("release_id") != candidate["release_id"]:
-            raise ValueError("installed evidence release_id does not match the candidate")
-        stages = value.get("stages")
-        if not isinstance(stages, dict):
-            raise ValueError("stages must be an object")
-        for name, expected in EXPECTED_IPS.items():
-            row = stages.get(name)
-            if not isinstance(row, dict) or row.get("status") != STATUS_PASS or row.get("evidence_level") != "L3":
-                raise ValueError(f"{name} is not an L3 PASS")
-            if row.get("source_commit") != value["source_commit"]:
-                raise ValueError(f"{name} source_commit is not bound")
-            if row.get("release_digest") != value["release_digest"]:
-                raise ValueError(f"{name} release_digest is not bound")
-            if row.get("installation_id") != value["installation_id"]:
-                raise ValueError(f"{name} installation_id is not bound")
-            ip_ids = row.get("ip_ids")
-            if not isinstance(ip_ids, list) or set(ip_ids) != expected:
-                raise ValueError(f"{name} does not enumerate its required IP cases")
-        return value, "installed-product L3 evidence passed schema and binding checks"
-    except (OSError, ValueError, TypeError, json.JSONDecodeError) as error:
-        return None, f"installed-product evidence unavailable or invalid: {error}"
-
-
-def _latest_candidate(before: set[Path]) -> Path | None:
-    candidates = {
-        path.resolve()
-        for path in (REPO / "target/product-bundles").glob("*/pipeline-receipt.json")
-        if path.is_file()
-    }
-    new = candidates - before
-    pool = new or candidates
-    return max(pool, key=lambda path: path.stat().st_mtime, default=None)
+        resolved = path.resolve(strict=True)
+    except OSError as error:
+        raise ValueError("package receipt is missing or linked") from error
+    if resolved != path or not path.is_file():
+        raise ValueError("package receipt is missing or linked")
+    return path
 
 
 def _reserve_log_dir(requested: Path, head: str) -> Path:
@@ -359,15 +390,10 @@ def run(args: argparse.Namespace) -> Path:
         failure_detail="M5 receipt is missing or invalid",
     )
     checks.append(m5)
-    candidate_path: Path | None = args.candidate.resolve() if args.candidate else None
-    package_result: dict[str, Any] | None = None
+    candidate_path: Path | None = None
     if args.package:
-        before = {
-            path.resolve()
-            for path in (REPO / "target/product-bundles").glob("*/pipeline-receipt.json")
-            if path.is_file()
-        }
-        command = [sys.executable, "packaging/package_windows.py"]
+        result_path = out / "windows-package-result.json"
+        command = [sys.executable, "packaging/package_windows.py", "--result-file", str(result_path)]
         if args.refresh_web:
             command.append("--refresh-web")
         if args.release_config:
@@ -380,10 +406,16 @@ def run(args: argparse.Namespace) -> Path:
             failure_detail="Windows candidate packaging failed",
         )
         checks.append(package_result)
-        candidate_path = _latest_candidate(before) or candidate_path
-
-    if candidate_path is None:
-        candidate_path = _latest_candidate(set())
+        if package_result["outcome"] == STATUS_PASS:
+            try:
+                candidate_path = _packaged_candidate(result_path)
+            except (ValueError, OSError):
+                package_result.update(outcome=STATUS_BLOCKED, blocking=True, detail="packager returned no valid receipt path")
+    elif args.candidate:
+        candidate_path = args.candidate.resolve()
+    else:
+        existing = (path for path in (REPO / "target/product-bundles").glob("*/pipeline-receipt.json") if path.is_file())
+        candidate_path = max(existing, key=lambda path: path.stat().st_mtime, default=None)
 
     candidate = inspect_candidate(candidate_path, state["head"]) if candidate_path else None
     m5_current_ok = False
@@ -405,7 +437,7 @@ def run(args: argparse.Namespace) -> Path:
             failure_detail="current-tree M5 artifact comparison failed",
         )
         checks.append(m5_current)
-        m5_current_ok = m5_current["outcome"] == STATUS_PASS
+        m5_current_ok = m5_current["outcome"] == STATUS_PASS and state["clean"]
     else:
         checks.append(
             {
@@ -428,9 +460,13 @@ def run(args: argparse.Namespace) -> Path:
             failure_detail="core receipt verifier failed",
         )
         checks.append(core)
-        core_ok = core["outcome"] == STATUS_PASS and _source_matches(args.core_source_commit, state["head"])
+        core_ok = (
+            core["outcome"] == STATUS_PASS
+            and args.core_source_commit == state["head"]
+            and state["clean"]
+        )
         if not core_ok:
-            core["detail"] = "core receipt passed verification but its declared source binding is missing or stale"
+            core["detail"] = "core receipt passed verification but its exact current-tree source binding or clean-tree gate is missing"
     installed = None
     installed_detail = "installed-product L3 evidence was not supplied"
     if args.installed_evidence:
@@ -454,6 +490,7 @@ def run(args: argparse.Namespace) -> Path:
         core_ok=core_ok,
         candidate=candidate,
         installed=installed,
+        tree_clean=state["clean"],
     )
     body: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,

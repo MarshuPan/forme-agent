@@ -1,6 +1,7 @@
 """Tests for the product-closure evidence aggregator."""
 
 from concurrent.futures import ThreadPoolExecutor
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -20,6 +21,101 @@ spec.loader.exec_module(closure)
 
 
 class ProductClosureTests(unittest.TestCase):
+    @staticmethod
+    def _write_formal_candidate(path: Path, head: str) -> dict:
+        attempt = path.parent
+        release_id = "windows-" + head[:12] + "-" + "1" * 12
+        release_digest = "sha256:" + "d" * 64
+        installer = attempt / "windows" / "forme.signed.exe"
+        installer.parent.mkdir(parents=True, exist_ok=True)
+        installer.write_bytes(b"signed-installer")
+        installer_digest = "sha256:" + hashlib.sha256(installer.read_bytes()).hexdigest()
+        (attempt / "signed-release").mkdir(parents=True, exist_ok=True)
+        (attempt / "signed-release" / "signing-receipt.json").write_text(
+            json.dumps({"schema_version": 1, "release_id": release_id, "release_digest": release_digest}),
+            encoding="utf-8",
+        )
+        (attempt / ("windows/forme.signed.exe.signing-receipt.json")).write_text(
+            json.dumps({
+                "signature_type": "Authenticode", "signature_status": "Valid", "trust_status": "trusted",
+                "signed_package": {"name": installer.name, "sha256": installer_digest},
+                "certificate": {"thumbprint": "A" * 40},
+            }),
+            encoding="utf-8",
+        )
+        receipt = {
+            "profile": "release", "status": "pass", "release_artifact_ready": True,
+            "release_id": release_id, "source_commit": head, "source_commit_after": head,
+            "dirty_before": False, "dirty_after": False,
+            "steps": [{"id": step, "status": "pass"} for step in (
+                "signed-release", "verify-signed-release", "authenticode", "verify-m5",
+            )],
+            "artifacts": [
+                {"kind": "signed-release", "path": "signed-release"},
+                {"kind": "authenticode-installer", "path": "windows/forme.signed.exe"},
+                {"kind": "m5-current", "path": "m5-current"},
+            ],
+        }
+        path.write_text(json.dumps(receipt), encoding="utf-8")
+        return receipt
+
+    @staticmethod
+    def _write_installed_evidence(path: Path, candidate: dict, head: str) -> dict:
+        installation_id = "installation:test"
+        release_id = candidate["release_id"]
+        release_digest = candidate["release_digest"]
+        value = {
+            "artifact_type": "forme-installed-product-l3",
+            "schema_version": 1,
+            "source_commit": head,
+            "release_id": release_id,
+            "release_digest": release_digest,
+            "receipt_digest": "",
+            "installation_id": installation_id,
+            "owner_id": "owner:test",
+            "provider_profile": "provider:test",
+            "stages": {},
+        }
+        binding = {
+            "schema_version": 1,
+            "installation_id": installation_id,
+            "release_id": release_id,
+            "release_digest": release_digest,
+            "source_commit": head,
+            "binding_digest": "",
+        }
+        binding["binding_digest"] = closure._installation_binding_digest(binding)
+        value["installation_binding"] = binding
+        evidence_root = path.parent / "evidence"
+        for name, ip_ids in closure.EXPECTED_IPS.items():
+            evidence_files = []
+            for ip_id in sorted(ip_ids):
+                evidence_path = evidence_root / f"{ip_id}.json"
+                evidence_path.parent.mkdir(parents=True, exist_ok=True)
+                evidence_path.write_text(json.dumps({"ip_id": ip_id, "status": "PASS"}), encoding="utf-8")
+                contents = evidence_path.read_bytes()
+                evidence_files.append(
+                    {
+                        "path": evidence_path.relative_to(path.parent).as_posix(),
+                        "bytes": len(contents),
+                        "sha256": "sha256:" + hashlib.sha256(contents).hexdigest(),
+                        "ip_id": ip_id,
+                    }
+                )
+            value["stages"][name] = {
+                "status": "PASS",
+                "evidence_level": "L3",
+                "source_commit": head,
+                "release_id": release_id,
+                "release_digest": release_digest,
+                "installation_id": installation_id,
+                "ip_ids": sorted(ip_ids),
+                "evidence_files": evidence_files,
+            }
+        value["receipt_digest"] = closure._installed_evidence_digest(value)
+        path.write_text(json.dumps(value), encoding="utf-8")
+        return value
+
     def test_source_matches_short_or_full_head(self):
         head = "a" * 40
         self.assertTrue(closure._source_matches("a" * 12, head))
@@ -30,12 +126,9 @@ class ProductClosureTests(unittest.TestCase):
     def test_candidate_requires_current_source_and_passed_pipeline(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "pipeline-receipt.json"
-            path.write_text(
-                json.dumps({"status": "pass", "source_commit": "a" * 12, "dirty_before": False, "dirty_after": False}),
-                encoding="utf-8",
-            )
+            path.write_text(json.dumps({"status": "pass", "source_commit": "a" * 12, "dirty_before": False, "dirty_after": False}), encoding="utf-8")
             result = closure.inspect_candidate(path, "a" * 40)
-            self.assertEqual(result["status"], closure.STATUS_PASS)
+            self.assertEqual(result["status"], closure.STATUS_BLOCKED)
             self.assertTrue(result["source_matches_head"])
 
             path.write_text(
@@ -62,15 +155,11 @@ class ProductClosureTests(unittest.TestCase):
 
     def test_m5_export_requires_the_same_clean_release_attempt_and_successful_gate(self):
         head = "a" * 40
-        receipt = {
-            "profile": "release", "status": "pass", "source_commit": head, "source_commit_after": head,
-            "dirty_before": False, "dirty_after": False, "steps": [{"id": "verify-m5", "status": "pass"}],
-            "artifacts": [{"kind": "m5-current", "path": "m5-current"}],
-        }
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "pipeline-receipt.json"
 
             def inspect(**changes):
+                receipt = self._write_formal_candidate(path, head)
                 path.write_text(json.dumps({**receipt, **changes}), encoding="utf-8")
                 return closure.inspect_candidate(path, head)
 
@@ -87,6 +176,19 @@ class ProductClosureTests(unittest.TestCase):
                 with self.subTest(changes=changes):
                     self.assertNotIn("m5_current", inspect(**changes))
 
+    def test_fast_or_unsigned_candidate_cannot_pass_formal_release_gate(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "pipeline-receipt.json"
+            receipt = self._write_formal_candidate(path, "a" * 40)
+            receipt["profile"] = "fast"
+            path.write_text(json.dumps(receipt), encoding="utf-8")
+            self.assertEqual(closure.inspect_candidate(path, "a" * 40)["status"], closure.STATUS_BLOCKED)
+
+            receipt["profile"] = "release"
+            receipt["steps"] = [step for step in receipt["steps"] if step["id"] != "authenticode"]
+            path.write_text(json.dumps(receipt), encoding="utf-8")
+            self.assertEqual(closure.inspect_candidate(path, "a" * 40)["status"], closure.STATUS_BLOCKED)
+
     def test_missing_candidate_path_is_allowed_for_first_run(self):
         result = closure.inspect_candidate(Path("C:/does-not-exist/pipeline-receipt.json"), "a" * 40)
         self.assertEqual(result["status"], closure.STATUS_BLOCKED)
@@ -101,6 +203,68 @@ class ProductClosureTests(unittest.TestCase):
             self.assertTrue(log_dir.is_dir())
             self.assertTrue(log_dir.is_relative_to(requested / "attempts"))
             self.assertEqual((requested / "product-closure-receipt.json").read_text(), "old")
+
+    def test_packaged_candidate_uses_only_the_declared_receipt(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            old = root / "target/product-bundles/windows-aaaaaaaaaaaa-111111111111-pipeline/pipeline-receipt.json"
+            old.parent.mkdir(parents=True)
+            old.write_text("{}", encoding="utf-8")
+            result = root / "result.json"
+            result.write_text(json.dumps({"schema_version": 1, "pipeline_receipt": old.relative_to(root).as_posix()}), encoding="utf-8")
+            with patch.object(closure, "REPO", root):
+                self.assertEqual(closure._packaged_candidate(result), old)
+
+            result.write_text(json.dumps({"schema_version": 1, "pipeline_receipt": "target/product-bundles/windows-bbbbbbbbbbbb-222222222222-pipeline/pipeline-receipt.json"}), encoding="utf-8")
+            with patch.object(closure, "REPO", root):
+                with self.assertRaisesRegex(ValueError, "missing"):
+                    closure._packaged_candidate(result)
+
+    def test_package_success_without_a_result_path_is_blocked(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            output = root / "closure"
+            with patch.object(closure, "REPO", root), \
+                    patch.object(closure, "_git_state", return_value={"head": "a" * 40, "branch": "main", "clean": True, "changed_paths": []}), \
+                    patch.object(closure, "_check", side_effect=lambda check_id, *args, **kwargs: {
+                        "check_id": check_id, "outcome": closure.STATUS_PASS, "blocking": False,
+                        "command": check_id, "log": None, "detail": "ok", "returncode": 0,
+                    }):
+                receipt_path = closure.run(closure.parse_args(["--package", "--out", str(output)]))
+            receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+            package_check = next(row for row in receipt["checks"] if row["check_id"] == "windows_package")
+            self.assertEqual(package_check["outcome"], closure.STATUS_BLOCKED)
+            self.assertIsNone(receipt["candidate"])
+
+    def test_downstream_stages_cannot_pass_when_p0_is_blocked(self):
+        installed = {"stages": {
+            name: {"status": "PASS", "evidence_level": "L3"}
+            for name in ("P1", "P2", "P3", "P4")
+        }}
+        stages, _ = closure.build_stages(
+            resource_ok=True,
+            m5_ok=True,
+            core_ok=False,
+            candidate={"status": closure.STATUS_PASS},
+            installed=installed,
+        )
+        self.assertEqual(stages["P0"]["status"], closure.STATUS_BLOCKED)
+        self.assertEqual(stages["P1"]["status"], closure.STATUS_BLOCKED)
+        self.assertEqual(stages["P2"]["status"], closure.STATUS_BLOCKED)
+        self.assertEqual(stages["P3"]["status"], closure.STATUS_BLOCKED)
+        self.assertEqual(stages["P4"]["status"], closure.STATUS_NOT_RUN)
+
+    def test_dirty_current_tree_cannot_close_p0(self):
+        stages, required = closure.build_stages(
+            resource_ok=True,
+            m5_ok=True,
+            core_ok=True,
+            candidate={"status": closure.STATUS_PASS},
+            installed=None,
+            tree_clean=False,
+        )
+        self.assertEqual(stages["P0"]["status"], closure.STATUS_BLOCKED)
+        self.assertIn("clean current tree", required)
 
     def test_simultaneous_runs_reserve_separate_log_directories(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -143,69 +307,94 @@ class ProductClosureTests(unittest.TestCase):
 
     def test_installed_evidence_requires_bound_ip_sets(self):
         with tempfile.TemporaryDirectory() as temporary:
-            path = Path(temporary) / "installed.json"
-            value = {
-                "artifact_type": "forme-installed-product-l3",
-                "schema_version": 1,
-                "source_commit": "a" * 40,
-                "release_digest": "sha256:" + "b" * 64,
-                "receipt_digest": "",
-                "installation_id": "installation:test",
-                "owner_id": "owner:test",
-                "provider_profile": "provider:test",
-                "stages": {},
-            }
-            for name, ip_ids in closure.EXPECTED_IPS.items():
-                value["stages"][name] = {
-                    "status": "PASS",
-                    "evidence_level": "L3",
-                    "source_commit": "a" * 40,
-                    "release_digest": "sha256:" + "b" * 64,
-                    "installation_id": "installation:test",
-                    "ip_ids": sorted(ip_ids),
-                }
-            value["receipt_digest"] = closure._installed_evidence_digest(value)
-            path.write_text(json.dumps(value), encoding="utf-8")
-            installed, detail = closure.inspect_installed_evidence(path, "a" * 40, None)
+            root = Path(temporary)
+            candidate_path = root / "candidate" / "pipeline-receipt.json"
+            self._write_formal_candidate(candidate_path, "a" * 40)
+            candidate = closure.inspect_candidate(candidate_path, "a" * 40)
+            path = root / "installed.json"
+            value = self._write_installed_evidence(path, candidate, "a" * 40)
+            installed, detail = closure.inspect_installed_evidence(path, "a" * 40, candidate)
             self.assertIsNotNone(installed)
             self.assertIn("passed", detail)
 
             value["stages"]["P1"]["ip_ids"] = ["IP01"]
             value["receipt_digest"] = closure._installed_evidence_digest(value)
             path.write_text(json.dumps(value), encoding="utf-8")
-            installed, detail = closure.inspect_installed_evidence(path, "a" * 40, None)
+            installed, detail = closure.inspect_installed_evidence(path, "a" * 40, candidate)
             self.assertIsNone(installed)
             self.assertIn("P1", detail)
 
     def test_installed_evidence_digest_rejects_body_tampering(self):
         with tempfile.TemporaryDirectory() as temporary:
-            value = {
-                "artifact_type": "forme-installed-product-l3",
-                "schema_version": 1,
-                "source_commit": "a" * 40,
-                "release_digest": "sha256:" + "b" * 64,
-                "receipt_digest": "",
-                "installation_id": "installation:test",
-                "owner_id": "owner:test",
-                "provider_profile": "provider:test",
-                "stages": {},
-            }
-            for name, ip_ids in closure.EXPECTED_IPS.items():
-                value["stages"][name] = {
-                    "status": "PASS",
-                    "evidence_level": "L3",
-                    "source_commit": "a" * 40,
-                    "release_digest": "sha256:" + "b" * 64,
-                    "installation_id": "installation:test",
-                    "ip_ids": sorted(ip_ids),
-                }
-            value["receipt_digest"] = closure._installed_evidence_digest(value)
+            root = Path(temporary)
+            candidate_path = root / "candidate" / "pipeline-receipt.json"
+            self._write_formal_candidate(candidate_path, "a" * 40)
+            candidate = closure.inspect_candidate(candidate_path, "a" * 40)
+            path = root / "installed.json"
+            value = self._write_installed_evidence(path, candidate, "a" * 40)
             value["owner_id"] = "owner:tampered"
-            path = Path(temporary) / "installed.json"
             path.write_text(json.dumps(value), encoding="utf-8")
-            installed, detail = closure.inspect_installed_evidence(path, "a" * 40, None)
+            installed, detail = closure.inspect_installed_evidence(path, "a" * 40, candidate)
             self.assertIsNone(installed)
             self.assertIn("receipt_digest", detail)
+
+    def test_installed_evidence_requires_passing_candidate_and_release_binding(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            candidate_path = root / "candidate" / "pipeline-receipt.json"
+            self._write_formal_candidate(candidate_path, "a" * 40)
+            candidate = closure.inspect_candidate(candidate_path, "a" * 40)
+            path = root / "installed.json"
+            value = self._write_installed_evidence(path, candidate, "a" * 40)
+
+            installed, detail = closure.inspect_installed_evidence(path, "a" * 40, None)
+            self.assertIsNone(installed)
+            self.assertIn("passing release candidate", detail)
+
+            mismatched = {**candidate, "release_id": "windows-other-111111111111"}
+            installed, detail = closure.inspect_installed_evidence(path, "a" * 40, mismatched)
+            self.assertIsNone(installed)
+            self.assertIn("release_id", detail)
+
+            value["release_digest"] = "sha256:" + "e" * 64
+            value["receipt_digest"] = closure._installed_evidence_digest(value)
+            path.write_text(json.dumps(value), encoding="utf-8")
+            installed, detail = closure.inspect_installed_evidence(path, "a" * 40, candidate)
+            self.assertIsNone(installed)
+            self.assertIn("release_digest", detail)
+
+    def test_installed_evidence_rejects_invalid_installation_binding_and_file_receipt(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            candidate_path = root / "candidate" / "pipeline-receipt.json"
+            self._write_formal_candidate(candidate_path, "a" * 40)
+            candidate = closure.inspect_candidate(candidate_path, "a" * 40)
+            path = root / "installed.json"
+            value = self._write_installed_evidence(path, candidate, "a" * 40)
+
+            value["installation_binding"]["installation_id"] = "installation:other"
+            value["receipt_digest"] = closure._installed_evidence_digest(value)
+            path.write_text(json.dumps(value), encoding="utf-8")
+            installed, detail = closure.inspect_installed_evidence(path, "a" * 40, candidate)
+            self.assertIsNone(installed)
+            self.assertIn("installation_binding", detail)
+
+            value = self._write_installed_evidence(path, candidate, "a" * 40)
+            evidence = value["stages"]["P1"]["evidence_files"][0]
+            evidence["bytes"] += 1
+            value["receipt_digest"] = closure._installed_evidence_digest(value)
+            path.write_text(json.dumps(value), encoding="utf-8")
+            installed, detail = closure.inspect_installed_evidence(path, "a" * 40, candidate)
+            self.assertIsNone(installed)
+            self.assertIn("bytes", detail)
+
+            value = self._write_installed_evidence(path, candidate, "a" * 40)
+            value["stages"]["P1"]["evidence_files"][0]["path"] = "../escape.json"
+            value["receipt_digest"] = closure._installed_evidence_digest(value)
+            path.write_text(json.dumps(value), encoding="utf-8")
+            installed, detail = closure.inspect_installed_evidence(path, "a" * 40, candidate)
+            self.assertIsNone(installed)
+            self.assertIn("path", detail)
 
     def test_missing_l3_evidence_blocks_p1_to_p3_and_leaves_p4_unrun(self):
         stages, required = closure.build_stages(

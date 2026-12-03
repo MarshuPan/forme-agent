@@ -255,6 +255,7 @@ def package_windows(cache, release_config=None, version=None, refresh_web=False)
         print(f"Source {receipt['source_commit']} (dirty before={receipt['dirty_before']}, after={receipt['dirty_after']})")
         print(f"{'Signed' if config else 'Unsigned'} installer: {installer}")
         print(f"Pipeline receipt: {receipt_path}")
+        return receipt_path
 
 
 def main():
@@ -266,6 +267,7 @@ def main():
     parser.add_argument("--version", help="explicit version for release packaging")
     parser.add_argument("--refresh-web", action="store_true",
                         help="regenerate committed Web assets before a fast candidate")
+    parser.add_argument("--result-file", type=Path, help="write this build's verified pipeline receipt path to a new JSON file")
     args = parser.parse_args()
     if os.name != "nt":
         parser.error("The Windows package requires a native Windows host")
@@ -273,9 +275,17 @@ def main():
         parser.error("--release-config and --version must be supplied together")
     cache = REPO / "target/packaging-cache"
     if args.prepare_toolchain:
+        if args.result_file:
+            parser.error("--result-file requires a package build")
         print(prepare_toolchain(cache, args.prepare_toolchain.resolve()))
     else:
-        package_windows(cache, args.release_config, args.version, args.refresh_web)
+        if args.result_file and args.result_file.exists():
+            raise ValueError("Package result file already exists")
+        receipt = package_windows(cache, args.release_config, args.version, args.refresh_web)
+        if args.result_file:
+            args.result_file.parent.mkdir(parents=True, exist_ok=True)
+            with args.result_file.open("x", encoding="utf-8") as output:
+                json.dump({"schema_version": 1, "pipeline_receipt": receipt.relative_to(REPO).as_posix()}, output)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,214 @@
+"""Strict validation for installed-product L3 evidence."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+import re
+import stat
+from typing import Any
+
+
+STATUS_PASS = "PASS"
+EXPECTED_IPS = {
+    "P1": {f"IP{number:02d}" for number in range(1, 10)},
+    "P2": {f"IP{number:02d}" for number in range(10, 17)},
+    "P3": {f"IP{number:02d}" for number in range(17, 24)},
+    "P4": {"IP24"},
+}
+
+
+def _canonical(value: object) -> bytes:
+    return json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+
+def _digest(value: object) -> str:
+    return "sha256:" + hashlib.sha256(_canonical(value)).hexdigest()
+
+
+def _read_json(path: Path) -> object:
+    def pairs(items: list[tuple[str, Any]]) -> dict[str, Any]:
+        result = dict(items)
+        if len(result) != len(items):
+            raise ValueError("duplicate JSON field")
+        return result
+
+    return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=pairs)
+
+
+def _source_matches(source: object, head: str) -> bool:
+    return isinstance(source, str) and bool(re.fullmatch(r"[0-9a-f]{7,64}", source)) and (
+        head == source or head.startswith(source)
+    )
+
+
+def _sha256_file(path: Path) -> str:
+    with path.open("rb") as stream:
+        return "sha256:" + hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def _installed_evidence_digest(value: dict[str, Any]) -> str:
+    body = {key: item for key, item in value.items() if key != "receipt_digest"}
+    return _digest(body)
+
+
+def _installation_binding_digest(value: dict[str, Any]) -> str:
+    body = {key: item for key, item in value.items() if key != "binding_digest"}
+    return _digest(body)
+
+
+def _evidence_file(root: Path, value: object, expected_ip: str) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        raise ValueError(f"{expected_ip} evidence_file must be an object")
+    required = {"path", "bytes", "sha256", "ip_id"}
+    if not required.issubset(value):
+        raise ValueError(f"{expected_ip} evidence_file is incomplete")
+    if value.get("ip_id") != expected_ip:
+        raise ValueError(f"{expected_ip} evidence_file ip_id is not bound")
+    relative = value.get("path")
+    if not isinstance(relative, str):
+        raise ValueError(f"{expected_ip} evidence_file path is invalid")
+    relative_path = Path(relative)
+    if (
+        relative_path.is_absolute()
+        or "\\" in relative
+        or any(part in ("", ".", "..") for part in relative_path.parts)
+    ):
+        raise ValueError(f"{expected_ip} evidence_file path is invalid")
+    evidence_path = root / relative_path
+    try:
+        resolved = evidence_path.resolve(strict=True)
+        file_stat = evidence_path.stat()
+    except OSError as error:
+        raise ValueError(f"{expected_ip} evidence_file is missing or linked") from error
+    if (
+        resolved != evidence_path
+        or evidence_path.is_symlink()
+        or not evidence_path.is_file()
+        or not stat.S_ISREG(file_stat.st_mode)
+    ):
+        raise ValueError(f"{expected_ip} evidence_file is missing or linked")
+    if type(value.get("bytes")) is not int or value["bytes"] < 0:
+        raise ValueError(f"{expected_ip} evidence_file bytes is invalid")
+    if value["bytes"] != file_stat.st_size:
+        raise ValueError(f"{expected_ip} evidence_file bytes does not match")
+    digest = value.get("sha256")
+    if not isinstance(digest, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+        raise ValueError(f"{expected_ip} evidence_file sha256 is invalid")
+    if digest != _sha256_file(evidence_path):
+        raise ValueError(f"{expected_ip} evidence_file sha256 does not match")
+    return value
+
+
+def _stage_evidence_files(root: Path, row: dict[str, Any], expected: set[str]) -> None:
+    if "evidence_files" in row:
+        raw_files: object = row["evidence_files"]
+    elif "evidence_file" in row:
+        raw_files = row["evidence_file"]
+    elif "ip_rows" in row:
+        ip_rows = row["ip_rows"]
+        if not isinstance(ip_rows, list):
+            raise ValueError("ip_rows must be a list")
+        raw_files = []
+        for ip_row in ip_rows:
+            if not isinstance(ip_row, dict) or "evidence_file" not in ip_row:
+                raise ValueError("ip_rows must contain evidence_file objects")
+            raw_files.append(ip_row["evidence_file"])
+    else:
+        raise ValueError("stage evidence_file is missing")
+    if isinstance(raw_files, dict):
+        raw_files = [raw_files]
+    if not isinstance(raw_files, list) or len(raw_files) != len(expected):
+        raise ValueError("stage evidence_file count does not match its IP set")
+    seen: set[str] = set()
+    paths: set[str] = set()
+    for raw_file in raw_files:
+        if not isinstance(raw_file, dict) or not isinstance(raw_file.get("ip_id"), str):
+            raise ValueError("stage evidence_file ip_id is missing")
+        ip_id = raw_file["ip_id"]
+        if ip_id in seen or ip_id not in expected:
+            raise ValueError("stage evidence_file IP set is invalid")
+        path = raw_file.get("path")
+        if not isinstance(path, str) or path in paths:
+            raise ValueError("stage evidence_file paths must be unique")
+        _evidence_file(root, raw_file, ip_id)
+        seen.add(ip_id)
+        paths.add(path)
+    if seen != expected:
+        raise ValueError("stage evidence_file IP set is incomplete")
+
+
+def inspect_installed_evidence(
+    path: Path,
+    head: str,
+    candidate: dict[str, Any] | None,
+) -> tuple[dict[str, Any] | None, str]:
+    try:
+        path = path.resolve(strict=True)
+        value = _read_json(path)
+        if not isinstance(value, dict):
+            raise ValueError("receipt is not an object")
+        if value.get("artifact_type") != "forme-installed-product-l3":
+            raise ValueError("artifact_type must be forme-installed-product-l3")
+        if value.get("schema_version") != 1:
+            raise ValueError("schema_version must be 1")
+        if not _source_matches(value.get("source_commit"), head):
+            raise ValueError("source_commit does not match the current HEAD")
+        for key in ("release_digest", "receipt_digest"):
+            if not isinstance(value.get(key), str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", value[key]):
+                raise ValueError(f"{key} is missing or invalid")
+        if value["receipt_digest"] != _installed_evidence_digest(value):
+            raise ValueError("receipt_digest does not match the canonical evidence body")
+        for key in ("installation_id", "owner_id", "provider_profile", "release_id"):
+            if not isinstance(value.get(key), str) or not value[key].strip():
+                raise ValueError(f"{key} is missing")
+        if not isinstance(candidate, dict) or candidate.get("status") != STATUS_PASS:
+            raise ValueError("a passing release candidate is required")
+        if not _source_matches(candidate.get("source_commit"), head):
+            raise ValueError("candidate source does not match the current HEAD")
+        if not isinstance(candidate.get("release_id"), str) or not candidate["release_id"].strip():
+            raise ValueError("candidate release_id is missing")
+        if not isinstance(candidate.get("release_digest"), str) or not re.fullmatch(
+            r"sha256:[0-9a-f]{64}", candidate["release_digest"]
+        ):
+            raise ValueError("candidate release_digest is missing or invalid")
+        if value["release_id"] != candidate["release_id"]:
+            raise ValueError("installed evidence release_id does not match the candidate")
+        if value["release_digest"] != candidate["release_digest"]:
+            raise ValueError("installed evidence release_digest does not match the candidate")
+        if not _source_matches(value.get("source_commit"), candidate["source_commit"]):
+            raise ValueError("installed evidence source does not match the candidate")
+        binding = value.get("installation_binding")
+        if not isinstance(binding, dict):
+            raise ValueError("installation_binding must be an object")
+        if binding.get("schema_version") != 1:
+            raise ValueError("installation_binding schema_version must be 1")
+        for key in ("installation_id", "release_id", "release_digest", "source_commit", "binding_digest"):
+            if not isinstance(binding.get(key), str) or not binding[key].strip():
+                raise ValueError(f"installation_binding {key} is missing")
+        if not re.fullmatch(r"sha256:[0-9a-f]{64}", binding["release_digest"]):
+            raise ValueError("installation_binding release_digest is invalid")
+        if not re.fullmatch(r"sha256:[0-9a-f]{64}", binding["binding_digest"]):
+            raise ValueError("installation_binding binding_digest is invalid")
+        if any(binding[key] != value[key] for key in ("installation_id", "release_id", "release_digest", "source_commit")):
+            raise ValueError("installation_binding does not match the installed evidence")
+        if binding["binding_digest"] != _installation_binding_digest(binding):
+            raise ValueError("installation_binding binding_digest does not match its body")
+        stages = value.get("stages")
+        if not isinstance(stages, dict):
+            raise ValueError("stages must be an object")
+        for name, expected in EXPECTED_IPS.items():
+            row = stages.get(name)
+            if not isinstance(row, dict) or row.get("status") != STATUS_PASS or row.get("evidence_level") != "L3":
+                raise ValueError(f"{name} is not an L3 PASS")
+            for key in ("source_commit", "release_id", "release_digest", "installation_id"):
+                if row.get(key) != value[key]:
+                    raise ValueError(f"{name} {key} is not bound")
+            ip_ids = row.get("ip_ids")
+            if not isinstance(ip_ids, list) or set(ip_ids) != expected:
+                raise ValueError(f"{name} does not enumerate its required IP cases")
+            _stage_evidence_files(path.parent, row, expected)
+        return value, "installed-product L3 evidence passed schema and binding checks"
+    except (OSError, ValueError, TypeError, json.JSONDecodeError) as error:
+        return None, f"installed-product evidence unavailable or invalid: {error}"
