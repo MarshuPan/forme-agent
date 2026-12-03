@@ -8,14 +8,11 @@
     product directory, or reads credential bodies. Protected installation
     fields are reported as UNVERIFIABLE when the current token cannot read
     them.
-##>
+#>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Candidate,
-    [Parameter(Mandatory)][string]$Out,
-    [string]$ProgramRoot = (Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'ForMe'),
-    [string]$DataRoot = (Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'ForMe'),
-    [string]$ProductUrl = 'http://127.0.0.1:18765/'
+    [Parameter(Mandatory)][string]$Out
 )
 
 Set-StrictMode -Version Latest
@@ -28,6 +25,7 @@ function Get-Sha256 {
 
 function Read-JsonFile {
     param([Parameter(Mandatory)][string]$Path)
+    Assert-ForMePath $Path
     return Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json
 }
 
@@ -39,27 +37,28 @@ function Get-AdminState {
 
 function Get-RootObservation {
     param([Parameter(Mandatory)][string]$Path)
-    $row = [ordered]@{ path = $Path; exists = $false; state = 'MISSING' }
+    $row = [ordered]@{ path = $Path; exists = $null; state = 'UNVERIFIABLE' }
     try {
+        Assert-ForMePath $Path
         $item = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
         $row.exists = $true
         if (-not $item.PSIsContainer) {
             $row.state = 'UNEXPECTED_FILE'
             return [pscustomobject]$row
         }
-        $row.state = 'READABLE'
         $row.empty = (@(Get-ChildItem -LiteralPath $Path -Force -ErrorAction Stop | Select-Object -First 1).Count -eq 0)
-    } catch {
-        if ($_.Exception -is [UnauthorizedAccessException] -or $_.CategoryInfo.Category -eq 'PermissionDenied') {
-            $row.exists = $true
-            $row.state = 'UNVERIFIABLE'
-            $row.reason = 'protected path is not readable by the current token'
-        } elseif (Test-Path -LiteralPath $Path -ErrorAction SilentlyContinue) {
-            $row.exists = $true
-            $row.state = 'UNVERIFIABLE'
-            $row.reason = 'path exists but its state could not be read'
+        if ($row.empty) {
+            Assert-ForMeSecurity $Path (New-ForMeSecurity -Directory $true)
+            $row.state = 'EMPTY_ACL_VERIFIED'
         } else {
-            $row.reason = 'path is absent'
+            $row.state = 'NONEMPTY'
+        }
+    } catch {
+        if ($_.Exception -is [System.Management.Automation.ItemNotFoundException] -and $null -eq $row.exists) {
+            $row.exists = $false
+            $row.state = 'MISSING'
+        } else {
+            $row.reason = 'Fixed root contents or required ACL could not be verified'
         }
     }
     return [pscustomobject]$row
@@ -100,7 +99,12 @@ function Get-ServiceObservations {
     $names = @('forme-host', 'forme-web', 'forme-brain', 'forme-release-updater')
     $rows = @()
     foreach ($name in $names) {
-        $service = Get-CimInstance Win32_Service -Filter ("Name='{0}'" -f $name) -ErrorAction SilentlyContinue
+        try {
+            $service = Get-CimInstance Win32_Service -Filter ("Name='{0}'" -f $name) -ErrorAction Stop
+        } catch {
+            $rows += [pscustomobject]@{ name = $name; registered = $null; state = 'UNVERIFIABLE' }
+            continue
+        }
         if ($null -eq $service) {
             $rows += [pscustomobject][ordered]@{ name = $name; registered = $false; state = 'MISSING' }
             continue
@@ -119,25 +123,19 @@ function Get-ServiceObservations {
 
 function Get-ListeningPorts {
     param([Parameter(Mandatory)][int[]]$Ports)
+    try {
+        $endpoints = @(Get-NetTCPConnection -State Listen -ErrorAction Stop)
+        $status = 'OBSERVED'
+    } catch {
+        $endpoints = @()
+        $status = 'UNVERIFIABLE'
+    }
     $rows = @()
     foreach ($port in $Ports) {
-        $listeners = @()
-        try {
-            $listeners = @(Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction Stop |
-                ForEach-Object {
-                    [pscustomobject][ordered]@{ address = [string]$_.LocalAddress; pid = [int]$_.OwningProcess }
-                })
-        } catch {
-            $lines = @(netstat.exe -ano -p tcp | Select-String (':{0}\s' -f $port))
-            foreach ($line in $lines) {
-                $parts = ($line.ToString().Trim() -split '\s+')
-                if ($parts.Count -ge 5 -and $parts[3] -eq 'LISTENING') {
-                    $address = ($parts[1] -split ':')[0]
-                    $listeners += [pscustomobject][ordered]@{ address = $address; pid = [int]$parts[4] }
-                }
-            }
-        }
-        $rows += [pscustomobject][ordered]@{ port = $port; listeners = @($listeners) }
+        $listeners = @($endpoints | Where-Object LocalPort -eq $port | ForEach-Object {
+            [pscustomobject]@{ address = [string]$_.LocalAddress; pid = [int]$_.OwningProcess }
+        })
+        $rows += [pscustomobject][ordered]@{ port = $port; status = $status; listeners = $listeners }
     }
     return $rows
 }
@@ -145,7 +143,7 @@ function Get-ListeningPorts {
 function Get-UrlObservation {
     param([Parameter(Mandatory)][string]$Url)
     try {
-        $response = Invoke-WebRequest -UseBasicParsing -Uri $Url -TimeoutSec 10 -ErrorAction Stop
+        $response = Invoke-WebRequest -UseBasicParsing -Uri $Url -MaximumRedirection 0 -TimeoutSec 5 -ErrorAction Stop
         return [pscustomobject][ordered]@{ url = $Url; status_code = [int]$response.StatusCode }
     } catch {
         return [pscustomobject][ordered]@{ url = $Url; status = 'UNVERIFIABLE'; reason = 'Product URL did not return a readable response' }
@@ -173,27 +171,64 @@ function Get-ManifestObservation {
     return [pscustomobject]$row
 }
 
+function Get-FirstInstallPrecondition {
+    param($Roots, $Services, $PortAvailable, [bool]$Administrator)
+    if (@($Services | Where-Object registered -eq $true).Count -or
+        @($Roots | Where-Object state -in @('NONEMPTY', 'UNEXPECTED_FILE')).Count) {
+        return 'BLOCKED_EXISTING_FIXED_INSTALLATION'
+    }
+    if ($PortAvailable -eq $false) { return 'BLOCKED_PRODUCT_PORT_UNAVAILABLE' }
+    if ($null -eq $PortAvailable -or @($Services | Where-Object { $null -eq $_.registered }).Count -or
+        @($Roots | Where-Object state -notin @('MISSING', 'EMPTY_ACL_VERIFIED')).Count) {
+        return 'UNVERIFIABLE'
+    }
+    if (-not $Administrator) { return 'BLOCKED_ADMIN_REQUIRED' }
+    return 'READY'
+}
+
+function Assert-EvidenceOutput {
+    param([string]$Path, [string[]]$ProtectedRoots)
+    foreach ($root in $ProtectedRoots) {
+        if ($Path -ieq $root -or $Path.StartsWith($root + '\', [StringComparison]::OrdinalIgnoreCase)) {
+            throw 'Evidence output is within a protected root'
+        }
+    }
+    if ($Path -match '~[0-9]' -or $Path -notmatch '^[a-zA-Z]:\\') {
+        throw 'Use a local evidence path with its full directory names'
+    }
+    Assert-ForMePath $Path
+    if (Test-Path -LiteralPath $Path -ErrorAction Stop) { throw 'Evidence output already exists' }
+}
+
 if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
     throw 'Current-device preflight requires Windows'
 }
 
+Import-Module (Join-Path $PSScriptRoot '..\packaging\windows\service-access.psm1') -DisableNameChecking
+$ProgramRoot = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'ForMe'
+$DataRoot = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'ForMe'
+$ProductUrl = 'http://127.0.0.1:18765/'
 $candidatePath = [IO.Path]::GetFullPath($Candidate)
-if (-not (Test-Path -LiteralPath $candidatePath -PathType Leaf)) { throw 'Candidate receipt does not exist' }
-$candidateReceipt = Read-JsonFile $candidatePath
 $candidateDirectory = Split-Path -Parent $candidatePath
-$installerArtifact = @($candidateReceipt.artifacts | Where-Object kind -eq 'authenticode-installer' | Select-Object -First 1)
+$outPath = [IO.Path]::GetFullPath($Out)
+$protectedRoots = @($ProgramRoot, $DataRoot, $candidateDirectory)
+Assert-EvidenceOutput $outPath $protectedRoots
+$candidateReceipt = Read-JsonFile $candidatePath
+$installerArtifact = @($candidateReceipt.artifacts | Where-Object kind -eq 'authenticode-installer')
 $installerPath = $null
 $installerHash = $null
 $contentSigningReceipt = $null
 $nativeSigningReceipt = $null
-if ($installerArtifact.Count -eq 1) {
-    $installerPath = Join-Path $candidateDirectory ([string]$installerArtifact[0].path)
-    if (Test-Path -LiteralPath $installerPath -PathType Leaf) {
-        $installerHash = Get-Sha256 $installerPath
-        $signingReceiptPath = "$installerPath.signing-receipt.json"
-        if (Test-Path -LiteralPath $signingReceiptPath -PathType Leaf) {
-            $nativeSigningReceipt = Read-JsonFile $signingReceiptPath
-        }
+if ($installerArtifact.Count) {
+    if ($installerArtifact.Count -ne 1 -or $installerArtifact[0].path -cnotmatch '^windows/[A-Za-z0-9][A-Za-z0-9._-]*\.exe$') {
+        throw 'Expected one installer filename inside the candidate windows directory'
+    }
+    $installerPath = [IO.Path]::GetFullPath((Join-Path $candidateDirectory $installerArtifact[0].path))
+    Assert-ForMePath $installerPath
+    $installerHash = Get-Sha256 $installerPath
+    $nativeSigningReceipt = Read-JsonFile "$installerPath.signing-receipt.json"
+    if ($nativeSigningReceipt.signed_package.sha256 -cne $installerHash) {
+        throw 'Installer digest differs from its signing receipt'
     }
 }
 $contentSigningReceiptPath = Join-Path $candidateDirectory 'signed-release\signing-receipt.json'
@@ -203,25 +238,13 @@ if (Test-Path -LiteralPath $contentSigningReceiptPath -PathType Leaf) {
 
 $services = @(Get-ServiceObservations $ProgramRoot)
 $roots = @((Get-RootObservation $ProgramRoot), (Get-RootObservation $DataRoot))
-$registered = @($services | Where-Object registered)
+$admin = Get-AdminState
 $url = Get-UrlObservation $ProductUrl
-$existingRoot = @($roots | Where-Object {
-    $_.exists -and $_.state -ne 'MISSING' -and -not ($_.state -eq 'READABLE' -and $_.empty -eq $true)
-}).Count -gt 0
-$productUrlInUse = $url.PSObject.Properties.Name -contains 'status_code' -and [int]$url.status_code -ne 404
-$firstInstall = if ($registered.Count -gt 0 -or $existingRoot) {
-    'BLOCKED_EXISTING_FIXED_INSTALLATION'
-} elseif ($productUrlInUse) {
-    'BLOCKED_PRODUCT_URL_IN_USE'
-} else {
-    'READY'
-}
+try { $portAvailable = Test-ForMeLoopbackPort 18765 } catch { $portAvailable = $null }
+$firstInstall = Get-FirstInstallPrecondition $roots $services $portAvailable $admin
 
 $os = Get-CimInstance Win32_OperatingSystem
 $architecture = [Environment]::GetEnvironmentVariable('PROCESSOR_ARCHITECTURE')
-$outPath = [IO.Path]::GetFullPath($Out)
-$outDirectory = Split-Path -Parent $outPath
-New-Item -ItemType Directory -Path $outDirectory -Force | Out-Null
 
 $result = [ordered]@{
     schema_version = 1
@@ -239,7 +262,7 @@ $result = [ordered]@{
     signer_subject = if ($nativeSigningReceipt) { [string]$nativeSigningReceipt.certificate.subject } else { $null }
     content_signing_key_id = if ($contentSigningReceipt) { [string]$contentSigningReceipt.key_id } else { $null }
     formal_signing_acceptance = 'NOT_ASSESSED'
-    admin_shell = [bool](Get-AdminState)
+    admin_shell = $admin
     os = [ordered]@{
         name = [string]$os.Caption
         version = [string]$os.Version
@@ -255,6 +278,7 @@ $result = [ordered]@{
     services = $services
     listening_ports = Get-ListeningPorts @(18765, 18766, 18767, 18768)
     product_url = $url
+    installer_port_available = $portAvailable
     installation_manifest = Get-ManifestObservation $DataRoot
     active_release_host_evidence = 'UNVERIFIABLE'
     pending_operation = 'UNVERIFIABLE'
@@ -263,5 +287,10 @@ $result = [ordered]@{
     product_acceptance = 'not_performed'
 }
 
-$result | ConvertTo-Json -Depth 16 | Set-Content -LiteralPath $outPath -Encoding UTF8
+$bytes = [Text.Encoding]::UTF8.GetBytes(($result | ConvertTo-Json -Depth 16) + [Environment]::NewLine)
+Assert-EvidenceOutput $outPath $protectedRoots
+[void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($outPath))
+Assert-EvidenceOutput $outPath $protectedRoots
+$stream = [IO.File]::Open($outPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
+try { $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Dispose() }
 Write-Output $outPath
