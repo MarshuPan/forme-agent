@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Offline release packaging. Private keys never enter a bundle, log or receipt.
-import { createHash, createPrivateKey, createPublicKey, sign } from 'node:crypto';
+import { createHash, createPrivateKey, createPublicKey, sign, verify } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { copyFile, lstat, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { constants } from 'node:fs';
@@ -191,7 +191,46 @@ export async function signBundle(config) {
   return receipt;
 }
 
+export async function verifySignedContent(root, target, releaseId) {
+  const rawManifest = await bounded(join(root, 'manifest.json'), 8 * 1024 ** 2);
+  const manifest = JSON.parse(rawManifest);
+  const receipt = JSON.parse(await bounded(join(root, 'signing-receipt.json'), 4096));
+  const signature = await bounded(join(root, 'signature.ed25519'), 64);
+  if (!Object.hasOwn(targets, target) || manifest.target !== targets[target] ||
+      !safeName(releaseId) || manifest.release_id !== releaseId || manifest.schema_version !== 1 ||
+      receipt.schema_version !== 1 || receipt.target !== manifest.target || receipt.release_id !== releaseId ||
+      !safeName(receipt.key_id) || manifest.signature_ref !== receipt.key_id ||
+      receipt.release_digest !== sha(rawManifest) || !rawManifest.equals(Buffer.from(JSON.stringify(manifest))) ||
+      !Array.isArray(receipt.public_key) || receipt.public_key.length !== 32 ||
+      receipt.public_key.some((byte) => !Number.isInteger(byte) || byte < 0 || byte > 255) ||
+      signature.length !== 64) throw invalid();
+  const key = createPublicKey({ key: Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'),
+    Buffer.from(receipt.public_key)]), format: 'der', type: 'spki' });
+  if (!verify(null, Buffer.from(receipt.release_digest), key, signature)) throw invalid();
+  const files = manifest.files;
+  if (!Array.isArray(files) || !files.length || files.length > 10_000) throw invalid();
+  const names = files.map((file) => safeRelative(file.relative_path));
+  const content = join(root, 'content');
+  const actual = (await inventoryFiles(content)).sort(ordered);
+  if (new Set(names.map((name) => name.toLowerCase())).size !== names.length ||
+      JSON.stringify(names) !== JSON.stringify(actual)) throw invalid();
+  const ui = files.filter((file) => file.relative_path.startsWith('web/'));
+  if (!ui.length || digest(ui) !== manifest.ui_digest ||
+      !productBinaries.every((name) => names.includes(`bin/${name}${target === 'windows-x86_64' ? '.exe' : ''}`))) throw invalid();
+  for (const file of files) {
+    if (file.schema_version !== 1 || !Number.isSafeInteger(file.size) || file.size < 0 ||
+        await fileDigest(join(content, file.relative_path), file.size) !== file.digest) throw invalid();
+  }
+  return receipt;
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try { console.log(JSON.stringify(await signBundle(parse(process.argv.slice(2))))); }
+  try {
+    const args = process.argv.slice(2);
+    const receipt = args[0] === '--verify-content' && args.length === 4
+      ? await verifySignedContent(args[1], args[2], args[3])
+      : await signBundle(parse(args));
+    console.log(JSON.stringify(receipt));
+  }
   catch { console.error('Signed release generation failed; existing inputs and interrupted output were retained'); process.exitCode = 1; }
 }

@@ -212,3 +212,32 @@ def inspect_installed_evidence(
         return value, "installed-product L3 evidence passed schema and binding checks"
     except (OSError, ValueError, TypeError, json.JSONDecodeError) as error:
         return None, f"installed-product evidence unavailable or invalid: {error}"
+
+
+def _check_release_outputs(steps: list, log_path: Path, expected: dict[str, dict]) -> None:
+    required = {}
+    for name, observation in expected.items():
+        matches = [step for step in steps if isinstance(step, dict) and step.get("id") == name]
+        if len(matches) != 1 or matches[0].get("status") != "pass":
+            raise ValueError(f"{name} must have one successful step")
+        step = matches[0]
+        size, digest = step.get("output_bytes"), step.get("output_sha256")
+        if type(size) is not int or not 0 < size <= 65536 or not isinstance(digest, str):
+            raise ValueError(f"{name} output reference is invalid")
+        if (size, digest) in required:
+            raise ValueError("signing steps reference the same observation")
+        required[(size, digest)] = observation
+    # runAction hashes the exact JSON line, excluding its newline. Stream past
+    # unrelated build/test output and check the three observations it recorded.
+    with log_path.open("rb") as stream:
+        for line in stream:
+            payload = line.rstrip(b"\r\n")
+            if len(payload) > 65536:
+                continue
+            ref = (len(payload), "sha256:" + hashlib.sha256(payload).hexdigest())
+            if ref in required:
+                if json.loads(payload) != required.pop(ref):
+                    raise ValueError("signing step observation differs from the candidate")
+                if not required:
+                    return
+    raise ValueError("missing matching signing step output in pipeline.log")

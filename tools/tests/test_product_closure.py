@@ -1,6 +1,7 @@
 """Tests for the product-closure evidence aggregator."""
 
 from concurrent.futures import ThreadPoolExecutor
+import base64
 import hashlib
 import importlib.util
 import json
@@ -22,41 +23,152 @@ spec.loader.exec_module(closure)
 
 class ProductClosureTests(unittest.TestCase):
     @staticmethod
-    def _write_formal_candidate(path: Path, head: str) -> dict:
+    def _compact_json(value: dict) -> bytes:
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+    @classmethod
+    def _action_step(cls, action_id: str, payload: dict) -> dict:
+        body = cls._compact_json(payload)
+        return {
+            "id": action_id,
+            "status": "pass",
+            "duration_ms": 0,
+            "output_bytes": len(body),
+            "output_sha256": "sha256:" + hashlib.sha256(body).hexdigest(),
+        }
+
+    @classmethod
+    def _write_formal_candidate(cls, path: Path, head: str) -> dict:
         attempt = path.parent
         release_id = "windows-" + head[:12] + "-" + "1" * 12
-        release_digest = "sha256:" + "d" * 64
-        installer = attempt / "windows" / "forme.signed.exe"
+        bundle = attempt / "bundle"
+        bundle.mkdir(parents=True, exist_ok=True)
+        files = []
+        binary_names = (
+            "forme-hostd", "forme-webd", "forme-gatewayd", "forme-cli",
+            "forme-hostctl", "forme-executord",
+        )
+        source_paths = [*(f"bin/{name}.exe" for name in binary_names),
+                        "share/forme/web/index.html", "share/forme/web/dependencies.json",
+                        "NOTICE", "LICENSE"]
+        for relative in source_paths:
+            source = bundle / relative
+            source.parent.mkdir(parents=True, exist_ok=True)
+            content = f"repository-owned signed fixture {relative}".encode("utf-8")
+            source.write_bytes(content)
+            files.append({
+                "path": relative,
+                "bytes": len(content),
+                "sha256": hashlib.sha256(content).hexdigest(),
+            })
+        inventory = {
+            "schema_version": 1,
+            "product": "forme",
+            "release_id": release_id,
+            "target": "windows-x86_64",
+            "development": False,
+            "files": files,
+        }
+        inventory_path = bundle / "bundle-inventory.json"
+        inventory_path.write_text(json.dumps(inventory, separators=(",", ":")), encoding="utf-8")
+        key_der = bytes.fromhex("302e020100300506032b657004220420") + bytes([0x36]) * 32
+        key_file = attempt / "fixture-signing.pem"
+        key_file.write_text(
+            "-----BEGIN PRIVATE KEY-----\n"
+            + base64.b64encode(key_der).decode("ascii")
+            + "\n-----END PRIVATE KEY-----\n",
+            encoding="ascii",
+        )
+        key_file.chmod(0o600)
+        compatibility = {
+            "schema_version": 1,
+            "config_range": {"schema_version": 1, "read_min": 1, "read_max": 2, "write_version": 1},
+            "data_range": {"schema_version": 1, "read_min": 1, "read_max": 2, "write_version": 1},
+            "minimum_upgrader": 1,
+        }
+        compatibility_file = attempt / "compatibility.json"
+        compatibility_file.write_text(json.dumps(compatibility, separators=(",", ":")), encoding="utf-8")
+        signed = attempt / "signed-release"
+        signer = ENTRY.parent / "sign-product-release.mjs"
+        signed_run = subprocess.run(
+            ["node", str(signer), "--bundle", str(bundle), "--output", str(signed),
+             "--key-file", str(key_file), "--key-id", "fixture-release-key",
+             "--compatibility-file", str(compatibility_file)],
+            cwd=ENTRY.parents[2],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if signed_run.returncode != 0:
+            raise AssertionError(signed_run.stderr or signed_run.stdout)
+        signed_receipt = json.loads(signed_run.stdout)
+        installer = attempt / "windows" / "forme-0.0.1-windows-x86_64.signed.exe"
         installer.parent.mkdir(parents=True, exist_ok=True)
-        installer.write_bytes(b"signed-installer")
-        installer_digest = "sha256:" + hashlib.sha256(installer.read_bytes()).hexdigest()
-        (attempt / "signed-release").mkdir(parents=True, exist_ok=True)
-        (attempt / "signed-release" / "signing-receipt.json").write_text(
-            json.dumps({"schema_version": 1, "release_id": release_id, "release_digest": release_digest}),
-            encoding="utf-8",
-        )
-        (attempt / ("windows/forme.signed.exe.signing-receipt.json")).write_text(
-            json.dumps({
-                "signature_type": "Authenticode", "signature_status": "Valid", "trust_status": "trusted",
-                "signed_package": {"name": installer.name, "sha256": installer_digest},
-                "certificate": {"thumbprint": "A" * 40},
-            }),
-            encoding="utf-8",
-        )
+        installer.write_bytes(b"authenticode signed fixture installer")
+        installer_bytes = installer.read_bytes()
+        installer_sha = "sha256:" + hashlib.sha256(installer_bytes).hexdigest()
+        source_package = b"unsigned fixture installer"
+        source_sha = "sha256:" + hashlib.sha256(source_package).hexdigest()
+        native_receipt = {
+            "schema_version": 1,
+            "source_package": {"name": "forme-0.0.1-windows-x86_64.exe", "bytes": len(source_package), "sha256": source_sha},
+            "signed_package": {"name": installer.name, "bytes": len(installer_bytes), "sha256": installer_sha},
+            "certificate": {"store_location": "CurrentUser", "thumbprint": "A" * 40, "subject": "ForMe Test Signer", "issuer": "ForMe Test Root"},
+            "signature_type": "Authenticode",
+            "signature_status": "Valid",
+            "trust_status": "trusted",
+            "status_message": "fixture",
+            "native_package_signature": "authenticode_valid",
+            "native_installation": "not_performed",
+            "release_ready": False,
+        }
+        native_receipt_path = Path(str(installer) + ".signing-receipt.json")
+        native_receipt_path.write_text(json.dumps(native_receipt, separators=(",", ":")), encoding="utf-8")
+        verify_output = {
+            "schema_version": 1,
+            "release_digest": signed_receipt["release_digest"],
+            "verification": "signature_and_closed_content",
+            "native_installation": "not_performed",
+        }
+        m5 = attempt / "m5-current"
+        m5.mkdir(exist_ok=True)
+        (m5 / "release-audit.json").write_text("{}", encoding="utf-8")
+        pipeline_log = attempt / "pipeline.log"
+        action_payloads = {
+            "signed-release": signed_receipt,
+            "verify-signed-release": verify_output,
+            "authenticode": native_receipt,
+        }
+        pipeline_log.write_text("".join(json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n"
+                                for payload in action_payloads.values()), encoding="utf-8")
         receipt = {
-            "profile": "release", "status": "pass", "release_artifact_ready": True,
-            "release_id": release_id, "source_commit": head, "source_commit_after": head,
-            "dirty_before": False, "dirty_after": False,
-            "steps": [{"id": step, "status": "pass"} for step in (
-                "signed-release", "verify-signed-release", "authenticode", "verify-m5",
-            )],
+            "schema_version": 1,
+            "product": "forme",
+            "profile": "release",
+            "target": "windows-x86_64",
+            "release_id": release_id,
+            "version": "0.1.0",
+            "source_commit": head,
+            "source_commit_after": head,
+            "dirty_before": False,
+            "dirty_after": False,
+            "steps": [
+                cls._action_step("signed-release", signed_receipt),
+                cls._action_step("verify-signed-release", verify_output),
+                cls._action_step("authenticode", native_receipt),
+                {"id": "verify-m5", "status": "pass", "duration_ms": 0, "output_bytes": 0, "output_sha256": "sha256:" + "0" * 64},
+            ],
             "artifacts": [
                 {"kind": "signed-release", "path": "signed-release"},
-                {"kind": "authenticode-installer", "path": "windows/forme.signed.exe"},
+                {"kind": "authenticode-installer", "path": "windows/" + installer.name},
                 {"kind": "m5-current", "path": "m5-current"},
             ],
+            "release_artifact_ready": True,
+            "native_installation": "not_performed",
+            "product_acceptance": "not_performed",
+            "status": "pass",
         }
-        path.write_text(json.dumps(receipt), encoding="utf-8")
+        path.write_text(json.dumps(receipt, separators=(",", ":")), encoding="utf-8")
         return receipt
 
     @staticmethod
@@ -158,8 +270,9 @@ class ProductClosureTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "pipeline-receipt.json"
 
+            receipt = self._write_formal_candidate(path, head)
+
             def inspect(**changes):
-                receipt = self._write_formal_candidate(path, head)
                 path.write_text(json.dumps({**receipt, **changes}), encoding="utf-8")
                 return closure.inspect_candidate(path, head)
 
@@ -188,6 +301,31 @@ class ProductClosureTests(unittest.TestCase):
             receipt["steps"] = [step for step in receipt["steps"] if step["id"] != "authenticode"]
             path.write_text(json.dumps(receipt), encoding="utf-8")
             self.assertEqual(closure.inspect_candidate(path, "a" * 40)["status"], closure.STATUS_BLOCKED)
+
+    def test_signed_candidate_rejects_changed_artifacts_and_step_observations(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            path = root / "pipeline-receipt.json"
+            receipt = self._write_formal_candidate(path, "a" * 40)
+            files = root / "signed-release"
+            for relative in ("manifest.json", "signature.ed25519", "content/web/index.html"):
+                with self.subTest(relative=relative):
+                    artifact = files / relative
+                    original = artifact.read_bytes()
+                    artifact.write_bytes(bytes([original[0] ^ 1]) + original[1:])
+                    self.assertEqual(closure.inspect_candidate(path, "a" * 40)["status"], closure.STATUS_BLOCKED)
+                    artifact.write_bytes(original)
+            extra = files / "content" / "extra.bin"
+            extra.write_bytes(b"outside manifest")
+            self.assertEqual(closure.inspect_candidate(path, "a" * 40)["status"], closure.STATUS_BLOCKED)
+            extra.unlink()
+            for step in receipt["steps"][:3]:
+                with self.subTest(step=step["id"]):
+                    original = step["output_sha256"]
+                    step["output_sha256"] = "sha256:" + "0" * 64
+                    path.write_text(json.dumps(receipt), encoding="utf-8")
+                    self.assertEqual(closure.inspect_candidate(path, "a" * 40)["status"], closure.STATUS_BLOCKED)
+                    step["output_sha256"] = original
 
     def test_missing_candidate_path_is_allowed_for_first_run(self):
         result = closure.inspect_candidate(Path("C:/does-not-exist/pipeline-receipt.json"), "a" * 40)
@@ -283,7 +421,10 @@ class ProductClosureTests(unittest.TestCase):
             for previous, observed, final, expected in cases:
                 with self.subTest(previous=previous, final=final):
                     (prior / "receipt").write_text(previous)
+                    run_real = closure._run
                     def run_check(command):
+                        if command[0] == "node":
+                            return run_real(command)
                         code = 0
                         if command[1].endswith("core_brain_release_audit.py"):
                             path = Path(command[3])

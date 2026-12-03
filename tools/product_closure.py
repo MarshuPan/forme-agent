@@ -197,6 +197,9 @@ def inspect_candidate(path: Path, head: str) -> dict[str, Any]:
         required_steps = ("signed-release", "verify-signed-release", "authenticode")
         release_candidate = (
             value.get("status") == "pass"
+            and value.get("schema_version") == 1
+            and value.get("product") == "forme"
+            and value.get("target") == "windows-x86_64"
             and value.get("profile") == "release"
             and value.get("release_artifact_ready") is True
             and value.get("dirty_before") is False
@@ -212,6 +215,8 @@ def inspect_candidate(path: Path, head: str) -> dict[str, Any]:
             signed = _read_json(_receipt_file(path.parent, "signed-release/signing-receipt.json"))
             installer_path = _receipt_file(path.parent, artifact_paths["authenticode-installer"])
             native = _read_json(_receipt_file(path.parent, artifact_paths["authenticode-installer"] + ".signing-receipt.json"))
+            if not isinstance(signed, dict) or not isinstance(native, dict):
+                raise ValueError("invalid signing receipt")
             release_digest = signed.get("release_digest")
             release_id = signed.get("release_id")
             signed_package = native.get("signed_package")
@@ -219,14 +224,29 @@ def inspect_candidate(path: Path, head: str) -> dict[str, Any]:
                 not isinstance(release_id, str) or not release_id
                 or release_id != value.get("release_id")
                 or not isinstance(release_digest, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", release_digest)
+                or native.get("schema_version") != 1
+                or not isinstance(native.get("certificate"), dict)
+                or not re.fullmatch(r"[A-Fa-f0-9]{40}", native["certificate"].get("thumbprint") or "")
                 or native.get("signature_type") != "Authenticode"
                 or native.get("signature_status") != "Valid"
                 or native.get("trust_status") != "trusted"
                 or not isinstance(signed_package, dict)
                 or signed_package.get("name") != installer_path.name
+                or type(signed_package.get("bytes")) is not int
+                or signed_package["bytes"] != installer_path.stat().st_size
                 or signed_package.get("sha256") != _sha256_file(installer_path)
             ):
                 raise ValueError("signed release or Authenticode evidence is invalid")
+            # Use verifier code from the checkout; downloaded program files are data.
+            verified = _run(["node", "tools/sign-product-release.mjs", "--verify-content",
+                             str(path.parent / "signed-release"), value["target"], release_id])
+            if verified.returncode or json.loads(verified.stdout) != signed:
+                raise ValueError("signed release bytes or signature do not verify")
+            host = {"schema_version": 1, "verification": "signature_and_closed_content",
+                    "native_installation": "not_performed", "release_digest": release_digest}
+            _check_release_outputs(steps, _receipt_file(path.parent, "pipeline.log"),
+                                   {"signed-release": signed, "verify-signed-release": host,
+                                    "authenticode": native})
             result.update(
                 {
                     "status": STATUS_PASS,
@@ -236,6 +256,8 @@ def inspect_candidate(path: Path, head: str) -> dict[str, Any]:
                     "installer_sha256": signed_package["sha256"],
                     "installer_path": artifact_paths["authenticode-installer"],
                     "authenticode_trust_status": native["trust_status"],
+                    "authenticode_trust_scope": "signing_machine",
+                    "external_distribution_trust": "unverified",
                     "certificate_thumbprint": native.get("certificate", {}).get("thumbprint"),
                 }
             )
@@ -314,6 +336,7 @@ def build_stages(
 try:
     from tools.product_closure_evidence import (
         EXPECTED_IPS,
+        _check_release_outputs,
         _installation_binding_digest,
         _installed_evidence_digest,
         inspect_installed_evidence,
@@ -321,6 +344,7 @@ try:
 except ModuleNotFoundError:
     from product_closure_evidence import (
         EXPECTED_IPS,
+        _check_release_outputs,
         _installation_binding_digest,
         _installed_evidence_digest,
         inspect_installed_evidence,
