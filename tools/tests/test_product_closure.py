@@ -266,6 +266,47 @@ class ProductClosureTests(unittest.TestCase):
         self.assertEqual(stages["P0"]["status"], closure.STATUS_BLOCKED)
         self.assertIn("clean current tree", required)
 
+    def test_prior_core_pass_requires_matching_fresh_audit_and_unchanged_source(self):
+        initial = {"head": "a" * 40, "branch": "main", "clean": True, "changed_paths": []}
+        cases = [
+            ("stale", "current", initial, closure.STATUS_BLOCKED),
+            ("current", "current", {**initial, "head": "b" * 40}, closure.STATUS_BLOCKED),
+            ("current", "current", {**initial, "clean": False}, closure.STATUS_BLOCKED),
+            ("current", "current", initial, closure.STATUS_PASS),
+        ]
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            candidate = root / "candidate" / "pipeline-receipt.json"
+            self._write_formal_candidate(candidate, initial["head"])
+            prior = root / "prior"
+            prior.mkdir()
+            for previous, observed, final, expected in cases:
+                with self.subTest(previous=previous, final=final):
+                    (prior / "receipt").write_text(previous)
+                    def run_check(command):
+                        code = 0
+                        if command[1].endswith("core_brain_release_audit.py"):
+                            path = Path(command[3])
+                            if command[2] == "--output":
+                                path.mkdir()
+                                (path / "receipt").write_text(observed)
+                            elif command[2] == "--compare":
+                                code = int((path / "receipt").read_text() != (Path(command[4]) / "receipt").read_text())
+                            elif command[2] != "--verify":
+                                self.fail(command)
+                        return closure.CommandResult(code, "", "")
+
+                    args = closure.parse_args(["--candidate", str(candidate), "--core-receipt", str(prior),
+                                               "--core-source-commit", initial["head"], "--out", str(root / "out")])
+                    with patch.object(closure, "_run", side_effect=run_check), \
+                         patch.object(closure, "_git_state", side_effect=[initial, final]):
+                        report = closure.run(args)
+                    evidence = json.loads(report.read_text(encoding="utf-8"))
+                    self.assertEqual(evidence["source_after"], final)
+                    self.assertEqual(evidence["stages"]["P0"]["status"], expected)
+                    self.assertEqual((report.parent / "core-current" / "receipt").read_text(), observed)
+                    self.assertEqual((prior / "receipt").read_text(), previous)
+
     def test_simultaneous_runs_reserve_separate_log_directories(self):
         with tempfile.TemporaryDirectory() as temporary:
             requested = Path(temporary) / "closure"

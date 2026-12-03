@@ -452,21 +452,38 @@ def run(args: argparse.Namespace) -> Path:
 
     core_ok = False
     if args.core_receipt:
+        reference = args.core_receipt.resolve()
         core = _check(
             "core_release_audit",
-            [sys.executable, "tools/core_brain_release_audit.py", "--verify", str(args.core_receipt.resolve())],
+            [sys.executable, "tools/core_brain_release_audit.py", "--verify", str(reference)],
             log_dir,
             success_detail="core receipt verifier passed",
             failure_detail="core receipt verifier failed",
         )
         checks.append(core)
-        core_ok = (
-            core["outcome"] == STATUS_PASS
-            and args.core_source_commit == state["head"]
-            and state["clean"]
-        )
-        if not core_ok:
-            core["detail"] = "core receipt passed verification but its exact current-tree source binding or clean-tree gate is missing"
+        if core["outcome"] == STATUS_PASS:
+            if not state["clean"] or args.core_source_commit != state["head"]:
+                core.update(outcome=STATUS_BLOCKED, blocking=True, detail="core receipt requires the exact clean current HEAD")
+            elif resource["outcome"] == STATUS_PASS:
+                fresh = out / "core-current"
+                current = _check(
+                    "core_current_audit",
+                    [sys.executable, "tools/core_brain_release_audit.py", "--output", str(fresh)],
+                    log_dir,
+                    success_detail="current core audit passed",
+                    failure_detail="current core audit failed; see this attempt's core-current and log",
+                )
+                checks.append(current)
+                if current["outcome"] == STATUS_PASS:
+                    comparison = _check(
+                        "core_current_compare",
+                        [sys.executable, "tools/core_brain_release_audit.py", "--compare", str(fresh), str(reference)],
+                        log_dir,
+                        success_detail="supplied core receipt matches the current audit",
+                        failure_detail="supplied core receipt differs from the current audit or is invalid",
+                    )
+                    checks.append(comparison)
+                    core_ok = comparison["outcome"] == STATUS_PASS
     installed = None
     installed_detail = "installed-product L3 evidence was not supplied"
     if args.installed_evidence:
@@ -484,13 +501,14 @@ def run(args: argparse.Namespace) -> Path:
         }
     )
 
+    final_source = _git_state()
     stages, next_inputs = build_stages(
         resource_ok=resource["outcome"] == STATUS_PASS,
         m5_ok=m5_current_ok,
         core_ok=core_ok,
         candidate=candidate,
         installed=installed,
-        tree_clean=state["clean"],
+        tree_clean=state["clean"] and final_source["clean"] and state["head"] == final_source["head"],
     )
     body: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
@@ -498,6 +516,7 @@ def run(args: argparse.Namespace) -> Path:
         "tool_version": TOOL_VERSION,
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "source": state,
+        "source_after": final_source,
         "candidate": candidate,
         "checks": checks,
         "stages": stages,
