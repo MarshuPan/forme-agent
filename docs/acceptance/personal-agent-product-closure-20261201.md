@@ -1,5 +1,23 @@
 # forme Personal Agent 产品闭合当前验收
 
+## 2026-12-03 当前 HEAD `5636251a`
+
+本节覆盖当前树 `5636251aded6a31974a1d84f6b7526ee0a6f36f8`，此前日期的记录保持为历史证据。
+
+| 检查 | 当前结果 | 证据 |
+| --- | --- | --- |
+| 工作树与质量门 | `PASS` | `cargo fmt --all -- --check`、`cargo check --workspace --all-targets`、`cargo test --workspace --all-targets -j 1`、strict Clippy、`py -3 tools/code-quality.py`、`bash tools/compliance-doctor.sh` |
+| Windows pipeline candidate | `PASS` | `target/product-bundles/windows-5636251aded6-69f859fc0ff7-pipeline/pipeline-receipt.json`，`release_digest=sha256:425b05abbed05d4da5436c3b1173648cae3b02644326d9591d3c264e36590755`，Authenticode=`Valid` |
+| 当前设备只读预检 | `BLOCKED_EXISTING_FIXED_INSTALLATION` | `target/device-acceptance-5636251/current-device-preflight.json` |
+| 当前设备服务 | `UNVERIFIABLE` | Host/Web 运行，Brain/updater 停止，受保护 installation manifest、active release 和 pending operation 仍需管理员 Host evidence |
+| C24 LiveConfigured | `UNVERIFIABLE` | `target/core-waves-5636251-managed-a29cc258f772434282cf241dfc9dbd77`、`3c6c26d0ed9f458f9bbe793d281eb327`、`04d79db2fa784210998a78fa71f5d130` |
+| C24 failure classification | `provider_error` / `supervision_tick_unavailable` | 真实 Provider 普通对话可用，ComplexTools、LongWorkspace、FailureRecoordination 未形成完整重复通过，typed verifier 未返回 `Pass` |
+| P0–P4 | `P0 BLOCKED`、`P1–P3 BLOCKED`、`P4 NOT_RUN` | `target/device-acceptance-5636251/closure-final/product-closure-receipt.json` |
+
+C24 运行使用产品 Web 已生成的受管 profile，provider 为 `compatible`，model 为 `gpt-6.1-sol`，base URL 为受管配置中的 HTTPS 地址。密钥正文没有写入日志、回执或仓库。独立 runner 只支持当前进程环境变量映射，不能通过 Web 或 Host 代理读取受管凭据。下一次重跑需要管理员 PowerShell 执行 `C:\Users\shu\ego\forme-closure-20261203\run-managed-c24.ps1`，完成后由独立 `forme-core-brain-d-artifact-verify --require-pass` 复核。
+
+当前设备没有执行安装、升级、停服、覆盖、迁移、卸载、Owner 认领或 Brain 启动。旧安装的服务和 pending operation 未被盲目终止。管理员 C24 读取和受保护 Host evidence 取得前，不提升 P0 或任何 IP01–IP24。
+
 日期为 2026-12-01。本台账按 `docs/prd/27-personal-agent-product-closure-program.md` 记录当前树的可审计事实。状态只取 `PASS`、`FAIL`、`UNVERIFIABLE`、`NOT_RUN` 和 `BLOCKED`。旧 receipt、组件测试和开发服务不提升产品阶段状态。
 
 ## 2026-12-03 当前设备上的候选 d7b96597
