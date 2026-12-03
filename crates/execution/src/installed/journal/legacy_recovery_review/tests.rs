@@ -7,11 +7,16 @@ const INSTALL: &str = "install:legacy-review";
 const ORIGINAL: &str = "upgrade:legacy";
 const OWNER: &str = "owner:legacy";
 
+#[path = "offline_source_tests.rs"]
+mod offline_source_tests;
+#[path = "source_tests.rs"]
+mod source_tests;
+
 fn hash(value: &str) -> p::SchemaDigest {
     p::sha256_content_digest(value.as_bytes())
 }
 
-fn bytes(journal: &ProductJournal) -> Vec<u8> {
+fn journal_bytes(journal: &ProductJournal) -> Vec<u8> {
     let mut writer = journal.writer.lock().unwrap();
     let position = writer.file.stream_position().unwrap();
     writer.file.seek(SeekFrom::Start(0)).unwrap();
@@ -25,9 +30,7 @@ struct Fixture {
     _root: tempfile::TempDir,
     path: PathBuf,
     journal: Arc<ProductJournal>,
-    command: p::MaintenanceCommand,
-    historical: (u64, p::SchemaDigest, p::SchemaDigest),
-    current: (u64, p::SchemaDigest, p::SchemaDigest),
+    current: (u64, p::SchemaDigest),
 }
 
 impl Fixture {
@@ -62,13 +65,7 @@ impl Fixture {
             .plan(
                 command.clone(),
                 p::MaintenanceActorClass::OwnerReauthenticated,
-                p::MaintenanceReferences {
-                    schema_version: p::SchemaVersion(1),
-                    original_release_ref: "0.1.0".into(),
-                    target_release_ref: "0.2.0".into(),
-                    data_candidate_ref: None,
-                    backup_ref: Some("backup:legacy".into()),
-                },
+                references(),
                 1,
             )
             .unwrap();
@@ -79,7 +76,7 @@ impl Fixture {
                 schema_version: p::SchemaVersion(1),
                 install_ref: INSTALL.into(),
                 operation_id: ORIGINAL.into(),
-                command_digest: operation.command_digest.clone(),
+                command_digest: operation.command_digest,
                 change: p::ProductReleaseChange::Upgrade,
                 original_release_ref: "0.1.0".into(),
                 original_release_digest: hash("source-release"),
@@ -95,9 +92,8 @@ impl Fixture {
             readiness_nonce: "a".repeat(64),
         };
         journal
-            .prepare_release_takeover(journal.revision().unwrap(), takeover.clone(), 4)
+            .prepare_release_takeover(journal.revision().unwrap(), takeover, 4)
             .unwrap();
-        let historical = journal.checkpoint().unwrap();
         journal
             .begin_stage(
                 ORIGINAL,
@@ -112,83 +108,77 @@ impl Fixture {
             _root: root,
             path,
             journal,
-            command,
-            historical,
-            current,
+            current: (current.0, current.1),
         }
     }
 
-    fn evidence(&self) -> p::LegacyReleaseRecoveryEvidence {
-        let data = data_identity();
-        p::LegacyReleaseRecoveryEvidence {
+    fn review(&self) -> p::SignedLegacyReleaseReview {
+        let binding = p::LegacyReleaseReviewBinding {
             schema_version: p::SchemaVersion(1),
-            status: p::LegacyReleaseRecoveryEvidenceStatus::Verified,
-            installation_id: INSTALL.into(),
+            review_id: "review:legacy".into(),
+            install_ref: INSTALL.into(),
             owner: p::OwnerPrincipalRef(OWNER.into()),
             original_operation_id: ORIGINAL.into(),
             original_command_digest: self
-                .command
-                .bound_digest(&p::MaintenanceReferences {
-                    schema_version: p::SchemaVersion(1),
-                    original_release_ref: "0.1.0".into(),
-                    target_release_ref: "0.2.0".into(),
-                    data_candidate_ref: None,
-                    backup_ref: Some("backup:legacy".into()),
-                })
+                .journal
+                .command(ORIGINAL)
+                .unwrap()
+                .bound_digest(&references())
                 .unwrap(),
             original_release_ref: "0.1.0".into(),
             original_release_digest: hash("source-release"),
-            historical_journal_head: self.historical.1.clone(),
-            historical_journal_sequence: self.historical.0,
-            historical_journal_history_digest: self.historical.2.clone(),
-            historical_archive_digest: hash("historical-archive"),
-            current_journal_head: self.current.1.clone(),
-            current_journal_sequence: self.current.0,
-            current_journal_history_digest: self.current.2.clone(),
-            current_observation_digest: hash("current-observation"),
-            historical_data_identity: data.clone(),
-            current_data_identity: data,
-            historical_worker_digest: hash("worker-stopped"),
-            current_worker_digest: hash("worker-stopped"),
-            historical_service_digest: hash("services-stopped"),
-            current_service_digest: hash("services-stopped"),
-            historical_config_digest: hash("config-files"),
-            current_config_digest: hash("config-files"),
-            historical_program_digest: hash("programs"),
-            current_program_digest: hash("programs"),
-            repair_package_digest: hash("repair-package"),
-            reader_updater_compatibility_digest: hash("reader-updater"),
-            reviewed_at: 6,
-            reason_digest: None,
+            config_revision: 1,
+            config_digest: hash("config"),
+            journal_seq: self.current.0,
+            journal_head: self.current.1.clone(),
+            expires_at: 20_000,
+        };
+        let binding_digest = binding.digest().unwrap();
+        let evidence = p::LegacyReleaseEvidenceKind::ALL
+            .into_iter()
+            .map(|kind| p::LegacyReleaseEvidence {
+                schema_version: p::SchemaVersion(1),
+                kind,
+                artifact_digest: hash("artifact"),
+                binding_digest: binding_digest.clone(),
+                observation_digest: hash("observation"),
+            })
+            .collect();
+        let review = p::LegacyReleaseReview {
+            schema_version: p::SchemaVersion(1),
+            binding,
+            evidence,
+            status: p::LegacyReleaseReviewStatus::Verified,
+            issues: Vec::new(),
+        };
+        p::SignedLegacyReleaseReview {
+            schema_version: p::SchemaVersion(1),
+            review,
+            signature: vec![7; 64],
         }
     }
 
-    fn request(&self) -> p::LegacyReleaseRecoveryReviewRequest {
-        let evidence = self.evidence();
-        p::LegacyReleaseRecoveryReviewRequest {
+    fn request(&self, review: &p::SignedLegacyReleaseReview) -> p::LegacyReleaseRecoveryRequest {
+        p::LegacyReleaseRecoveryRequest {
             schema_version: p::SchemaVersion(1),
-            review_id: "review:legacy".into(),
-            idempotency_key: "key:legacy-review".into(),
+            operation_id: "recover:legacy".into(),
+            idempotency_key: "key:legacy-recovery".into(),
             expected_revision: self.current.0,
             owner: p::OwnerPrincipalRef(OWNER.into()),
-            evidence_digest: evidence.digest().unwrap(),
-            evidence,
-            requested_deadline: 20_000,
+            review_id: review.review.binding.review_id.clone(),
+            review_digest: review.review_digest().unwrap(),
+            requested_deadline: 19_000,
         }
     }
 }
 
-fn data_identity() -> p::ProductReleaseDataIdentity {
-    p::ProductReleaseDataIdentity {
+fn references() -> p::MaintenanceReferences {
+    p::MaintenanceReferences {
         schema_version: p::SchemaVersion(1),
-        config_schema_version: 1,
-        database_schema_version: 9,
-        owner_digest: p::sha256_content_digest(OWNER.as_bytes()),
-        store_identity: hash("store"),
-        schema_digest: hash("schema"),
-        database_digest: hash("database"),
-        event_count: 4,
-        last_stream_seq: 4,
+        original_release_ref: "0.1.0".into(),
+        target_release_ref: "0.2.0".into(),
+        data_candidate_ref: None,
+        backup_ref: Some("backup:legacy".into()),
     }
 }
 
@@ -220,13 +210,13 @@ fn stage(
 }
 
 fn verification(
-    request: &p::LegacyReleaseRecoveryReviewRequest,
+    request: &p::LegacyReleaseRecoveryRequest,
     revision: u64,
     deadline: p::Timestamp,
-) -> p::LegacyReleaseRecoveryReviewVerification {
-    p::LegacyReleaseRecoveryReviewVerification {
+) -> p::LegacyReleaseRecoveryVerification {
+    p::LegacyReleaseRecoveryVerification {
         schema_version: p::SchemaVersion(1),
-        review_id: request.review_id.clone(),
+        operation_id: request.operation_id.clone(),
         request_digest: request.digest().unwrap(),
         expected_revision: revision,
         owner: request.owner.clone(),
@@ -235,275 +225,301 @@ fn verification(
 }
 
 #[test]
-fn legacy_review_commits_without_touching_active_release_or_history_and_replays() {
+fn verified_legacy_recovery_is_atomic_and_replays_without_touching_active_release() {
     let fixture = Fixture::new();
-    let request = fixture.request();
-    let before = bytes(&fixture.journal);
-    let active_before = fixture.journal.active_release().unwrap();
+    let review = fixture.review();
+    let request = fixture.request(&review);
+    let before = journal_bytes(&fixture.journal);
+    let active = fixture.journal.active_release().unwrap();
     fixture
         .journal
-        .begin_legacy_recovery_review(request.clone(), 10_001)
+        .begin_legacy_recovery(request.clone(), review, 10_001)
         .unwrap();
+    assert!(journal_bytes(&fixture.journal).starts_with(&before));
     let intent = fixture
         .journal
-        .legacy_recovery_review_operation(&request.review_id)
+        .legacy_recovery_operation(&request.operation_id)
         .unwrap();
-    assert_eq!(intent.stage, p::LegacyReleaseRecoveryReviewStage::Intent);
+    assert_eq!(intent.stage, p::LegacyReleaseRecoveryStage::Intent);
     assert_eq!(
         fixture.journal.operation(ORIGINAL).unwrap().pending_stage,
         Some(p::MaintenanceStage::Quiescing)
     );
-    assert_eq!(fixture.journal.active_release().unwrap(), active_before);
-    assert!(bytes(&fixture.journal).starts_with(&before));
 
     fixture
         .journal
-        .commit_legacy_recovery_review(
-            verification(&request, intent.revision, 30_000),
-            request.evidence_digest.clone(),
+        .commit_legacy_recovery(
+            verification(&request, intent.revision, 19_500),
+            hash("final-observation"),
             10_002,
         )
         .unwrap();
     let committed = fixture
         .journal
-        .legacy_recovery_review_operation(&request.review_id)
+        .legacy_recovery_operation(&request.operation_id)
         .unwrap();
-    assert_eq!(
-        committed.stage,
-        p::LegacyReleaseRecoveryReviewStage::Committed
-    );
+    assert_eq!(committed.stage, p::LegacyReleaseRecoveryStage::Committed);
     assert!(committed.receipt_digest.is_some());
-    let original = fixture.journal.operation(ORIGINAL).unwrap();
-    assert_eq!(original.stage, p::MaintenanceStage::Aborted);
-    assert_eq!(original.pending_stage, None);
-    assert_eq!(fixture.journal.active_release().unwrap(), active_before);
-    assert_eq!(original.revision, committed.revision);
+    assert_eq!(
+        fixture.journal.operation(ORIGINAL).unwrap().stage,
+        p::MaintenanceStage::Aborted
+    );
+    assert_eq!(fixture.journal.active_release().unwrap(), active);
 
-    let list = fixture
-        .journal
-        .legacy_recovery_reviews(&request.owner)
-        .unwrap();
-    assert_eq!(list.reviews, vec![committed.clone()]);
-    let committed_bytes = bytes(&fixture.journal);
+    let committed_bytes = journal_bytes(&fixture.journal);
     drop(fixture.journal);
     let replayed = ProductJournal::open(&fixture.path, INSTALL).unwrap();
+    assert_eq!(journal_bytes(&replayed), committed_bytes);
     assert_eq!(
         replayed
-            .legacy_recovery_review_operation(&request.review_id)
+            .legacy_recovery_operation(&request.operation_id)
             .unwrap(),
         committed
     );
-    assert_eq!(replayed.operation(ORIGINAL).unwrap(), original);
-    assert_eq!(replayed.active_release().unwrap(), active_before);
-    assert_eq!(bytes(&replayed), committed_bytes);
-
-    let mut operation_collision = fixture.command.clone();
-    operation_collision.operation_id = request.review_id.clone();
-    operation_collision.idempotency_key = "key:future-operation".into();
-    operation_collision.requested_deadline = 30_000;
-    operation_collision.expected_revision = replayed.revision().unwrap();
-    assert!(replayed
-        .plan(
-            operation_collision,
-            p::MaintenanceActorClass::OwnerReauthenticated,
-            p::MaintenanceReferences {
-                schema_version: p::SchemaVersion(1),
-                original_release_ref: "0.1.0".into(),
-                target_release_ref: "0.2.0".into(),
-                data_candidate_ref: None,
-                backup_ref: Some("backup:legacy".into()),
-            },
-            10_003,
-        )
-        .is_err());
+    assert_eq!(
+        replayed
+            .legacy_recoveries(&request.owner)
+            .unwrap()
+            .operations,
+        vec![committed]
+    );
 }
 
 #[test]
-fn legacy_review_rejects_missing_or_changed_evidence_without_appending() {
+fn non_verified_or_drifted_reviews_are_rejected_without_append() {
     let fixture = Fixture::new();
-    let before = bytes(&fixture.journal);
-    let base = fixture.request();
+    let review = fixture.review();
+    let request = fixture.request(&review);
+    let before = journal_bytes(&fixture.journal);
     for status in [
-        p::LegacyReleaseRecoveryEvidenceStatus::Rejected,
-        p::LegacyReleaseRecoveryEvidenceStatus::Unverifiable,
+        p::LegacyReleaseReviewStatus::Rejected,
+        p::LegacyReleaseReviewStatus::Unverifiable,
     ] {
-        let mut request = base.clone();
-        request.evidence.status = status;
-        request.evidence_digest = request.evidence.digest().unwrap();
+        let mut changed = review.clone();
+        changed.review.status = status;
+        changed.review.issues = vec!["issue:missing".into()];
         assert!(fixture
             .journal
-            .begin_legacy_recovery_review(request, 10_001)
+            .begin_legacy_recovery(request.clone(), changed, 10_001)
             .is_err());
     }
-    for change in 0..4 {
-        let mut request = base.clone();
-        match change {
-            0 => request.evidence.current_journal_head = hash("wrong-head"),
-            1 => request.evidence.original_command_digest = hash("wrong-command"),
-            2 => request.evidence.current_data_identity.database_digest = hash("changed-db"),
-            _ => request.evidence.original_release_ref = "0.1.1".into(),
-        }
-        request.evidence_digest = request.evidence.digest().unwrap();
-        assert!(fixture
-            .journal
-            .begin_legacy_recovery_review(request, 10_001)
-            .is_err());
-    }
-    assert_eq!(bytes(&fixture.journal), before);
+    let mut changed_request = request.clone();
+    changed_request.review_digest = hash("other-review");
     assert!(fixture
         .journal
-        .release_recovery_candidate(ORIGINAL, 20_000)
+        .begin_legacy_recovery(changed_request, review.clone(), 10_001)
         .is_err());
+    let mut changed_review = review.clone();
+    changed_review.review.binding.config_digest = hash("drifted-config");
+    assert!(fixture
+        .journal
+        .begin_legacy_recovery(request, changed_review, 10_001)
+        .is_err());
+    assert_eq!(journal_bytes(&fixture.journal), before);
 }
 
 #[test]
-fn legacy_review_idempotency_cross_domain_conflicts_and_cas_are_fail_closed() {
+fn recovery_cas_and_cross_domain_collisions_allow_only_one_intent() {
     let fixture = Fixture::new();
-    let request = fixture.request();
+    let review = fixture.review();
+    let request = fixture.request(&review);
     let other = {
         let mut value = request.clone();
-        value.review_id = "review:other".into();
+        value.operation_id = "recover:other".into();
         value.idempotency_key = "key:other".into();
         value
     };
-    let candidates = [request.clone(), other.clone()];
-    let handles = candidates
-        .iter()
-        .cloned()
+    let handles = [request.clone(), other.clone()]
+        .into_iter()
         .map(|request| {
             let journal = fixture.journal.clone();
-            std::thread::spawn(move || journal.begin_legacy_recovery_review(request, 10_001))
+            let review = review.clone();
+            std::thread::spawn(move || journal.begin_legacy_recovery(request, review, 10_001))
         })
         .collect::<Vec<_>>();
     assert_eq!(
         handles
             .into_iter()
-            .map(|handle| handle.join().unwrap().is_ok())
-            .filter(|ok| *ok)
+            .map(|handle| handle.join().unwrap())
+            .filter(|result| result.is_ok())
             .count(),
         1
     );
-    let winner = if fixture
+    let winner = fixture
         .journal
-        .legacy_recovery_review_operation(&request.review_id)
-        .is_ok()
-    {
-        request.clone()
-    } else {
-        other
-    };
-    let saved = bytes(&fixture.journal);
+        .legacy_recoveries(&request.owner)
+        .unwrap()
+        .operations[0]
+        .clone();
+    assert_eq!(
+        fixture
+            .journal
+            .find_legacy_recovery(&winner.request)
+            .unwrap(),
+        Some(winner.clone())
+    );
+    let saved = journal_bytes(&fixture.journal);
     assert!(fixture
         .journal
-        .begin_legacy_recovery_review(winner.clone(), 10_002)
+        .begin_legacy_recovery(winner.request.clone(), review.clone(), 10_002)
         .is_ok());
-    assert_eq!(bytes(&fixture.journal), saved);
+    assert_eq!(journal_bytes(&fixture.journal), saved);
 
-    let mut changed = winner.clone();
-    changed.evidence.current_observation_digest = hash("changed-observation");
-    changed.evidence_digest = changed.evidence.digest().unwrap();
+    let mut collision = request.clone();
+    collision.operation_id = "recover:cross".into();
+    collision.idempotency_key = "key:legacy-original".into();
     assert!(fixture
         .journal
-        .find_legacy_recovery_review(&changed)
-        .is_err());
-
-    let mut cross_domain = winner;
-    cross_domain.review_id = "review:cross-domain".into();
-    cross_domain.idempotency_key = "key:legacy-original".into();
-    assert!(fixture
-        .journal
-        .begin_legacy_recovery_review(cross_domain, 10_002)
+        .begin_legacy_recovery(collision, review, 10_002)
         .is_err());
 }
 
 #[test]
-fn legacy_review_interruption_requires_explicit_same_review_verification() {
+fn interrupted_recovery_requires_same_request_and_explicit_verification() {
     let fixture = Fixture::new();
-    let request = fixture.request();
+    let review = fixture.review();
+    let request = fixture.request(&review);
     fixture
         .journal
-        .begin_legacy_recovery_review(request.clone(), 10_001)
+        .begin_legacy_recovery(request.clone(), review, 10_001)
         .unwrap();
     let intent = fixture
         .journal
-        .legacy_recovery_review_operation(&request.review_id)
+        .legacy_recovery_operation(&request.operation_id)
         .unwrap();
-    let before = bytes(&fixture.journal);
-    let wrong = p::LegacyReleaseRecoveryReviewVerification {
-        review_id: "review:replacement".into(),
-        ..verification(&request, intent.revision, 30_000)
-    };
+    let before = journal_bytes(&fixture.journal);
+    let mut wrong = verification(&request, intent.revision, 19_500);
+    wrong.operation_id = "recover:replacement".into();
     assert!(fixture
         .journal
-        .commit_legacy_recovery_review(wrong, request.evidence_digest.clone(), 10_002)
+        .commit_legacy_recovery(wrong, hash("final"), 10_002)
         .is_err());
-    assert_eq!(bytes(&fixture.journal), before);
+    assert_eq!(journal_bytes(&fixture.journal), before);
     fixture
         .journal
-        .commit_legacy_recovery_review(
-            verification(&request, intent.revision, 30_000),
-            request.evidence_digest.clone(),
+        .commit_legacy_recovery(
+            verification(&request, intent.revision, 19_500),
+            hash("final"),
             10_002,
         )
         .unwrap();
-    let committed_bytes = bytes(&fixture.journal);
-    let mut changed_owner = verification(&request, intent.revision, 30_000);
-    changed_owner.owner = p::OwnerPrincipalRef("owner:other".into());
-    assert!(fixture
-        .journal
-        .commit_legacy_recovery_review(changed_owner, request.evidence_digest.clone(), 10_003,)
-        .is_err());
-    assert_eq!(bytes(&fixture.journal), committed_bytes);
-    let changed_evidence = hash("changed-evidence");
-    assert!(fixture
-        .journal
-        .commit_legacy_recovery_review(
-            verification(&request, intent.revision, 30_000),
-            changed_evidence,
-            10_003,
-        )
-        .is_err());
-    let mut changed_revision = verification(&request, intent.revision, 30_000);
-    changed_revision.expected_revision += 1;
-    assert!(fixture
-        .journal
-        .commit_legacy_recovery_review(changed_revision, request.evidence_digest.clone(), 10_003,)
-        .is_err());
 }
 
 #[test]
-fn legacy_review_unknown_fact_is_not_skipped_by_replay() {
+fn schema_three_is_not_read_by_a_v2_reader_and_unknown_fact_fails_closed() {
     let fixture = Fixture::new();
-    let request = fixture.request();
+    let review = fixture.review();
+    let request = fixture.request(&review);
     fixture
         .journal
-        .begin_legacy_recovery_review(request, 10_001)
+        .begin_legacy_recovery(request, review, 10_001)
         .unwrap();
-    let original = bytes(&fixture.journal);
+    let bytes = journal_bytes(&fixture.journal);
     let path = fixture.path.clone();
-    let Fixture {
-        _root: root,
-        journal,
-        ..
-    } = fixture;
-    drop(journal);
-    let mut value: serde_json::Value = serde_json::from_slice(
-        original
-            .split(|byte| *byte == b'\n')
-            .rfind(|line| !line.is_empty())
-            .unwrap(),
-    )
-    .unwrap();
-    value["fact"]["record"] = "unknown_legacy_review_fact".into();
-    let mut corrupted = original
+    drop(fixture.journal);
+    assert!(ProductJournal::open_with_maximum_schema(&path, INSTALL, 2).is_err());
+
+    let mut records: Vec<serde_json::Value> = bytes
         .split(|byte| *byte == b'\n')
         .filter(|line| !line.is_empty())
-        .take(7)
-        .flat_map(|line| line.iter().copied().chain(std::iter::once(b'\n')))
-        .collect::<Vec<_>>();
-    serde_json::to_writer(&mut corrupted, &value).unwrap();
-    corrupted.push(b'\n');
+        .map(|line| serde_json::from_slice(line).unwrap())
+        .collect();
+    records.last_mut().unwrap()["fact"]["record"] = "unrecognized_legacy_fact".into();
+    let mut corrupted = Vec::new();
+    for record in records {
+        serde_json::to_writer(&mut corrupted, &record).unwrap();
+        corrupted.push(b'\n');
+    }
     std::fs::write(&path, corrupted).unwrap();
     assert!(ProductJournal::open(&path, INSTALL).is_err());
-    drop(root);
+}
+
+#[test]
+fn legacy_authorization_waits_for_expired_takeover_and_cannot_outlive_review() {
+    let fixture = Fixture::new();
+    let review = fixture.review();
+    let request = fixture.request(&review);
+    let before = journal_bytes(&fixture.journal);
+    assert!(fixture
+        .journal
+        .begin_legacy_recovery(request.clone(), review.clone(), 9_999)
+        .is_err());
+    assert_eq!(journal_bytes(&fixture.journal), before);
+    fixture
+        .journal
+        .begin_legacy_recovery(request.clone(), review, 10_001)
+        .unwrap();
+    let intent = fixture
+        .journal
+        .legacy_recovery_operation(&request.operation_id)
+        .unwrap();
+    let before = journal_bytes(&fixture.journal);
+    for (at, deadline) in [
+        (10_002, 20_001),
+        (20_000, 20_001),
+        (10_000, 19_500),
+        (10_002, 130_003),
+    ] {
+        assert!(
+            fixture
+                .journal
+                .commit_legacy_recovery(
+                    verification(&request, intent.revision, deadline),
+                    hash("final"),
+                    at,
+                )
+                .is_err(),
+            "at={at}, deadline={deadline}"
+        );
+        assert_eq!(journal_bytes(&fixture.journal), before);
+    }
+    // A fresh verification window may outlive the request, within the report.
+    fixture
+        .journal
+        .commit_legacy_recovery(
+            verification(&request, intent.revision, 20_000),
+            hash("final"),
+            19_001,
+        )
+        .unwrap();
+    assert_eq!(
+        fixture
+            .journal
+            .legacy_recovery_operation(&request.operation_id)
+            .unwrap()
+            .stage,
+        p::LegacyReleaseRecoveryStage::Committed
+    );
+}
+
+#[test]
+fn legacy_source_binding_is_checked_even_when_changed_report_digests_are_consistent() {
+    for mode in 0..7 {
+        let fixture = Fixture::new();
+        let mut review = fixture.review();
+        match mode {
+            0 => review.review.binding.owner = p::OwnerPrincipalRef("owner:foreign".into()),
+            1 => review.review.binding.install_ref = "install:foreign".into(),
+            2 => review.review.binding.original_command_digest = hash("foreign-command"),
+            3 => review.review.binding.config_digest = hash("drifted-config"),
+            4 => review.review.binding.original_release_digest = hash("foreign-release"),
+            5 => review.review.binding.journal_head = hash("foreign-head"),
+            _ => review.review.binding.journal_seq += 1,
+        }
+        let binding = review.review.binding.digest().unwrap();
+        for item in &mut review.review.evidence {
+            item.binding_digest = binding.clone();
+        }
+        let mut request = fixture.request(&review);
+        request.owner = review.review.binding.owner.clone();
+        let before = journal_bytes(&fixture.journal);
+        assert!(
+            fixture
+                .journal
+                .begin_legacy_recovery(request, review, 10_001)
+                .is_err(),
+            "mode {mode}"
+        );
+        assert_eq!(journal_bytes(&fixture.journal), before);
+    }
 }

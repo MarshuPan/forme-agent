@@ -28,13 +28,16 @@ try {
     Invoke-QualityStep 'crate boundaries and size ratchet' $python ($pythonArguments + @('tools/code-quality.py'))
     Invoke-QualityStep 'Rust formatting' 'cargo' @('fmt', '--all', '--', '--check')
     Invoke-QualityStep 'all Rust targets' 'cargo' @('check', '--locked', '--workspace', '--all-targets')
+    # Cross-crate process fixtures resolve the ordinary workspace executables;
+    # cargo test does not build another package's non-test binary for them.
+    Invoke-QualityStep 'current workspace binaries for process regressions' 'cargo' @('build', '--locked', '--workspace', '--bins')
     Invoke-QualityStep 'complete Rust regression' 'cargo' @('test', '--locked', '--workspace', '--all-targets')
     Invoke-QualityStep 'strict Clippy' 'cargo' @('clippy', '--locked', '--workspace', '--all-targets', '--', '-D', 'warnings')
     Invoke-QualityStep 'locked frontend dependencies (no install scripts)' 'npm' @('ci', '--prefix', 'frontend', '--ignore-scripts', '--no-fund')
     Invoke-QualityStep 'frontend dependency vulnerability audit' 'npm' @('audit', '--prefix', 'frontend', '--audit-level=moderate')
     Invoke-QualityStep 'frontend types, regressions and reproducible embedded assets' 'npm' @('--prefix', 'frontend', 'run', 'verify')
     Invoke-QualityStep 'bundle integrity and preservation regressions' 'node' @('--test', 'tools/tests/product_bundle.test.mjs')
-    Invoke-QualityStep 'native package input boundaries and POSIX control flow' 'node' @('--test', 'tools/tests/native_package.test.mjs', 'tools/tests/posix_packaging.test.mjs')
+    Invoke-QualityStep 'native package inputs, headless PE imports and POSIX control flow' 'node' @('--test', 'tools/tests/native_package.test.mjs', 'tools/tests/file_worker_pe.test.mjs', 'tools/tests/posix_packaging.test.mjs')
     Invoke-QualityStep 'current offline release verifier' 'cargo' @('build', '--locked', '-p', 'forme-execution', '--bin', 'forme-hostd')
     $oldReleaseVerifier = $env:FORME_RELEASE_VERIFIER
     try {

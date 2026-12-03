@@ -1,15 +1,35 @@
 //! Host-owned, recoverable configuration transactions. Never a brain writer.
 #[cfg(test)]
 mod activation_tests;
+mod bootstrap;
+mod channel_settings;
+mod channel_sources;
+#[cfg(test)]
+mod channel_tests;
+mod computer_settings;
+mod desktop;
 mod journal;
 #[cfg(test)]
 mod legacy_journal_tests;
 #[cfg(test)]
 mod maintenance_tests;
+mod managed;
+#[cfg(test)]
+mod managed_tests;
 mod materialize;
+mod mcp_placement;
+#[cfg(all(test, windows))]
+mod mcp_placement_tests;
+mod mcp_settings;
+#[cfg(test)]
+mod mcp_settings_tests;
 mod network;
 #[cfg(test)]
 mod network_tests;
+mod plugin_settings;
+#[cfg(test)]
+mod plugin_tests;
+mod plugins;
 #[cfg(test)]
 mod preference_tests;
 mod release;
@@ -45,6 +65,9 @@ pub struct ProductConfigStore {
     state: ConfigState,
     journal: ConfigJournal,
     installed_file: Option<super::InstalledFileProvisioning>,
+    installed_desktop: Option<super::InstalledDesktopProvisioning>,
+    installed_mcp: std::sync::Weak<super::InstalledManagedMcpPrograms>,
+    installed_channel: std::sync::Weak<super::InstalledChannelDelivery>,
 }
 
 impl ProductConfigStore {
@@ -114,6 +137,9 @@ impl ProductConfigStore {
             template,
             journal,
             installed_file,
+            installed_desktop: None,
+            installed_mcp: std::sync::Weak::new(),
+            installed_channel: std::sync::Weak::new(),
         };
         if let Some(reference) = store.journal.current() {
             store.state = store.load_state(reference)?;
@@ -165,20 +191,35 @@ impl ProductConfigStore {
         patch: p::ProductConfigPatch,
         proxy_update: Option<p::ProductProxyConfig>,
     ) -> p::Result<p::ProductConfigResponse> {
+        self.apply_transaction(patch, proxy_update, None)
+    }
+
+    fn apply_transaction(
+        &mut self,
+        patch: p::ProductConfigPatch,
+        proxy_update: Option<p::ProductProxyConfig>,
+        managed: Option<managed::ManagedUpdate>,
+    ) -> p::Result<p::ProductConfigResponse> {
         patch.validate().map_err(|_| rejected_patch())?;
         if let Some(proxy) = &proxy_update {
             materialize::validate_proxy(proxy).map_err(|_| rejected_patch())?;
         }
         let settings_schema = patch.schema_version;
         self.recover()?;
-        let digest = match &proxy_update {
-            Some(proxy) => p::canonical_digest(&(patch.digest()?, proxy))?,
-            None => patch.digest()?,
+        let digest = match &managed {
+            Some(update) => update.digest.clone(),
+            None => match &proxy_update {
+                Some(proxy) => p::canonical_digest(&(patch.digest()?, proxy))?,
+                None => patch.digest()?,
+            },
         };
         if self.journal.existing(&patch.operation_id, &digest)? {
             return self.settings_response(patch.operation_id, false, settings_schema);
         }
         self.check_revision(patch.expected_revision, &patch.owner, true)?;
+        if let Some(update) = &managed {
+            update.validate(self)?;
+        }
         if !self.network_is_managed()
             && patch.network.as_ref().is_some_and(|network| {
                 *network != p::ProductNetworkConfig::loopback(self.template.web_bind)
@@ -219,8 +260,21 @@ impl ProductConfigStore {
             .worker
             .clone()
             .or_else(|| self.installed_file.clone());
-        let state = ConfigState {
-            schema_version: p::SchemaVersion(if worker.is_some() {
+        let desktop = self
+            .state
+            .desktop
+            .clone()
+            .or_else(|| self.installed_desktop.clone());
+        let mut state = ConfigState {
+            schema_version: p::SchemaVersion(if self.state.schema_version.0 >= 13 {
+                self.state.schema_version.0
+            } else if self.state.mcp_worker.is_some() {
+                12
+            } else if desktop.is_some() {
+                11
+            } else if self.state.schema_version.0 >= 10 {
+                10
+            } else if worker.is_some() {
                 9
             } else if proxy.is_some() {
                 8
@@ -247,12 +301,43 @@ impl ProductConfigStore {
             proxy,
             release: self.state.release.clone(),
             worker,
+            desktop,
+            mcp_worker: self.state.mcp_worker.clone(),
+            plugin_sources: self.state.plugin_sources.clone(),
+            channel_sources: self.state.channel_sources.clone(),
+            managed_capabilities: self.state.managed_capabilities.clone(),
+            channels: self.state.channels.clone(),
+            publisher_key_files: self.state.publisher_key_files.clone(),
         };
+        if let Some(update) = &managed {
+            update.prepare(&self.template, &id, &mut state)?;
+            if update.capabilities.is_some() {
+                plugins::prepare(&self.template, &mut state)?;
+            }
+            if update.channels.is_some() {
+                channel_sources::prepare(
+                    &self.template,
+                    &mut state,
+                    self.installed_channel.upgrade().as_deref(),
+                )?;
+            }
+            if state
+                .managed_capabilities
+                .as_ref()
+                .is_some_and(|v| v.mcp_servers.iter().any(|v| v.enabled))
+            {
+                state.mcp_worker = Some(self.mcp_placement()?);
+                state.schema_version = p::SchemaVersion(state.schema_version.0.max(12));
+            }
+        }
         state
             .validate(&self.template)
             .map_err(|_| rejected_patch())?;
         materialize::validate_size(&self.template, &state).map_err(|_| rejected_patch())?;
         materialize::write_credentials(&self.template, &id, &prepared)?;
+        if let Some(update) = &managed {
+            update.write_keys(&state)?;
+        }
         self.commit_state_with_network(patch.operation_id.clone(), digest, state, active_network)?;
         self.settings_response(patch.operation_id, true, settings_schema)
     }
@@ -375,6 +460,7 @@ impl ProductConfigStore {
             return Ok(());
         };
         let state = self.load_state(&intent.snapshot)?;
+        managed::verify_keys(&state)?;
         if self.state.owner.is_some() && state.owner != self.state.owner {
             return Err(invalid());
         }
@@ -424,6 +510,7 @@ impl ProductConfigStore {
     fn verify_published(&self) -> p::Result<()> {
         self.state.validate(&self.template)?;
         self.verify_installed_file(&self.state)?;
+        managed::verify_keys(&self.state)?;
         if let Some(reference) = self
             .journal
             .current()

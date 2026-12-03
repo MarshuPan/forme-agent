@@ -275,6 +275,7 @@ where
         admission: admission.clone(),
         release_health: serving.release_health,
         configuration_revision: serving.configuration_revision,
+        channel_ingress: config.channel_ingress.clone(),
         web_bridge: super::web_bridge::WebBridgeState::open(
             config.install_ref.clone(),
             config.web_bridge_token.clone(),

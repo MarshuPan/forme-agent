@@ -1059,6 +1059,7 @@ name = "forme-execution"
 version = "0.0.1"
 dependencies = [
  "chacha20poly1305",
+ "crc32fast",
  "ed25519-dalek",
  "enigo",
  "forme-policy",
@@ -1066,6 +1067,7 @@ dependencies = [
  "getrandom 0.4.3",
  "headless_chrome",
  "httparse",
+ "png",
  "portable-pty",
  "rcgen",
  "rustls",
@@ -1078,6 +1080,7 @@ dependencies = [
  "ureq",
  "url",
  "win-custody",
+ "winapi-util",
  "windows-service",
  "windows-sys 0.61.2",
  "xcap",
@@ -2119,9 +2122,9 @@ dependencies = [
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.19"
+version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
+checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
 
 [[package]]
 name = "pipewire"
@@ -2388,9 +2391,9 @@ dependencies = [
 
 [[package]]
 name = "rusqlite"
-version = "0.41.0"
+version = "0.41.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9c026b4444579e8d754556c6c75d040d69c4a44283cdb648ab8a8d5965c2cfa8"
+checksum = "da9bba6f3506135e120a6586df05be18b48d18896600646a4bec8f993d91a594"
 dependencies = [
  "bitflags 2.13.2",
  "fallible-iterator",
@@ -3412,6 +3415,15 @@ name = "winapi-i686-pc-windows-gnu"
 version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ac3b87c63620426dd9b991e5ce0329eff545bccbbb34f3be09ff6fb6ab51b7b6"
+
+[[package]]
+name = "winapi-util"
+version = "0.1.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
+dependencies = [
+ "windows-sys 0.61.2",
+]
 
 [[package]]
 name = "winapi-x86_64-pc-windows-gnu"

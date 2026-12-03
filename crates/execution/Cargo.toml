@@ -9,10 +9,12 @@ publish.workspace = true
 forme-protocol = { path = "../protocol" }
 forme-policy = { path = "../policy" }
 chacha20poly1305 = { version = "=0.11.0", default-features = true }
-ed25519-dalek = { version = "=3.0.0", default-features = false, features = ["alloc"] }
+ed25519-dalek = { version = "=2.2.0", default-features = false, features = ["std"] }
 getrandom = "=0.4.3"
 headless_chrome = "=1.0.22"
 portable-pty = "=0.9.0"
+png = "=0.18.1"
+crc32fast = "=1.5.0"
 httparse = "=1.10.1"
 rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std"] }
 rustls-pki-types = "=1.15.0"
@@ -27,6 +29,7 @@ zeroize = "=1.9.0"
 [target.'cfg(target_os = "windows")'.dependencies]
 enigo = "=0.6.1"
 win-custody = "=0.1.1"
+winapi-util = "=0.1.11"
 xcap = "=0.9.11"
 windows-service = "=0.8.1"
 windows-sys = { version = "=0.61.2", features = [
@@ -56,8 +59,18 @@ test = false
 bench = false
 
 [[bin]]
+name = "forme-isolated-pty-fixture"
+path = "tests/fixtures/isolated_pty_fixture.rs"
+test = false
+bench = false
+
+[[bin]]
 name = "forme-executord"
 path = "src/bin/forme-executord.rs"
+
+[[bin]]
+name = "forme-file-worker"
+path = "src/bin/forme-file-worker.rs"
 
 [[bin]]
 name = "forme-host-storage-fixture"
@@ -75,5 +88,15 @@ path = "tests/fixtures/worker_fixture.rs"
 test = false
 bench = false
 
+[[bin]]
+name = "forme-pty-worker"
+path = "src/bin/forme-pty-worker.rs"
+
 [dev-dependencies]
 rcgen = "=0.14.8"
+
+[[bin]]
+name = "forme-mcp-stdio-fixture"
+path = "tests/fixtures/mcp_stdio_fixture.rs"
+test = false
+bench = false

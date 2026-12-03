@@ -1,8 +1,17 @@
 //! Host process composition and bounded listener lifecycle.
 mod bootstrap;
+mod channel_settings_routes;
 pub(super) mod config;
+mod desktop_routes;
 pub(super) mod http;
+mod legacy_recovery_routes;
 mod lifecycle;
+mod listener;
+mod mcp_program_routes;
+#[cfg(windows)]
+mod mcp_programs;
+mod mcp_settings_routes;
+mod plugin_settings_routes;
 mod recovery_capabilities;
 mod recovery_routes;
 #[cfg(windows)]
@@ -30,6 +39,25 @@ pub(super) fn run() -> p::Result<()> {
     let launch = launch_from_args(std::env::args_os().skip(1))?;
     let launch = match launch {
         Launch::RecoveryCapabilities => return recovery_capabilities::run(),
+        Launch::InspectLegacyRepairSource {
+            installation,
+            operation,
+        } => {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .ok()
+                .and_then(|elapsed| i64::try_from(elapsed.as_millis()).ok())
+                .ok_or_else(|| p::Error("inspection clock is unavailable".into()))?;
+            let source = forme_execution::installed::inspect_existing_legacy_source(
+                &installation,
+                &operation,
+                now,
+            )?;
+            serde_json::to_writer(std::io::stdout().lock(), &source)
+                .map_err(|_| p::Error("inspection output is unavailable".into()))?;
+            println!();
+            return Ok(());
+        }
         Launch::VerifyRelease {
             root,
             trust,
@@ -68,7 +96,9 @@ pub(super) fn run() -> p::Result<()> {
                     "Windows service dispatcher failed: {error}"
                 ))),
             },
-            Launch::VerifyRelease { .. } | Launch::RecoveryCapabilities => Err(p::Error(
+            Launch::VerifyRelease { .. }
+            | Launch::RecoveryCapabilities
+            | Launch::InspectLegacyRepairSource { .. } => Err(p::Error(
                 "offline verification cannot start a service".into(),
             )),
         }
@@ -84,7 +114,9 @@ pub(super) fn run() -> p::Result<()> {
         Launch::ReleaseUpdater(_) => Err(p::Error(
             "native independent release updater is unavailable on this platform".into(),
         )),
-        Launch::VerifyRelease { .. } | Launch::RecoveryCapabilities => Err(p::Error(
+        Launch::VerifyRelease { .. }
+        | Launch::RecoveryCapabilities
+        | Launch::InspectLegacyRepairSource { .. } => Err(p::Error(
             "offline verification cannot start a service".into(),
         )),
     }
@@ -179,7 +211,11 @@ fn run_host(
         .product_config_template_path
         .as_deref()
         .map(|path| {
-            ProductConfigStore::open_with_installed_file(path, runtime.installed_file.clone())
+            ProductConfigStore::open_with_installed_placements(
+                path,
+                runtime.installed_file.clone(),
+                runtime.installed_desktop.clone(),
+            )
         })
         .transpose()?
         .map(Arc::new);
@@ -204,7 +240,7 @@ fn run_host(
         credentials,
         runtime.target,
         runtime.active_release,
-        product_config,
+        product_config.clone(),
         forme_execution::installed::SystemServiceManager,
     )?;
     if !runtime.managed {
@@ -222,7 +258,11 @@ fn run_host(
     if let Some(updater) = runtime.release_updater {
         broker = broker.with_release_updater(updater)?;
     }
-    let broker = Arc::new(broker);
+    if runtime.managed {
+        if let Some(trust) = runtime.legacy_review_trust {
+            broker = broker.with_native_legacy_review(trust)?;
+        }
+    }
     if runtime.managed {
         on_stage(startup::Stage::InstallationVerification);
         broker.record_installation_verification(
@@ -242,6 +282,32 @@ fn run_host(
     } else {
         None
     };
+    #[cfg(windows)]
+    let installed_mcp = mcp_programs::load(
+        &journal,
+        &install_id,
+        product_config.clone(),
+        runtime.worker_config_path.as_deref(),
+        &runtime.worker_protected_paths,
+        managed_service_bound,
+    )?;
+    #[cfg(windows)]
+    if let Some(programs) = &installed_mcp {
+        broker = broker.with_mcp_programs(programs.clone())?;
+    }
+    let desktop_authority = load_desktop_authority(
+        &journal,
+        &install_id,
+        product_config.clone(),
+        runtime.worker_config_path.as_deref(),
+        managed_service_bound,
+        active_release.as_ref(),
+        runtime.initial_release_root.as_deref(),
+    )?;
+    if let Some(authority) = &desktop_authority {
+        broker = broker.with_desktop_authority(authority.clone())?;
+    }
+    let broker = Arc::new(broker);
     on_stage(startup::Stage::Worker);
     let worker = load_worker_host(
         &journal,
@@ -249,7 +315,12 @@ fn run_host(
         runtime.worker_config_path.as_deref(),
         runtime.development_workers,
         WorkerHostContext {
+            #[cfg(windows)]
+            managed_mcp: installed_mcp,
+            #[cfg(windows)]
+            channel_configuration: product_config,
             managed_service_bound,
+            desktop_authority,
             protected_paths: &runtime.worker_protected_paths,
             active_release: active_release.as_ref(),
             initial_release_root: runtime.initial_release_root.as_deref(),
@@ -351,34 +422,29 @@ fn run_host(
                     checked_release = std::time::Instant::now();
                 }
                 let mut accepted = false;
-                for endpoint in &endpoints {
-                    match endpoint.listener.accept() {
-                        Ok((stream, _)) => {
-                            accepted = true;
-                            if endpoint.connections.fetch_add(1, Ordering::AcqRel) >= 16 {
-                                endpoint.connections.fetch_sub(1, Ordering::AcqRel);
-                                drop(stream);
-                                continue;
-                            }
-                            let broker = broker.clone();
-                            let bootstrap = bootstrap.clone();
-                            let worker = worker.clone();
-                            let connections = endpoint.connections.clone();
-                            let domain = endpoint.domain;
-                            std::thread::spawn(move || {
-                                struct ConnectionGuard(Arc<AtomicUsize>);
-                                impl Drop for ConnectionGuard {
-                                    fn drop(&mut self) {
-                                        self.0.fetch_sub(1, Ordering::AcqRel);
-                                    }
-                                }
-                                let _guard = ConnectionGuard(connections);
-                                let _ =
-                                    handle_connection(stream, broker, worker, bootstrap, domain);
-                            });
+                for endpoint in &mut endpoints {
+                    if let Some(stream) = endpoint.accept()? {
+                        accepted = true;
+                        if endpoint.connections.fetch_add(1, Ordering::AcqRel) >= 16 {
+                            endpoint.connections.fetch_sub(1, Ordering::AcqRel);
+                            drop(stream);
+                            continue;
                         }
-                        Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {}
-                        Err(_) => return Err(p::Error("host broker accept failed".into())),
+                        let broker = broker.clone();
+                        let bootstrap = bootstrap.clone();
+                        let worker = worker.clone();
+                        let connections = endpoint.connections.clone();
+                        let domain = endpoint.domain;
+                        std::thread::spawn(move || {
+                            struct ConnectionGuard(Arc<AtomicUsize>);
+                            impl Drop for ConnectionGuard {
+                                fn drop(&mut self) {
+                                    self.0.fetch_sub(1, Ordering::AcqRel);
+                                }
+                            }
+                            let _guard = ConnectionGuard(connections);
+                            let _ = handle_connection(stream, broker, worker, bootstrap, domain);
+                        });
                     }
                 }
                 #[cfg(windows)]
@@ -457,6 +523,7 @@ struct HostEndpoint {
     listener: TcpListener,
     domain: EndpointDomain,
     connections: Arc<AtomicUsize>,
+    retry: listener::AcceptRetry,
 }
 
 impl HostEndpoint {
@@ -473,6 +540,13 @@ impl HostEndpoint {
             listener,
             domain,
             connections: Arc::new(AtomicUsize::new(0)),
+            retry: listener::AcceptRetry::default(),
+        })
+    }
+
+    fn accept(&mut self) -> p::Result<Option<std::net::TcpStream>> {
+        self.retry.poll(std::time::Instant::now(), || {
+            self.listener.accept().map(|(stream, _)| stream)
         })
     }
 }

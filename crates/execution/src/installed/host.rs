@@ -5,15 +5,31 @@ use forme_protocol as p;
 
 #[path = "host_backup_verification.rs"]
 mod host_backup_verification;
+#[path = "host_bootstrap.rs"]
+mod host_bootstrap;
+#[path = "host_channel_settings.rs"]
+mod host_channel_settings;
+#[path = "host_computer_settings.rs"]
+mod host_computer_settings;
 #[path = "host_configuration.rs"]
 mod host_configuration;
+#[path = "host_desktop.rs"]
+mod host_desktop;
 #[path = "host_maintenance.rs"]
 mod host_maintenance;
+#[path = "host_managed_configuration.rs"]
+mod host_managed_configuration;
+#[path = "host_mcp_programs.rs"]
+mod host_mcp_programs;
+#[path = "host_mcp_settings.rs"]
+mod host_mcp_settings;
 #[path = "host_network.rs"]
 mod host_network;
+#[path = "host_plugin_settings.rs"]
+mod host_plugin_settings;
 pub use host_network::PreparedOwnerNetwork;
-#[path = "host_legacy_recovery.rs"]
-mod host_legacy_recovery;
+#[path = "host_legacy_release_recovery.rs"]
+mod host_legacy_release_recovery;
 #[path = "host_native.rs"]
 mod host_native;
 #[path = "host_operations.rs"]
@@ -22,9 +38,6 @@ mod host_operations;
 mod host_release;
 #[path = "host_release_recovery.rs"]
 mod host_release_recovery;
-pub use host_legacy_recovery::{
-    LegacyRecoveryEvidenceCollector, UnavailableLegacyRecoveryEvidence,
-};
 #[path = "host_release_takeover.rs"]
 mod host_release_takeover;
 pub use host_release_takeover::PreparedOwnerRelease;
@@ -169,6 +182,37 @@ impl HostAuth {
 
 pub trait HostManagement: Send + Sync {
     fn authenticate(&self, bearer: &str) -> p::Result<HostAuth>;
+    fn desktop_sessions(
+        &self,
+        _auth: &HostAuth,
+        _now: p::Timestamp,
+    ) -> p::Result<p::DesktopSessionCatalog> {
+        Err(p::Error("desktop authority is unavailable".into()))
+    }
+    fn consent_desktop(
+        &self,
+        _auth: &HostAuth,
+        _request: p::DesktopConsentRequest,
+        _now: p::Timestamp,
+    ) -> p::Result<p::DesktopConsentView> {
+        Err(p::Error("desktop authority is unavailable".into()))
+    }
+    fn desktop_consent(
+        &self,
+        _auth: &HostAuth,
+        _operation_id: &str,
+        _now: p::Timestamp,
+    ) -> p::Result<p::DesktopConsentView> {
+        Err(p::Error("desktop authority is unavailable".into()))
+    }
+    fn revoke_desktop(
+        &self,
+        _auth: &HostAuth,
+        _request: p::DesktopRevokeRequest,
+        _now: p::Timestamp,
+    ) -> p::Result<p::DesktopConsentView> {
+        Err(p::Error("desktop authority is unavailable".into()))
+    }
     fn status(&self, auth: &HostAuth) -> p::Result<p::HostStatus>;
     fn plan(
         &self,
@@ -194,13 +238,14 @@ pub struct ProductHostBroker<M = SystemServiceManager> {
     web_configuration_bearer: Option<String>,
     web_configuration_digest: Option<p::SchemaDigest>,
     product_config: Option<Arc<Mutex<ProductConfigStore>>>,
+    desktop_authority: Option<Arc<super::InstalledDesktopAuthority>>,
+    #[cfg(windows)]
+    mcp_programs: Option<Arc<super::InstalledManagedMcpPrograms>>,
     release_stager: Option<Arc<ReleaseStager>>,
     release_worker: Option<Arc<dyn ReleaseWorkerProvider>>,
     release_updater: Option<Arc<super::InstalledReleaseUpdater>>,
+    legacy_release_reviewer: Option<host_legacy_release_recovery::LegacyReleaseReviewer>,
     restore_worker: Option<Arc<dyn super::RestoreWorkerProvider>>,
-    legacy_recovery_collector: Option<Arc<dyn LegacyRecoveryEvidenceCollector>>,
-    legacy_recovery_evidence:
-        std::sync::Mutex<std::collections::BTreeMap<String, p::LegacyReleaseRecoveryEvidence>>,
     target: p::ProductTarget,
     install_id: String,
     initial_release: String,
@@ -300,12 +345,14 @@ impl<M: NativeServiceManager> ProductHostBroker<M> {
             web_configuration_bearer: credentials.web_configuration().map(str::to_owned),
             web_configuration_digest,
             product_config,
+            desktop_authority: None,
+            #[cfg(windows)]
+            mcp_programs: None,
             release_stager: None,
             release_worker: None,
             release_updater: None,
+            legacy_release_reviewer: None,
             restore_worker: None,
-            legacy_recovery_collector: Some(Arc::new(UnavailableLegacyRecoveryEvidence)),
-            legacy_recovery_evidence: std::sync::Mutex::new(std::collections::BTreeMap::new()),
             target,
             install_id: install_id.into(),
             initial_release,
@@ -347,17 +394,6 @@ impl<M: NativeServiceManager> ProductHostBroker<M> {
         }
         self.restore_worker = Some(worker);
         Ok(self)
-    }
-
-    /// Attach a fixed Host-owned historical evidence collector.  The Web
-    /// surface can only use evidence produced by this collector and retained
-    /// under its digest.  No request payload can install or replace it.
-    pub fn with_legacy_recovery_collector(
-        mut self,
-        collector: Arc<dyn LegacyRecoveryEvidenceCollector>,
-    ) -> Self {
-        self.legacy_recovery_collector = Some(collector);
-        self
     }
 
     /// Attach a preflighted administrator-owned staging layout; never enables
@@ -422,6 +458,38 @@ impl<M: NativeServiceManager> ProductHostBroker<M> {
 }
 
 impl<M: NativeServiceManager> HostManagement for ProductHostBroker<M> {
+    fn desktop_sessions(
+        &self,
+        auth: &HostAuth,
+        now: p::Timestamp,
+    ) -> p::Result<p::DesktopSessionCatalog> {
+        self.desktop_owner_authority(auth)?.sessions(now)
+    }
+    fn consent_desktop(
+        &self,
+        auth: &HostAuth,
+        request: p::DesktopConsentRequest,
+        now: p::Timestamp,
+    ) -> p::Result<p::DesktopConsentView> {
+        self.desktop_owner_authority(auth)?.consent(request, now)
+    }
+    fn desktop_consent(
+        &self,
+        auth: &HostAuth,
+        operation_id: &str,
+        now: p::Timestamp,
+    ) -> p::Result<p::DesktopConsentView> {
+        self.desktop_owner_authority(auth)?
+            .consent_operation(operation_id, now)
+    }
+    fn revoke_desktop(
+        &self,
+        auth: &HostAuth,
+        request: p::DesktopRevokeRequest,
+        now: p::Timestamp,
+    ) -> p::Result<p::DesktopConsentView> {
+        self.desktop_owner_authority(auth)?.revoke(request, now)
+    }
     fn authenticate(&self, bearer: &str) -> p::Result<HostAuth> {
         let expected = self.maintenance_bearer.as_bytes();
         let actual = bearer.as_bytes();

@@ -5,11 +5,19 @@
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use forme_protocol as p;
 use serde::{de::DeserializeOwned, Serialize};
 use zeroize::Zeroizing;
+
+mod channel_settings;
+mod desktop;
+mod mcp_programs;
+mod mcp_settings;
+mod plugin_settings;
+#[cfg(test)]
+mod timeout_tests;
 
 const MAX_WIRE_BYTES: usize = 512 * 1024;
 const MAX_BODY_BYTES: usize = 256 * 1024;
@@ -53,6 +61,10 @@ impl LocalConfigurationClient {
         self.request("GET", "/v1/host/configuration/v2", None::<&()>)
     }
 
+    pub(super) fn snapshot_v3(&self) -> p::Result<p::ProductConfigViewV3> {
+        self.request("GET", "/v1/host/configuration/v3", None::<&()>)
+    }
+
     pub(super) fn status(&self) -> p::Result<p::HostStatus> {
         self.request("GET", "/v1/host/status", None::<&()>)
     }
@@ -86,6 +98,13 @@ impl LocalConfigurationClient {
         &self,
         patch: p::ProductConfigPatchV2,
     ) -> p::Result<p::ProductConfigResponseV2> {
+        self.request("POST", "/v1/host/configuration", Some(&patch))
+    }
+
+    pub(super) fn apply_v3(
+        &self,
+        patch: p::ProductConfigPatchV3,
+    ) -> p::Result<p::ProductConfigResponseV3> {
         self.request("POST", "/v1/host/configuration", Some(&patch))
     }
 
@@ -166,57 +185,50 @@ impl LocalConfigurationClient {
         )
     }
 
-    pub(super) fn legacy_recovery_evidence(
-        &self,
-        id: &str,
-    ) -> p::Result<p::LegacyReleaseRecoveryEvidence> {
+    pub(super) fn legacy_release_review(&self, id: &str) -> p::Result<p::LegacyReleaseReview> {
         p::validate_product_id(id)?;
         self.request(
             "GET",
-            &format!("/v1/host/configuration/legacy-release-recovery/evidence/{id}"),
+            &format!("/v1/host/configuration/legacy-release-recovery/review/{id}"),
             None::<&()>,
         )
     }
-
-    pub(super) fn legacy_recovery_reviews(&self) -> p::Result<p::LegacyReleaseRecoveryReviewList> {
+    pub(super) fn legacy_release_recoveries(&self) -> p::Result<p::LegacyReleaseRecoveryList> {
         self.request(
             "GET",
-            "/v1/host/configuration/legacy-release-recovery/reviews",
+            "/v1/host/configuration/legacy-release-recovery/operations",
             None::<&()>,
         )
     }
-
-    pub(super) fn legacy_recovery_review_operation(
+    pub(super) fn recover_legacy_release(
         &self,
-        id: &str,
-    ) -> p::Result<p::LegacyReleaseRecoveryReviewView> {
-        p::validate_product_id(id)?;
-        self.request(
-            "GET",
-            &format!("/v1/host/configuration/legacy-release-recovery/operations/{id}"),
-            None::<&()>,
-        )
-    }
-
-    pub(super) fn apply_legacy_recovery(
-        &self,
-        request: p::LegacyReleaseRecoveryApply,
-    ) -> p::Result<p::LegacyReleaseRecoveryReviewView> {
+        request: p::LegacyReleaseRecoveryRequest,
+    ) -> p::Result<p::LegacyReleaseRecoveryView> {
         self.request(
             "POST",
             "/v1/host/configuration/legacy-release-recovery",
             Some(&request),
         )
     }
-
-    pub(super) fn verify_legacy_recovery(
+    pub(super) fn verify_legacy_release_recovery(
         &self,
-        request: p::LegacyReleaseRecoveryReviewVerification,
-    ) -> p::Result<p::LegacyReleaseRecoveryReviewView> {
+        request: p::LegacyReleaseRecoveryVerification,
+    ) -> p::Result<p::LegacyReleaseRecoveryView> {
         self.request(
             "POST",
             "/v1/host/configuration/legacy-release-recovery/verify",
             Some(&request),
+        )
+    }
+    pub(super) fn legacy_release_recovery_operation(
+        &self,
+        id: &str,
+    ) -> p::Result<p::LegacyReleaseRecoveryView> {
+        p::validate_product_id(id)?;
+        self.request(
+            "GET",
+            &format!("/v1/host/configuration/legacy-release-recovery/operations/{id}"),
+            None::<&()>,
         )
     }
 
@@ -235,7 +247,16 @@ impl LocalConfigurationClient {
         &self,
         request: p::ProductMaintenanceRequest,
     ) -> p::Result<p::MaintenanceOperation> {
-        self.request("POST", "/v1/host/configuration/maintenance", Some(&request))
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|value| value.as_millis().min(i64::MAX as u128) as i64)
+            .unwrap_or_default();
+        self.request_with_response_timeout(
+            "POST",
+            "/v1/host/configuration/maintenance",
+            Some(&request),
+            maintenance_response_timeout(&request, now),
+        )
     }
 
     pub(super) fn maintenance_operation(&self, id: &str) -> p::Result<p::MaintenanceOperation> {
@@ -253,47 +274,66 @@ impl LocalConfigurationClient {
         path: &str,
         body: Option<&B>,
     ) -> p::Result<T> {
-        if !matches!(
-            (method, path),
-            ("GET", "/v1/host/status")
-                | ("GET", "/v1/host/configuration")
-                | ("GET", "/v1/host/configuration/v2")
-                | ("POST", "/v1/host/configuration")
-                | ("POST", "/v1/host/configuration/owner")
-                | ("POST", "/v1/host/configuration/validate")
-                | ("POST", "/v1/host/configuration/activate")
-                | ("POST", "/v1/host/configuration/data/verify")
-                | ("GET", "/v1/host/configuration/maintenance")
-                | ("POST", "/v1/host/configuration/maintenance")
-                | ("POST", "/v1/host/configuration/release-recovery")
-                | ("POST", "/v1/host/configuration/release-recovery/verify")
-                | ("GET", "/v1/host/configuration/release-recovery/operations")
-                | (
-                    "GET",
-                    "/v1/host/configuration/legacy-release-recovery/reviews"
-                )
-                | ("POST", "/v1/host/configuration/legacy-release-recovery")
-                | (
-                    "POST",
-                    "/v1/host/configuration/legacy-release-recovery/verify"
-                )
-        ) && !(method == "GET"
-            && path
-                .strip_prefix("/v1/host/configuration/operations/")
-                .or_else(|| path.strip_prefix("/v1/host/configuration/maintenance/operations/"))
-                .or_else(|| {
-                    path.strip_prefix("/v1/host/configuration/release-recovery/operations/")
-                })
-                .or_else(|| {
-                    path.strip_prefix("/v1/host/configuration/release-recovery/candidates/")
-                })
-                .or_else(|| {
-                    path.strip_prefix("/v1/host/configuration/legacy-release-recovery/evidence/")
-                })
-                .or_else(|| {
-                    path.strip_prefix("/v1/host/configuration/legacy-release-recovery/operations/")
-                })
-                .is_some_and(|id| p::validate_product_id(id).is_ok()))
+        self.request_with_response_timeout(method, path, body, REQUEST_TIMEOUT)
+    }
+
+    fn request_with_response_timeout<T: DeserializeOwned, B: Serialize>(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<&B>,
+        response_timeout: Duration,
+    ) -> p::Result<T> {
+        if !desktop::allows_route(method, path)
+            && !mcp_programs::allows_route(method, path)
+            && !mcp_settings::allows_route(method, path)
+            && !plugin_settings::allows_route(method, path)
+            && !channel_settings::allows_route(method, path)
+            && !matches!(
+                (method, path),
+                ("GET", "/v1/host/status")
+                    | ("GET", "/v1/host/configuration")
+                    | ("GET", "/v1/host/configuration/v2")
+                    | ("GET", "/v1/host/configuration/v3")
+                    | ("POST", "/v1/host/configuration")
+                    | ("POST", "/v1/host/configuration/owner")
+                    | ("POST", "/v1/host/configuration/validate")
+                    | ("POST", "/v1/host/configuration/activate")
+                    | ("POST", "/v1/host/configuration/data/verify")
+                    | ("GET", "/v1/host/configuration/maintenance")
+                    | ("POST", "/v1/host/configuration/maintenance")
+                    | ("POST", "/v1/host/configuration/release-recovery")
+                    | ("POST", "/v1/host/configuration/release-recovery/verify")
+                    | ("GET", "/v1/host/configuration/release-recovery/operations")
+                    | ("POST", "/v1/host/configuration/legacy-release-recovery")
+                    | (
+                        "POST",
+                        "/v1/host/configuration/legacy-release-recovery/verify"
+                    )
+                    | (
+                        "GET",
+                        "/v1/host/configuration/legacy-release-recovery/operations"
+                    )
+            )
+            && !(method == "GET"
+                && path
+                    .strip_prefix("/v1/host/configuration/operations/")
+                    .or_else(|| path.strip_prefix("/v1/host/configuration/maintenance/operations/"))
+                    .or_else(|| {
+                        path.strip_prefix("/v1/host/configuration/release-recovery/operations/")
+                    })
+                    .or_else(|| {
+                        path.strip_prefix("/v1/host/configuration/release-recovery/candidates/")
+                    })
+                    .or_else(|| {
+                        path.strip_prefix("/v1/host/configuration/legacy-release-recovery/review/")
+                    })
+                    .or_else(|| {
+                        path.strip_prefix(
+                            "/v1/host/configuration/legacy-release-recovery/operations/",
+                        )
+                    })
+                    .is_some_and(|id| p::validate_product_id(id).is_ok()))
         {
             return Err(invalid());
         }
@@ -326,7 +366,7 @@ impl LocalConfigurationClient {
             .write_all(header.as_bytes())
             .and_then(|_| stream.write_all(&encoded))
             .map_err(|_| unavailable())?;
-        let deadline = Instant::now() + REQUEST_TIMEOUT;
+        let deadline = Instant::now() + response_timeout;
         let mut wire = Vec::new();
         loop {
             let remaining = deadline
@@ -362,6 +402,22 @@ impl LocalConfigurationClient {
             ));
         }
         serde_json::from_slice(response_body).map_err(|_| invalid())
+    }
+}
+
+// Waiting for a receipt does not renew authority. Host still validates the
+// unchanged request and its deadline; expired replays remain ordinary queries.
+fn maintenance_response_timeout(request: &p::ProductMaintenanceRequest, now: i64) -> Duration {
+    if matches!(
+        request.action,
+        p::ProductMaintenanceAction::Upgrade { .. }
+            | p::ProductMaintenanceAction::RollbackCompatibleRelease { .. }
+    ) && request.requested_deadline > now
+    {
+        let remaining = request.requested_deadline.saturating_sub(now).min(300_000);
+        Duration::from_millis(remaining as u64) + REQUEST_TIMEOUT
+    } else {
+        REQUEST_TIMEOUT
     }
 }
 

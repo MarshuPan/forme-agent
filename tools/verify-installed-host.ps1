@@ -1,5 +1,4 @@
 param()
-
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
@@ -37,6 +36,69 @@ try {
         "owner_maintenance_exposes_only_bound_release_lifecycle_actions",
         "release_lifecycle_action_rejects_unbound_backup_or_release_values"
     )) { Invoke-NamedTest "forme-protocol" @("--test", "installed_product_contract") $name }
+    foreach ($name in @(
+        "legacy_report_requires_complete_ordered_same_binding_evidence",
+        "legacy_rejected_and_unverifiable_reports_cannot_omit_or_repeat_issues",
+        "legacy_binding_digest_covers_every_source_identity_and_checkpoint",
+        "legacy_commands_are_closed_and_verification_has_independent_authorization_digest",
+        "legacy_views_and_lists_preserve_owner_revision_order_and_receipt_boundaries",
+        "legacy_wire_digest_golden_matches_the_browser_report_and_request_binding",
+        "recovery_capabilities_accept_only_exact_supported_reader_updater_pairs"
+    )) { Invoke-NamedTest "forme-protocol" @("--test", "installed_legacy_release_recovery_contract") $name }
+    foreach ($name in @(
+        "legacy_host_verifies_signed_files_and_commits_once_with_no_service_effects",
+        "legacy_host_rejects_foreign_identity_missing_collector_and_forged_signatures_before_append",
+        "legacy_host_rejects_each_missing_or_changed_artifact_despite_valid_signature",
+        "legacy_host_rejects_signed_journal_self_attestation_before_append",
+        "legacy_host_rejects_service_worker_configuration_and_review_drift",
+        "legacy_host_interrupted_intent_is_query_only_until_original_verification",
+        "legacy_host_lost_custody_during_service_recheck_has_no_new_intent",
+        "legacy_host_lost_custody_after_intent_requires_explicit_original_verification"
+    )) { Invoke-NamedTest "forme-execution" @("--lib") "installed::host::host_legacy_release_recovery::tests::$name" }
+
+    & (Join-Path $PSScriptRoot 'verify-native-legacy-review.ps1')
+    if ($LASTEXITCODE -ne 0) { throw 'Native legacy review composition gate failed' }
+    foreach ($name in @(
+        "installed::sandbox_lease::journal::quiescence::tests::original_lease_guard_preserves_bytes_position_watermark_and_os_lock",
+        "installed::sandbox_lease::journal::quiescence::tests::pending_lease_blocks_recovery_without_poisoning_normal_cleanup",
+        "installed::sandbox_lease::journal::quiescence::tests::lease_guard_refuses_poisoned_writer_and_preserves_callback_errors",
+        "installed::sandbox_lease::journal::quiescence::tests::lease_guard_rejects_corruption_unterminated_records_and_unknown_schema",
+        "installed::sandbox_lease::journal::quiescence::tests::lease_guard_rejects_valid_truncation_and_same_watermark_foreign_chain",
+        "installed::sandbox_lease::journal::quiescence::tests::lease_guard_rejects_extra_valid_facts_and_oversized_original",
+        "installed::worker_isolation::tests::registry_guard_holds_actual_exclusion_until_callback_returns",
+        "installed::worker_isolation::tests::nonempty_or_poisoned_resource_registry_never_invokes_recovery",
+        "installed::worker::recovery::tests::receipt_confirmation_rechecks_original_bytes_and_refuses_a_missing_durable_receipt",
+        "installed::worker::recovery::tests::quiescent_digest_rejects_valid_truncation_against_live_writer",
+        "installed::worker::recovery::tests::original_worker_recheck_preserves_bytes_cursor_digest_and_os_lock",
+        "installed::worker::recovery::tests::original_worker_recheck_rejects_same_sequence_with_another_valid_chain",
+        "installed::worker::recovery::tests::original_worker_recheck_rejects_an_untracked_valid_terminal_suffix",
+        "installed::worker::recovery::tests::original_worker_recheck_rejects_truncation_to_empty_after_real_history",
+        "installed::worker::recovery::tests::original_worker_recheck_rejects_corruption_closed_schema_and_torn_records",
+        "installed::worker::recovery::tests::original_worker_recheck_enforces_record_and_total_bounds_without_repair",
+        "installed::worker::recovery::tests::original_worker_recheck_does_not_poison_valid_unsettled_outcomes",
+        "installed::worker::recovery::tests::original_worker_recheck_accepts_only_known_terminal_receipts",
+        "installed::worker::recovery::tests::original_worker_recheck_failure_cannot_be_cleared_by_replacing_old_bytes"
+    )) { Invoke-NamedTest "forme-execution" @("--lib") $name }
+
+    foreach ($name in @(
+        "signed_origin_and_current_identity_produce_only_one_bound_evidence_without_writes",
+        "missing_origin_and_unpinned_or_self_replaced_origin_are_rejected",
+        "changed_bytes_are_rejected_even_when_the_file_still_parses",
+        "signature_requires_independent_key_and_correct_domain",
+        "origin_cannot_be_from_another_install_owner_operation_release_or_config",
+        "origin_time_and_archive_watermark_must_precede_original_operation",
+        "explicit_unknown_historical_schema_stays_null_and_current_schema_enters_observation",
+        "missing_and_zero_historical_schema_cannot_be_inferred",
+        "identity_drift_is_rejected_field_by_field",
+        "archived_owner_uses_the_store_raw_utf8_digest_not_canonical_json",
+        "a_signed_archive_still_requires_matching_semantics",
+        "closed_formats_reject_unknown_duplicate_wrong_type_and_missing_fields",
+        "duplicate_inconsistent_or_incomplete_historical_services_are_rejected",
+        "extra_files_missing_files_and_hardlink_aliases_are_rejected",
+        "archive_and_origin_size_limits_are_enforced_before_decoding",
+        "file_changes_are_either_blocked_by_custody_or_detected_on_recheck",
+        "expired_monotonic_deadline_cannot_load_or_compare"
+    )) { Invoke-NamedTest "forme-execution" @("--lib") "installed::legacy_data_archive::tests::$name" }
 
     foreach ($name in @(
         "os_lock_blocks_a_second_writer_and_binding_survives_restart",
@@ -120,6 +182,8 @@ try {
     foreach ($name in @(
         "release_data_child_preserves_binding_and_consumes_backup_once",
         "release_recovery_inspection_uses_fixed_child_and_releases_without_backup",
+        "release_data_hold_rejects_a_cleanly_exited_child_without_respawn_or_backup",
+        "release_data_hold_rechecks_the_existing_child_and_cannot_survive_its_deadline",
         "release_data_child_deadline_kills_waiting_process_and_does_not_retry_unknown_backup",
         "release_data_child_rejects_bad_owner_oversize_nonzero_exit_and_replaced_installation"
     )) { Invoke-NamedTest "forme-execution" @("--test", "installed_release_data_transport") $name }
@@ -141,7 +205,36 @@ try {
     )) { Invoke-NamedTest "forme-execution" @("--lib") "installed::journal::release_recovery::tests::$name" }
 
     foreach ($name in @(
+        "verified_legacy_recovery_is_atomic_and_replays_without_touching_active_release",
+        "non_verified_or_drifted_reviews_are_rejected_without_append",
+        "recovery_cas_and_cross_domain_collisions_allow_only_one_intent",
+        "interrupted_recovery_requires_same_request_and_explicit_verification",
+        "schema_three_is_not_read_by_a_v2_reader_and_unknown_fact_fails_closed",
+        "legacy_authorization_waits_for_expired_takeover_and_cannot_outlive_review",
+        "legacy_source_binding_is_checked_even_when_changed_report_digests_are_consistent"
+    )) { Invoke-NamedTest "forme-execution" @("--lib") "installed::journal::legacy_recovery_review::tests::$name" }
+    foreach ($name in @(
+        "original_journal_evidence_reads_real_bytes_without_appending_or_moving_the_cursor",
+        "original_journal_prefix_survives_its_own_intent_but_not_a_committed_decision",
+        "original_journal_foreign_binding_and_expiry_reject_without_poisoning_valid_bytes",
+        "original_journal_corruption_poisoning_prevents_any_further_decision_append",
+        "original_journal_valid_truncation_is_detected_against_the_live_projection",
+        "original_journal_rejects_an_intent_for_another_report_without_poisoning_the_writer"
+    )) { Invoke-NamedTest "forme-execution" @("--lib") "installed::journal::legacy_recovery_review::tests::source_tests::$name" }
+
+    foreach ($name in @(
+        "offline_original_reports_actual_checkpoint_without_writing_or_exposing_tokens",
+        "offline_original_refuses_live_writer_and_holds_its_own_lock_until_drop",
+        "offline_original_custody_blocks_replacement_or_detects_changed_path_identity",
+        "offline_original_never_creates_missing_or_initializes_empty_files",
+        "offline_original_refuses_hardlink_aliases_and_foreign_identity_without_changes",
+        "offline_original_replays_historical_absent_defaults_using_original_fact_bytes",
+        "offline_original_rejects_corruption_unknown_schema_and_invalid_causality_without_repair"
+    )) { Invoke-NamedTest "forme-execution" @("--lib") "installed::journal::legacy_recovery_review::tests::offline_source_tests::$name" }
+
+    foreach ($name in @(
         "release_recovery_host_commits_once_then_old_release_replay_and_queries_are_effect_free",
+        "release_recovery_rechecks_original_data_custody_before_committing_and_keeps_intent",
         "release_recovery_host_intent_fault_requires_explicit_verification_and_never_retries_on_replay",
         "release_recovery_host_rejects_missing_baseline_and_service_data_file_worker_drift"
     )) { Invoke-NamedTest "forme-execution" @("--test", "installed_release_staging") "updater_cases::recovery_cases::$name" }
@@ -151,12 +244,27 @@ try {
         "release_recovery_worker_observation_holds_admission_exclusion_through_its_callback"
     )) { Invoke-NamedTest "forme-execution" @("--test", "installed_worker_contract") "recovery_cases::$name" }
 
+    foreach ($name in @(
+        "missing_resource_observer_rejects_even_an_empty_worker_journal",
+        "settled_journal_cannot_hide_adapter_resources_or_rewrite_their_state",
+        "recovery_callback_holds_adapter_exclusion_and_returns_the_original_error"
+    )) { Invoke-NamedTest "forme-execution" @("--test", "installed_worker_contract") "resource_cases::$name" }
+
     Invoke-NamedTest "forme-execution" @("--test", "installed_release_recovery_capabilities") "release_recovery_capability_mode_is_closed_and_never_loads_host_configuration"
+    Invoke-NamedTest "forme-execution" @("--test", "installed_release_recovery_capabilities") "offline_source_inspection_never_falls_through_to_runtime_or_creates_missing_files"
+    Invoke-NamedTest "forme-execution" @("--test", "installed_legacy_source_inspection") "offline_source_child_uses_fixed_original_and_rejects_writer_alias_or_manifest_drift"
     foreach ($name in @(
         "release_recovery_http_owner_csrf_reauthentication_and_closed_input_precede_host_io",
         "release_recovery_verification_is_separate_closed_owner_action_and_plain_maintenance_cannot_adjudicate"
     )) { Invoke-NamedTest "forme-gateway" @("--lib") "web::http::tests::release_recovery::$name" }
     Invoke-NamedTest "forme-gateway" @("--lib") "web::http::tests::release_recovery::transport::release_recovery_http_forwards_only_session_owner_and_bound_request_after_password_then_reads_original"
+    Invoke-NamedTest "forme-gateway" @("--lib") "web::http::tests::release_recovery::legacy::legacy_http_requires_owner_csrf_closed_input_and_bound_password_before_host_io"
+    foreach ($name in @(
+        "legacy_http_transports_only_bound_owner_commands_and_keeps_refresh_read_only",
+        "legacy_http_rejects_cross_owner_rebound_or_unclosed_host_responses"
+    )) { Invoke-NamedTest "forme-gateway" @("--lib") "web::http::tests::release_recovery::legacy::transport::$name" }
+    Invoke-NamedTest "forme-execution" @("--bin", "forme-hostd") "host::http::paths::tests::legacy_recovery_paths_are_configuration_only_without_a_management_wildcard"
+    Invoke-NamedTest "forme-execution" @("--bin", "forme-hostd") "host::legacy_recovery_routes::tests::legacy_host_http_domains_reject_cross_credentials_and_unavailable_dependencies_without_facts"
 
     foreach ($name in @(
         "release_data_observes_real_schema_holds_store_and_creates_verified_backup_once",
@@ -173,14 +281,14 @@ try {
         "installed::release_probe::tests::non_loopback_or_expired_probe_has_no_connection_attempt"
     )) { Invoke-NamedTest "forme-execution" @("--lib") $name }
 
-    if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
-        Invoke-NamedTest "forme-execution" @("--lib") "installed::registration::release::tests::image_change_preserves_identity_startup_dependency_group_and_display"
-    }
-
     Invoke-NamedTest "forme-execution" @("--bin", "forme-hostd") "tests::ordinary_http11_is_parsed_and_ambiguous_or_browser_requests_are_rejected"
     Invoke-NamedTest "forme-execution" @("--test", "installed_host_transport") "http_broker_authenticates_and_reuses_the_original_read_only_operation"
 
     Invoke-NamedTest "forme-execution" @("--lib") "installed::service::tests::service_commands_have_only_builtin_targets_and_no_shell"
+    foreach ($name in @("accepted_service_changes_wait_through_stale_status_without_resubmission",
+        "service_observation_rejects_regression_opposite_transition_and_unknown",
+        "stale_service_status_expires_without_sleeping_or_fabricating_success"
+    )) { Invoke-NamedTest "forme-execution" @("--lib") "installed::service::settle::tests::$name" }
     if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
         Invoke-NamedTest "forme-execution" @("--lib") "installed::service::tests::service_observation_never_turns_ambiguous_output_into_running"
     }
@@ -213,12 +321,15 @@ try {
             "registration_recheck_cannot_hide_a_changed_or_unqueryable_running_process"
         )) { Invoke-NamedTest "forme-execution" @("--lib") "installed::registration::process::tests::$name" }
         foreach ($name in @(
+            "installed::registration::release::tests::image_change_preserves_identity_startup_dependency_group_and_display",
+            "installed::windows_appcontainer::tests::appcontainer_quiescence_requires_recovery_clear_and_retains_actual_registry_lock",
             "installed::windows_appcontainer::tests::profile_identity_is_deterministic_and_plan_bound",
             "installed::windows_appcontainer::tests::job_object_name_is_closed_and_bound_to_the_appcontainer_identity",
             "installed::windows_appcontainer::tests::environment_block_is_deterministic_and_scoped",
             "installed::windows_appcontainer::tests::an_unowned_lease_blocks_new_admission_without_sandbox_side_effects",
             "installed::windows_appcontainer::tests::startup_recovery_revokes_an_unacknowledged_grant_and_is_idempotent",
             "installed::windows_appcontainer::tests::startup_recovery_preserves_unknown_overlay_after_revoking_access",
+            "installed::windows_appcontainer::results::tests::unsealed_or_changed_handoff_preserves_source_and_blocks_cleanup",
             "installed::windows_appcontainer_acl::tests::failed_file_opens_never_become_owned_handles",
             "installed::windows_appcontainer_acl::tests::real_acl_grant_and_revoke_match_the_lease_readback_contract",
             "installed::windows_appcontainer_acl::tests::low_labels_are_only_applied_to_a_private_test_copy",
@@ -226,8 +337,14 @@ try {
             "installed::windows_appcontainer_native::tests::worker_integrity_requires_the_exact_low_mandatory_sid",
             "installed::windows_appcontainer_native::tests::empty_job_recovery_uses_accounting_without_synchronize_access",
             "installed::windows_agent_execution_native::tests::pipe_name_is_install_bound_and_closed",
+            "installed::windows_agent_execution_native::tests::peer_process_query_acl_is_minimal_preserves_others_and_is_idempotent",
+            "installed::windows_agent_execution_native::tests::peer_token_query_acl_is_minimal_preserves_others_and_is_idempotent",
+            "installed::windows_agent_execution_native::tests::non_brain_cannot_prepare_identity_query_or_mutate_own_acl",
             "installed::windows_agent_execution_native::tests::idle_native_pipe_client_expires_without_a_blocked_io_thread",
-            "installed::windows_agent_execution_native::tests::native_pipe_client_reads_delayed_bytes_and_observes_disconnect"
+            "installed::windows_agent_execution_native::tests::native_pipe_client_reads_delayed_bytes_and_observes_disconnect",
+            "installed::windows_agent_execution_native::tests::next_pipe_instance_coexists_with_inflight_peer_and_keeps_namespace_owned",
+            "installed::windows_agent_execution_native::tests::disconnected_unverified_peer_does_not_end_listener_namespace",
+            "installed::windows_agent_execution_native::tests::occupied_host_pipe_rejects_before_any_credential_or_job_byte"
         )) { Invoke-NamedTest "forme-execution" @("--lib") $name }
         foreach ($name in @(
             "copy_is_private_and_verified_writeback_handles_creates_edits_and_deletes",
@@ -260,6 +377,21 @@ try {
         "concurrent_cancel_and_probe_cannot_duplicate_the_platform_effect",
         "cancellation_waits_for_admission_to_finish_before_touching_the_platform"
     )) { Invoke-NamedTest "forme-execution" @("--test", "installed_worker_contract") $name }
+
+    foreach ($name in @(
+        "caller_receipt_cannot_probe_seal_or_complete_an_unobserved_job",
+        "receipt_confirmation_rejects_every_changed_field_without_side_effects",
+        "persisted_receipt_confirmation_survives_restart_and_preserves_all_outcomes",
+        "cleanup_failure_or_restart_unknown_cannot_be_laundered_by_a_receipt",
+        "concurrent_receipt_confirmations_cannot_repeat_observation_or_sealing"
+    )) { Invoke-NamedTest "forme-execution" @("--test", "installed_worker_contract") "receipt_cases::$name" }
+    if ($isWindowsHost) {
+        foreach ($name in @(
+            "a_caller_receipt_cannot_settle_a_live_native_worker_or_unlock_release_recovery",
+            "windows_job_worker_reports_real_completion_and_failure",
+            "windows_job_terminates_a_descendant_without_replaying_the_job"
+        )) { Invoke-NamedTest "forme-execution" @("--test", "installed_windows_job_worker_contract") $name }
+    }
 
     foreach ($name in @(
         "process_worker_uses_registered_program_and_reports_completion",
@@ -322,11 +454,6 @@ try {
     Invoke-NamedTest "forme-execution" @("--test", "installed_worker_contract") "result_handoff_orders_manifest_cleanup_receipt_and_never_retries_failed_cleanup"
     Invoke-NamedTest "forme-execution" @("--test", "installed_worker_contract") "cancel_result_cleanup_failure_stays_unknown_without_repeating_cleanup"
     Invoke-NamedTest "forme-execution" @("--test", "installed_worker_contract") "cancellation_seals_existing_source_without_fabricating_completion"
-    if ($isWindowsHost) {
-        Invoke-NamedTest "forme-execution" @("--lib") "installed::windows_appcontainer::results::tests::unsealed_or_changed_handoff_preserves_source_and_blocks_cleanup"
-        Invoke-NamedTest "forme-execution" @("--lib") "installed::windows_agent_execution_native::tests::occupied_host_pipe_rejects_before_any_credential_or_job_byte"
-    }
-
     foreach ($name in @(
         "managed_missing_or_invalid_worker_stays_blocked_without_local_fallback",
         "managed_worker_placement_is_composition_bound_stable_and_secret_free",
@@ -394,6 +521,78 @@ try {
         "serving_failure_still_joins_startup_before_returning",
         "startup_panic_is_a_host_failure_and_is_joined"
     )) { Invoke-NamedTest "forme-execution" @("--bin", "forme-hostd") "host::lifecycle::tests::$name" }
+
+    foreach ($name in @(
+        "v2_claim_preserves_v1_prefix_and_separates_commit_from_activation",
+        "restart_at_each_stage_is_read_only_and_unactivated_data_requires_recovery",
+        "verified_backup_uses_the_same_bound_commit_and_activation_lane",
+        "selection_rejects_wrong_session_digest_epoch_owner_or_unverified_candidate",
+        "inventory_rejects_stale_epoch_installation_drift_and_post_selection_refresh",
+        "prepared_and_commit_are_bound_to_candidate_owner_target_and_worker_result",
+        "abort_before_data_preserves_history_but_cannot_clear_prepared_data",
+        "query_requires_service_and_exact_setup_binding_without_appending",
+        "partial_unknown_and_downgraded_journals_are_preserved_and_fail_closed",
+        "hash_valid_v1_fact_cannot_downgrade_a_v2_journal"
+    )) { Invoke-NamedTest "forme-execution" @("--lib") "installed::bootstrap::tests::legacy_journal::$name" }
+
+    foreach ($name in @(
+        "offline_activation_restart_at_every_fact_never_redispatches_or_invents_confirmation",
+        "activation_requires_original_account_and_exact_offline_confirmation_before_signing"
+    )) { Invoke-NamedTest "forme-execution" @("--lib") "installed::bootstrap::tests::legacy_journal::activation::$name" }
+    foreach ($name in @(
+        "old_configuration_lists_only_checked_empty_target_and_preserves_original_selection",
+        "unavailable_historical_discovery_cannot_downgrade_to_a_new_brain_catalog"
+    )) { Invoke-NamedTest "forme-execution" @("--lib") "installed::bootstrap::tests::catalog_compat::$name" }
+    foreach ($name in @(
+        "bootstrap_data_binding_is_exact_idempotent_revision_zero_and_survives_restart_without_runtime_ack",
+        "concurrent_first_adoptions_allow_one_owner_and_reject_foreign_target_before_publication"
+    )) { Invoke-NamedTest "forme-execution" @("--lib") "installed::product_config::tests::bootstrap::$name" }
+    foreach ($name in @(
+        "bootstrap_v2_http_rejects_unbound_cookie_csrf_version_and_paths_before_host_io",
+        "bootstrap_v2_http_recovers_only_the_exact_host_selection_after_a_lost_response",
+        "bootstrap_v2_http_recovers_the_original_schema_one_new_choice_without_selecting_again",
+        "bootstrap_v2_http_creates_owner_session_only_after_pinned_activation_without_starting_a_core"
+    )) { Invoke-NamedTest "forme-gateway" @("--lib") "web::http::tests::bootstrap_legacy::$name" }
+    foreach ($name in @(
+        "bootstrap_catalog_verifies_actual_owner_protection_replay_and_holds_source_fence",
+        "bootstrap_wrong_owner_corrupt_database_and_unknown_schema_never_become_empty_brain",
+        "bootstrap_owner_digest_without_authenticated_content_is_unverifiable",
+        "bootstrap_aliases_and_busy_sources_remain_visible_and_unverifiable",
+        "bootstrap_existing_fence_is_respected_without_recreating_or_rebinding_it",
+        "bootstrap_epoch_digest_and_source_identity_are_bound_to_real_observation"
+    )) { Invoke-NamedTest "forme-gateway" @("--lib") "server::lifecycle_tests::installed_bootstrap::$name" }
+    Invoke-NamedTest "forme-store" @("--lib") "offline_validation::tests::crypto_deleted_envelopes_do_not_count_as_authenticated_owner_content"
+    Assert-FormeBuildSpace $repoRoot
+    & cargo build --locked -p forme-execution --bin forme-hostd -p forme-cli --bins
+    if ($LASTEXITCODE -ne 0) { throw "bootstrap fixed-process binaries could not be built" }
+    foreach ($name in @(
+        "fixed_child_validates_candidates_without_creating_claim_brain_or_runtime",
+        "real_host_catalog_owns_epoch_authentication_journal_and_preserves_new_brain_compatibility",
+        "real_host_rechecks_source_before_selection_and_recovers_selection_without_activation",
+        "adoption::real_host_adopts_encrypted_data_before_signing_without_core_or_account",
+        "adoption::real_host_restores_verified_backup_preserving_source_owner_and_original_files",
+        "adoption::real_host_restart_after_config_cas_requires_recovery_without_recopying_or_signing",
+        "data_worker::bootstrap_worker_eof_keeps_original_intent_prepared_data_and_refuses_a_second_copy",
+        "data_worker::bootstrap_worker_confirmation_rechecks_receipt_snapshot_and_exact_target_before_release"
+    )) { Invoke-NamedTest "forme-cli" @("--test", "installed_bootstrap_candidates") $name }
+
+    foreach ($name in @(
+        "signed_repair_binds_full_distribution_and_preserves_business_images_and_state",
+        "durable_receipt_survives_authorization_expiry_but_requires_commit_inside_window",
+        "correctly_resigned_foreign_installation_owner_operation_release_and_checkpoint_are_rejected",
+        "only_three_management_images_may_change_even_with_valid_independent_signatures",
+        "every_receipt_binding_is_checked_even_when_resigned_by_the_trusted_authority",
+        "independent_signature_domains_trust_roots_and_package_binding_cannot_be_substituted",
+        "valid_signatures_cannot_claim_a_different_management_target",
+        "closed_layout_closed_json_and_fixed_hashed_reference_reject_extra_inputs",
+        "actual_images_configuration_services_and_exact_capabilities_are_required",
+        "expired_inspection_and_unproved_real_platform_never_become_verified",
+        "inspection_rechecks_actual_services_and_closed_artifact_layout_before_commit",
+        "linked_distribution_or_installed_image_is_rejected_under_real_file_custody"
+    )) { Invoke-NamedTest "forme-execution" @("--lib") "installed::management_repair::tests::$name" }
+    if ($isWindowsHost) {
+        Invoke-NamedTest "forme-execution" @("--lib") "installed::management_repair::tests::windows_inspection_denies_writing_or_replacing_original_files_until_guard_release"
+    }
 
     Write-Host "installed-host-foundation and core-shutdown-components: PASS"
     Write-Host "IP01-IP24: NOT_RUN (this gate does not install services or certify a native package)"

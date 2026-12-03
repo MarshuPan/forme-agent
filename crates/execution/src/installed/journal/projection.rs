@@ -8,7 +8,7 @@ impl Projection {
             .map_or_else(|| p::canonical_digest(&"forme-product-journal-v1"), Ok)
     }
     pub(super) fn fold(&mut self, envelope: &JournalEnvelope) -> p::Result<()> {
-        self.fold_with_digest(
+        self.fold_with_digest_and_max(
             envelope,
             JournalEnvelope::calculate(
                 envelope.schema_version,
@@ -16,15 +16,17 @@ impl Projection {
                 &envelope.previous,
                 &envelope.fact,
             )?,
+            PRODUCT_JOURNAL_READER_VERSION,
         )
     }
 
-    pub(super) fn fold_with_digest(
+    pub(super) fn fold_with_digest_and_max(
         &mut self,
         envelope: &JournalEnvelope,
         calculated: p::SchemaDigest,
+        maximum_schema: u32,
     ) -> p::Result<()> {
-        if !matches!(envelope.schema_version.0, 1 | 2)
+        if !(1..=maximum_schema).contains(&envelope.schema_version.0)
             || envelope.schema_version.0 < self.schema_floor
             || envelope.product_seq != self.sequence.checked_add(1).ok_or_else(invalid_journal)?
             || envelope.previous != self.head()?
@@ -119,11 +121,7 @@ impl Projection {
                     || *at >= command.requested_deadline
                     || self.operations.contains_key(&command.operation_id)
                     || self.recoveries.contains_key(&command.operation_id)
-                    || self.legacy_reviews.contains_key(&command.operation_id)
                     || self.recovery_keys.contains_key(&command.idempotency_key)
-                    || self
-                        .legacy_review_keys
-                        .contains_key(&command.idempotency_key)
                     || self.commands.contains_key(&command.idempotency_key)
                     || self.has_unfinished_operation()
                     || *actor == p::MaintenanceActorClass::Setup && !command.kind.setup_allowed()
@@ -139,6 +137,7 @@ impl Projection {
                     command.operation_id.clone(),
                     OperationState {
                         command: command.as_ref().clone(),
+                        planned_at: *at,
                         view: p::MaintenanceOperation {
                             schema_version: p::SchemaVersion(1),
                             operation_id: command.operation_id.clone(),
@@ -200,14 +199,14 @@ impl Projection {
             JournalFact::ReleaseRecoveryBaselinePrepared { .. }
             | JournalFact::ReleaseRecoveryIntent { .. }
             | JournalFact::ReleaseRecoveryCommitted { .. } => {
-                if envelope.schema_version.0 != 2 {
+                if !(2..=maximum_schema).contains(&envelope.schema_version.0) {
                     return Err(invalid_journal());
                 }
                 release_recovery::fold(self, &envelope.fact, envelope.product_seq)?;
             }
-            JournalFact::LegacyRecoveryReviewIntent { .. }
-            | JournalFact::LegacyRecoveryReviewCommitted { .. } => {
-                if envelope.schema_version.0 != 2 {
+            JournalFact::LegacyReleaseRecoveryIntent { .. }
+            | JournalFact::LegacyReleaseRecoveryCommitted { .. } => {
+                if envelope.schema_version != p::SchemaVersion(3) {
                     return Err(invalid_journal());
                 }
                 legacy_recovery_review::fold(self, &envelope.fact, envelope.product_seq)?;
@@ -309,13 +308,6 @@ impl Projection {
                 state.view.revision = envelope.product_seq;
             }
         }
-        let previous_history = self.history_digest()?;
-        self.history_digest = Some(p::canonical_digest(&(
-            "forme-product-journal-history-v1",
-            previous_history,
-            envelope.product_seq,
-            &envelope.digest,
-        ))?);
         self.sequence = envelope.product_seq;
         self.schema_floor = envelope.schema_version.0;
         self.head = Some(envelope.digest.clone());
@@ -332,13 +324,6 @@ impl Projection {
             || self
                 .legacy_reviews
                 .values()
-                .any(|r| r.stage == p::LegacyReleaseRecoveryReviewStage::Intent)
-    }
-
-    pub(super) fn history_digest(&self) -> p::Result<p::SchemaDigest> {
-        self.history_digest.clone().map_or_else(
-            || p::canonical_digest(&"forme-product-journal-history-v1"),
-            Ok,
-        )
+                .any(|r| r.view.stage == p::LegacyReleaseRecoveryStage::Intent)
     }
 }

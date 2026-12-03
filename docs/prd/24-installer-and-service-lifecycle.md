@@ -120,7 +120,9 @@ worker adapter 的最终计划只声明实际提供的回滚边界。当前结�
 
 #### 4.1.1d 真实有限文件执行入口
 
-现有 `forme-executord` 继续保留无参数的 M4 TLS executor 模式；增加固定 `--installed-file-worker` 模式，只执行一个已接纳 job 的 File Read/Write/Delete，之后退出。它不是 listener、shell、插件宿主或第二个 Agent，不启动子进程、不访问模型、brain/Host journal 或 key resolver，不将原计划重新交给本机 FileBackend 规划。
+安装后的文件入口使用同一 execution crate 内的独立 `forme-file-worker --installed-file-worker`，只执行一个已接纳 job 的 File Read/Write/Delete，之后退出。它直接编译共有的文件执行模块，仅链接 protocol/serde 与文件句柄查询所需的安全 API，不能把桌面、截图、浏览器、PTY 或远程执行模块一同链接进该进程。Windows 服务会话中的 Low AppContainer 必须能在无人登录桌面时初始化该镜像；交互账户下运行成功不替代这一证据。既有 `forme-executord` 的 M4 TLS、桌面 helper 和历史 `--installed-file-worker` 入口保留原接口。所有 job、permit、最终计划与结果 DTO 原样复用，不增加 crate、依赖边、脑事件或 unsafe 边界。
+
+文件入口不是 listener、shell、插件宿主或第二个 Agent，不启动子进程、不访问模型、brain/Host journal 或 key resolver，不将原计划重新交给本机 FileBackend 规划。Windows 的硬链接拒绝仍以已打开句柄的信息为准；使用精确锁定的 `winapi-util` 公共安全 API 读取链接数，不能因为拆分镜像而删除该核验或新增业务侧 Win32 FFI。新发布的 Windows 文件镜像在打包前必须核对 PE 导入，拒绝桌面/图形库；实际 SCM/LocalSystem AppContainer 的成功执行仍独立验收。
 
 Windows Host 在既有 `PreparedOverlay` 内按原 workspace 和 exact `WorkerExecutionSpec` 的 `WriteScope` 派生 `WorkerFileTarget { schema_version, job_id, plan_digest, normalized_action_digest, relative_path }`。对象只记录非空、安全的相对文件路径；不允许目录根、`..`、设备名、盘符、ADS、链接或替换后的摘要。Host 将其写入本 job 的只读 `file-target.json`，通过固定 `FORME_WORKER_FILE_TARGET_PATH` 传递路径，与 job/permit/execution 一起授予该 AppContainer 只读访问；原 workspace 不授予 worker。非 File job 不产生该对象。DTO 属于产品执行输入，不新增脑 EventKind，也不修改原 intent 的逻辑路径或 digest。
 
@@ -132,9 +134,9 @@ Host 仍在进程树终态后验证完整变更集、回写原 workspace、加�
 
 #### 4.1.1e 安装侧文件能力装配
 
-Windows 新安装在 manifest 的 workspace 域中建立 `default` 子目录，并生成独立 `worker.json`：初始 `authority_epoch=1`、`workspace:default` 的 exact 目录映射、Host 私有 journal/runtime 与固定 `sandbox:installed-file-v1` profile。profile 只允许本 release `bin/forme-executord.exe --installed-file-worker`；不包含 shell/任意 argv、模型环境或其他 backend。Host 配置显式引用该文件。认领前不创建 brain DB、owner 或 core.json；重开已有安装保留原配置，不静默升级旧布局。POSIX 本批不注入文件执行能力，继续已有不发布边界。
+Windows 新安装在 manifest 的 workspace 域中建立 `default` 子目录，并生成独立 `worker.json`：初始 `authority_epoch=1`、`workspace:default` 的 exact 目录映射、Host 私有 journal/runtime 与固定 `sandbox:installed-file-v1` profile。profile 只允许本 release `bin/forme-file-worker.exe --installed-file-worker`；不包含 shell/任意 argv、模型环境或其他 backend。Host 配置显式引用该文件。认领前不创建 brain DB、owner 或 core.json；重开已有安装保留原配置，不静默升级旧布局。历史精确 executord profile 可按原配置读取；选择已验签且包含独立文件镜像的新 active release 后，仅在内存派生新镜像路径，不重写原配置/journal。POSIX 本批不注入文件执行能力，继续已有不发布边界。
 
-新的完整 bundle 必须同时包含 hostd、webd、gatewayd、cli、hostctl 与 executord 六个本目标程序，全部进入 checksum inventory、签名 ReleaseManifest 和原生包输入校验；Windows 安装必须实际复制 executord。缺失文件入口的候选在写输出或安装前拒绝，不能仅凭配置声明完成。该要求不重写旧发布清单或历史验收，程序存在也不改变 POSIX 的不可发布边界。
+新的完整 bundle 必须同时包含 hostd、webd、gatewayd、cli、hostctl、executord 与 file-worker 七个本目标程序，全部进入 checksum inventory、签名 ReleaseManifest 和原生包输入校验；Windows 安装必须实际复制两个执行镜像。缺失文件入口的候选在写输出或安装前拒绝，不能仅凭配置声明完成。该要求不重写旧发布清单或历史验收，程序存在也不改变 POSIX 的不可发布边界。
 
 Host 根据已验证 installation manifest、worker config、固定程序/参数、路径分域及现有 AgentExecution credential 派生内部 `InstalledFileProvisioning`（`schema_version, binding, workspace_roots`）。binding 沿 §4.1.1c；物理目录映射只作为 Host 所有、core 只读的 policy 输入，不能塞进 binding、skills 或公开设置，也不向 Web 返回。Windows endpoint 仍由 install id 派生，不接受网页传入。
 
@@ -167,6 +169,8 @@ AgentExecution 仅暴露 `GET /v1/agent/workers/{job_id}/result` 和 `POST /v1/a
 
 隔离器观察到进程树终态后必须保留该 job 的结果源，Host 完成加密封存及 manifest 落 journal 后，才通过内部 `WorkerIsolation::result_sealed(job, now)` 交接清理，随后追加原 worker receipt。回调缺省无动作，仅为已有隔离 adapter 的生命周期接缝，不产生新执行权限。封存或清理失败时不追加成功 receipt，不清掉未知现场；重启仍按原 job Unknown 恢复。AppContainer 输出只能写入本 job 的私有低完整性结果目录，不能写原 workspace、授权输入、Host 工件或 key 目录；结果不是 workspace 回写的一部分。
 
+`WorkerExecutorHost::record_receipt(auth, receipt, now)` 沿用原签名，仅对 Host 已经通过上述平台观察/封存链落盘的**完整同一回执**进行只读幂等确认。先核对真实 AgentExecution 身份、authority epoch 与原 job binding，再逐字段比较原持久回执；没有原回执或任何字段不同均拒绝，不能依据调用者 body 封存一个新结果、追加 terminal receipt 或使运行中的 job 成为静止。该入口不隐式 probe/终止进程/清理资源；正常进度由原 `probe`/取消/桌面观察链取得。重启后的同一已保存回执仍可确认，不重写历史或重复结果封存；原 Unknown 和历史事实保留。
+
 取消已产生结果的 job 时，Host 为现有源分配与原 job/取消回执绑定的 opaque result ref，manifest 的真实 outcome 仍为 Cancelled/Unknown，不改成 Completed。进程终止与结果交接分别确认；封存、清理或取消收尾失败均进入原 job Unknown。AppContainer 用 Host 独占的 pending/sealed 交接标记保护源；Drop/启动恢复先终止原进程树、撤销 ACL/profile，未封存或标记不完整时保留目录并阻断新准入，不删除或重新执行原 job。
 
 恢复未完成是 worker 执行准入阻断，不得升级成整个已认证维护面的永久启动阻断。配置、安装身份、路径与 journal 本身仍须正常校验；通过这些前置条件后，AppContainer adapter 可保留 recovery-required 状态供同一 Host 查询原 job Unknown，所有新 worker admission 拒绝。恢复错误不能启用其他 adapter、进程内 fallback 或自动重放。
@@ -185,6 +189,8 @@ Host 创建 pipe 时使用受保护 DACL，只允许 `LocalSystem` 与安装清�
 
 验证必须双向进行。Brain 打开管道时只授予 `SECURITY_IDENTIFICATION`，防止对端模拟 Brain 身份；在发送任何 HTTP/bearer/job 字节前，用 `GetNamedPipeServerProcessId` 绑定服务端 PID，并通过只读 SCM 查询确认它正是 Running、own-process、LocalSystem 的固定 `forme-host` 服务。实际进程 image 必须与当前 core 可执行文件同一 release 目录下的 `forme-hostd.exe` 规范化路径一致。SCM 缺失、PID/账户/服务类型/image 不符或查询失败均关闭连接且零凭据发送；不能仅凭同名 pipe、可连接或 bearer 作为服务端证明。该查询不启动、注册或修改服务，也不增加 binding 中的程序路径字段。
 
+双向查询所需的进程对象权限必须实际建立，不能假设系统服务的默认 DACL 允许互读。Host 在创建 managed listener 前，只对**自己的当前进程对象**向固定 Brain Service SID 增加 `PROCESS_QUERY_LIMITED_INFORMATION`。Brain 在建立 managed binding 时，先以自身 token user 核对固定 Brain Service SID，再只对自己的当前进程向固定 Host Service SID 增加同一查询位，对自己的主 token 增加 `TOKEN_QUERY | TOKEN_DUPLICATE`，以满足上述 Host identification-token 核验。每次合并保留其余 ACE，拒绝空/不可读 DACL，回读所需权限；失败则 listener/binding 不可用，不删除身份检查或启用 fallback。不得向 Everyone、Authenticated Users、Web、worker 或任意请求 SID 授权，也不增加 VM 读写、终止、线程创建、token assign-primary/adjust/impersonate 权限或生产 SeDebugPrivilege。变更仅作用于当前进程及 token 的内核对象生命周期，不修改程序文件、服务配置、安装目录或脑数据 ACL；原有冻结 DTO/trait 不变。组件测试须证明精确权限位、其他 ACE 保持和重复初始化幂等；真实 SCM 的双向身份与文件全链路另验。
+
 Windows 的 `WindowsJobWorkerIsolation` 已提供 Job Object 平台 adapter：进程在首次执行前加入启用 kill-on-close 的 Job Object；取消和宿主退出会终止受管进程树，observe 只读取受管 process handle 的退出码。该 adapter 的真实 Windows 合同测试覆盖成功/失败退出、后代进程树终止和取消幂等。它只证明进程树生命周期 custody，不证明低权限 token、文件 ACL、网络/credential scope、桌面会话或完整 sandbox。
 
 #### 4.1.2 Windows 每 job AppContainer 隔离契约
@@ -197,7 +203,7 @@ Job Object 名称由同一 lease identity 确定性派生，使用服务会话�
 
 - 精确 `workspace_scope` 的原目录不直接授予 worker。Windows 使用 owner 已选择的每 job 私有副本/overlay，按 §4.1.3 核验后由 Host 回写；只有该副本允许读写，不允许从可写目录启动可执行文件。其他 workspace、brain/event 数据、model credentials、Web auth、管理 journal、发布目录和备份不得授予 worker。
 - 本 job 的 job/permit/execution 描述只读；注册的 worker 程序与确需的固定运行时只读/执行。任意环境变量、PATH 搜索、请求提供的程序路径、handle 继承与 Secret 值均拒绝。非交互 worker 使用 `DETACHED_PROCESS`，不继承或初始化控制台；不以隐藏窗口的控制台替代该语义，也不为控制台宿主放开 child-process restriction。
-- Windows AppContainer 不授予 `internetClient`、`privateNetworkClientServer` 或 loopback exemption；当前冻结的 Worker DTO 没有网络/credential grant，因此 worker 的直接网络和 credential 能力保持拒绝。不得从宿主环境或共享代理变量继承网络权限。未来增加某类能力必须先变更协议/PRD并形成独立的 exact-scope grant，不能由 launch profile 暗中放行。
+- Windows AppContainer 不授予 `internetClient`、`privateNetworkClientServer` 或 loopback exemption；worker 的直接网络和 credential 能力保持拒绝。2026-11-11 owner 已批准渠道[单次本地交付契约](../architecture/installed-channel-delivery-contract.md)：仅由 Host 的有限代理消费独立 exact-scope grant，使用原 job 的有界 stdio，不授予 worker 直接联网或密钥。不得从宿主环境或共享代理变量继承网络权限。除此之外增加能力仍须先变更协议/PRD并形成独立的 exact-scope grant，不能由 launch profile 暗中放行。
 - 临时目录必须位于受保护的 runtime 根下且按 job 分离；worker 不能修改 Host 的授权材料。关闭网页/桌面会话不改变隔离身份或 worker 生命周期。
 
 OS ACL 变更必须有独立于脑事件的、单写者、有界、可恢复的隔离 lease journal，固定在 `runtime_root/sandbox-leases.jsonl`，使用 append-only、record-size limit、OS writer lock、顺序与每步 flush。对每个 ACL mutation，先持久化包含 `SchemaVersion`、job id、plan digest、AppContainer identity、规范化目标路径及其文件 identity、目标 access 和恢复阶段的 intent，再执行并回读有效访问；回收需按记录精确撤权并核验。正常终态先终止并确认进程树，再撤权/删除 identity 和 job 临时目录，最后持久化 cleanup receipt。服务重启先恢复 worker journal 与所有未清理 lease：未知记录、身份冲突、路径 identity 变化、撤权失败或回读不一致都会阻止 worker admission；不得因旧 job 已经是 Unknown 就跳过 ACL 回收。恢复只清理原 lease，不重放 worker 副作用。不得扫描并修改 lease 根以外的 ACL，也不得用整棵目录重置权限掩盖证据。
@@ -209,6 +215,14 @@ AppContainer 证据不代替 broker 身份与 worker token 的独立证据。Win
 SCM Host 自身的第一道只读核验在构造 runtime、读取管理凭据和绑定 listener 前执行：按当前 Host image 和进程参数中的固定 `--config` 构造既有精确注册期望，核对固定服务的 image/config/account、Service SID 与恢复策略。Host 上报 Running 后、开始接受请求前，再核对 SCM 返回的 `OWN_PROCESS`、`Running` 和 `process_id == std::process::id()`，并在注册配置复核后重查进程绑定；失败关闭 listener，以失败状态退出。SCM 状态传播只允许有界只读等待，不重做任何动作。按 [Microsoft 的 QueryServiceStatusEx 语义](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-queryservicestatusex)，StartPending/StopPending 的 PID 可能无效，因此不在这些阶段推断身份；前台同名程序、零/缺失/其他 PID、停止或暂停状态均不能取得 Running 证明。原生网络维护也要求这份当次 SCM 绑定，不能仅因磁盘文件和注册配置看起来正确就认作当前 broker。该检查只证明 SCM 进程绑定，不冒充有效 token、core IPC peer、文件权限或 IP10/IP24 的验收；不新增 Win32 FFI 或放开 worker。
 
 默认配置加载**不启用普通进程 adapter**。即使 Windows AppContainer/Job Object adapter 已存在，只要实际 service identity、有效 ACL 正反断言、重启撤权恢复、无网络/无凭据、会话 helper 等平台门未全部通过，服务仍提供维护与状态查询，但 dispatch 被阻断。开发者必须在前台显式传 `--development-process-workers` 才能使用受注册的普通子进程；SCM 服务模式永远不接受此降级。该开关不能由 JSON、Agent 请求或 profile 名开启，Job Object、AppContainer 单项或开发进程证据都不得单独登记为完整安全沙箱或 IP10 PASS。
+
+#### 4.1.2a 受管 ContentRef/SecretRef 输入与生产 PTY
+
+2026-11-14 owner 批准的输入协议不改变 `ExternalInput` 或旧字段的语义；新安装 worker 通过 `WorkerExecutionSpec.input_grants` 接收独立 closed `WorkerInputGrantV1` 列表。旧 Host 遇到该字段或未知版本必须拒绝，不能忽略后按 Literal 执行。每个 grant 绑定原 installation、owner、job/action、plan/normalized-action digest、permit digest、authority epoch、nonce、workspace、closed input path、deadline 和一次性 `grant_ref`。
+
+Content grant 只能引用 Core 已保护的不可变 `ContentRef`，Host 通过 AgentExecution peer 读取有界分块，逐次核对 binding、offset、总长度和原始 digest；总量取最终 output/input budget 与 16 MiB 的较小值。Secret grant 只携带 Host 配置中登记的 opaque `secret_slot_ref`；slot 在 Host 侧绑定 executor-local `SecretRef`、owner/workspace、closed input path、用途和期限，最后一跳解析后经受限 stdin/environment 管道注入，明文不落 job 文件、日志、事件、trace 或结果正文。读取和解析完成后才允许副作用；撤销、过期、来源/配置漂移、读取不明或清理不明均阻断或保持原 job Unknown。
+
+新增受管 profile `sandbox:installed-pty-v1` 只允许固定 runner、固定 portable-pty 版本、程序 allowlist、明确 cwd、无父环境继承和既有 Low AppContainer/Job/ConPTY 进程树 custody。生产 stdin/environment 只能使用上述 Content grant 或 Secret slot，Literal 仅保留开发/机制测试。网络、代理、brain/Host journal/key 目录、任意 child 和桌面用户权限均拒绝；secret redaction、输出预算、取消、后代收束和退出状态任一不明都不得写 Completed。Linux/macOS 仍保持既定不发布边界；真实 SCM、服务身份、worker binding 和进程树回执另按 IP10/IP11/IP24 取证。
 
 #### 4.1.3 Windows 私有副本与受治理回写（owner 已选择 A）
 
@@ -228,6 +242,23 @@ Windows 原生启动必需环境只额外包含 OS 查询得到的 `SystemRoot` 
 本节为已授权方案的具体实现契约。句柄文件 identity/硬链接查询、Low label 设置与回读、按句柄删除、child-process restriction 的新增 Win32 调用仍只准在 §29.9 的两个 adapter 文件，安全状态机/副本/事务逻辑保持 `forbid(unsafe_code)`。真实 Low worker 的读写、原路径拒绝、子进程/网络拒绝、冲突、取消和崩溃恢复各自取证；没有安装身份与完整平台证据前，不切换生产默认 adapter，不提升 IP10/IP24。
 
 进程仍挂起时，adapter 用 `AdjustTokenPrivileges(SE_PRIVILEGE_REMOVED)` 移除本 job token 中除 `SeChangeNotifyPrivilege` 外的特权，再重新查询证明剩余集合只有空集或该项；不把“当前 disabled”当作已移除。只允许操作刚创建并已在本 job 内的目标 token，不修改 Host token；查询/移除/回读失败时终止原树，绝不 resume 或放宽 allowlist。
+
+#### 4.1.4 恢复窗口的实际资源静止（owner 已确认）
+
+`WorkerIsolation` 增加一个内部平台生命周期方法，公开产品 DTO、Host HTTP、脑事件、依赖图与摘要域不变：
+
+```rust
+fn with_quiescent_resources(
+    &self,
+    action: &mut dyn FnMut() -> forme_protocol::Result<()>,
+) -> forme_protocol::Result<()>;
+```
+
+缺省返回 unavailable，不能缺省调用 action。`WorkerExecutorHost::with_quiescent_workers` 的锁顺序固定为 operations → 隔离器实际 children 排他 → 原 sandbox lease writer（若有）→ 原 worker journal 核验 → 恢复 callback。实际资源锁保持至 callback 返回；失败时零 callback，成功时恰好一次，callback 错误原样返回。callback 不可重入 worker/lease 控制方法。守卫不主动观察/终止/清理资源，不创造终态或授权。
+
+AppContainer 要求实际 children registry 为空、无 recovery-required，原 lease journal 有界原件重放与内存 sequence/head 一致且全部 cleanup 完成；保持 registry 与原 writer 锁，不释放 OS 文件锁、不修复或改写原件。`verify_startup_recovery_complete` 同样必须核查原件与 poisoned。损坏、截断、同水位异链、额外记录、IO/位置恢复失败保持 writer poisoned；合法未清理状态仅拒绝静止，不 poison 正常在途。Process/Windows Job/Linux systemd/macOS launchd 仅在自身实际 children 排他内检查空 registry 并持锁回调；不能证明的 adapter 保持 unavailable。POSIX 继续不发布，当前资源静止不证明历史无执行。
+
+实现与测试细则见[资源守卫协议](../architecture/proposals/installed-worker-native-quiescence.md)。真实 AppContainer/SCM、历史 collector 与 IP01–IP24 独立取证；此接缝不授权新的本机服务/数据变更。
 
 ### 4.2 Core 停服接缝（24.2 增量）
 
@@ -254,6 +285,8 @@ Windows 的前台 `--config` 必须在读取凭据、创建 journal 或绑定监
 首次生成配置时，发布文件为 `config/core/core.json`，主脑认证 fence 与配置加载确认分别为 `brain/runtime/core-auth.sqlite`、`brain/runtime/core-config-ack.json`。主脑对前者只读、对后两者可写；不能为运行态写入而放开 `config` 或 `host-state`。core 配置的原子替换与模型凭据的不可变 revision 通过各自目录继承主脑读取权限，不能只为当前文件临时加 ACE。配置 journal/revision 仍由 Host 独占写入；与发布文件同目录的非 secret 管理记录可由 Brain 只读，不构成另一个写者。
 
 Windows 包使用随包、固定入口的 PowerShell/.NET ACL helper；它不是服务端 shell API，不接受任意账户、服务名或路径。当前首次安装仅允许 Program Files/ForMe 与 ProgramData/ForMe 的精确默认根。SYSTEM/Administrators 为管理写者；Brain/Web 使用注册后的固定虚拟账户 SID。程序目录两者只读执行；Web 只可写 `web-auth` 和自有日志；Brain 只可写 `brain`、`workspaces` 和自有日志；host-state、backups、管理凭据不授予两者。`core-owner.token` 与 `agent-execution.token` 只额外允许 Brain 读取，`core-web.token` 允许 Brain/Web 读取；`model-credentials` 只额外允许 Brain 读取。父目录只给必要的遍历/属性查询，不将权限继承到其他秘密。worker 不从这套规则取得任何权限。
+
+helper 按当前 PowerShell host 的 `$PSHOME` 绝对位置加载其内置 Security 模块；不能依赖从 PowerShell 7 等父进程继承的模块搜索路径解析 Windows PowerShell 的 ACL cmdlet。模块不可用仍拒绝，不自动下载或回退其他 host 的模块；该加载细节不改变权限矩阵和失败边界。
 
 安装顺序为：只读检查目标不存在/为空且无链接、已有服务与安装 → 原子创建受保护根目录（先于任何秘密写入）→ 解包 → hostctl prepare → 顺序注册三个服务但不启动 → 固定 SID 解析与完整 ACL 设置/回读 → 最后才允许启动 Host/Web，Brain 仍等认领/config。每一步检查退出状态；失败停止后续步骤，保留受保护现场，不自动重做未知副作用或宣称安装成功。helper 拒绝 symlink/reparse、非规范路径、意外文件和非预期 ACL；安装器不静默修复或迁移旧安装，也不替代后续升级/恢复事务。
 
@@ -395,6 +428,8 @@ Host 先写 Validated receipt，再以原 revision/CAS 持久化 `ReleaseTakeove
 
 updater 初次读固定安装/handoff，先以 create-new、fsync 的 per-operation dispatch marker 消耗原执行；它只防止取得 journal writer 前重复停服，不是第二事实源。marker、handoff、installation 的绑定错误或过期在原生调用前拒绝。原生停止按 Brain → Web → Host，在相同截止时间内核实实际 Stopped；不得把 stop 超时当作可重复调用的许可。停止 Host 后才取得唯一 ProductJournal 与配置 writer，并核对同一 `ReleaseTakeoverPrepared`、Quiescing intent、旧配置与活动版本。无法取得 writer 或发现不匹配保留现场，不写另一个 journal。
 
+SCM 接受一次 start/stop 后，升级专用适配器与普通服务适配器遵守相同的状态传播约束：首次仍观察到原稳定状态时只继续核实，不重复原命令，也不立即把传播延迟当成失败。只接受本次方向对应的 pending；已经观察到 pending 后再次回到原状态、相反方向 pending、暂停/未知状态、查询或固定服务配置核验失败均停止。整个观察过程复用原绝对 deadline，不因旧状态或 pending 刷新时限；期限到达不能以稍后终态补报本次成功。每轮保持确切 image/account/recovery 检查，终态后仍走原独立观察与摘要绑定。这是既有原生观察的实施细化，不改变 wire/持久 DTO、trait、journal、升级次数或恢复权限。
+
 取得 writer 后完成 Quiescing receipt；在 BackedUp intent 后调用 §4.10.1，实际 schema 兼容才做一次备份；Switching intent 后调用 §4.10.2。在 core 仍停服且旧 inspector 释放独占锁后，由已验签目标 release 的固定 hostctl 再只读核验同一 owner/store/schema/数据库摘要/事件水位，不改变数据库。新配置 revision 在同一配置 journal 中发布 Host-only release binding，保留模型/凭据/恢复绑定，旧不可变 revision 字节保持不变（私有 state schema 7；公开配置 v1/v2 与 core 外壳 schema 1 不改）。hold 必须在发布新 config 前持久化；故障可关闭准入，不能提前开放。
 
 updater 写 Switching receipt 与原 journal active release 变更，再写 Checking intent及其绑定证据；释放管理/config writer 后，按 Host → Web → Brain 启动目标程序。每个动作前后复核期限、确切 service/image 与实际状态，不在进程内另起长期 supervisor。新 Host 只消费原 Checking 证据核实，不重复停服/备份/image change。核实当前 executable、三服务实际目标、fresh release readiness、config ack 与原 owner/store 后才写 Checking receipt/Committed；仅在 Committed 落盘后发布 released=true。配置保存/restore 必须保留或显式重新绑定当前 release，不能清掉另一条 admission。
@@ -409,7 +444,7 @@ Checking 失败由持有唯一 writer 的新 Host 写 RecoveryRequired；新 Hos
 
 首次 `InstallationManifest` 和受保护的 `worker.json` 保留原字节，不能因升级而把历史安装记录改写为新版本。它们的初始程序目录也不能继续代表已切换的活动程序。Host 在重放原 product journal 后，以其中的唯一 active release 派生程序：仍为首次版本时保留原安装目录；活动版本已改变时，必须通过同一安装的 committed staging record、签名、闭合文件集与实际文件重新取得 `VerifiedStagedRelease`。缺失 staging、摘要不符或文件被替换均拒绝，不能退回初始版本，也不能选择仅暂存但尚未成为 active 的候选。
 
-Windows AgentExecution 的 core image 身份、保留 profile 的 `forme-executord --installed-file-worker`、以及只读离线核验的固定 hostctl 均使用这一活动发布。只派生固定程序名，不接收浏览器、模型、job 或环境传入的程序路径。文件 worker 的 workspace、epoch、scope、profile、参数与权限保持原绑定，仅在内存中派生该已核验发布的执行 image；自定义 profile 不因此被重写或启用。旧配置 revision、worker 配置及原 journal 不被改写，不产生第二个 active pointer。
+Windows AgentExecution 的 core image 身份、保留 profile 的文件入口（新发布为 `forme-file-worker --installed-file-worker`）、以及只读离线核验的固定 hostctl 均使用这一活动发布。只派生固定程序名，不接收浏览器、模型、job 或环境传入的程序路径。文件 worker 的 workspace、epoch、scope、profile、参数与权限保持原绑定，仅在内存中派生该已核验发布的执行 image；自定义 profile 不因此被重写或启用。旧配置 revision、worker 配置及原 journal 不被改写，不产生第二个 active pointer。
 
 Checking 接管仍遵守 §4.10.3：活动发布的程序定位不是 Committed、健康或工作准入证明。原生服务、core peer 和 worker 仍须分别核实；程序定位失败不能启动普通进程或旧 image 作为 fallback。测试需覆盖仅 staging 不选用、升级后重启沿用原 active、被替换文件拒绝、未签名/未提交发布不能取得路径，以及自定义 profile 保留。
 
@@ -425,7 +460,7 @@ Checking 接管仍遵守 §4.10.3：活动发布的程序定位不是 Committed�
 | `ProductReleaseRecoveryView` | `schema_version, request, request_digest, revision, stage: Intent/Committed, receipt_digest?`。新恢复操作独立于原 MaintenanceOperation。Intent 无回执，Committed 必须有回执；不包含 password/proof。 |
 | `ProductReleaseRecoveryVerification` | `schema_version, operation_id, request_digest, expected_revision, owner, requested_deadline`。只重新核实已落盘原 intent；独立 digest/单次重新认证，允许新的 ≤120s 核实窗口，不延长旧升级授权。 |
 | `ProductReleaseRecoveryList` | `schema_version, product_revision, owner, operations: Vec<ProductReleaseRecoveryView>`。原 journal 的只读投影，按回执 revision 倒序，最多 25 项（含唯一未决 intent）；同 owner、无重复号、每项 revision 不超过快照。页面重载据此找回原请求，不缓存密码、不形成第二事实源，不改普通维护快照 v1。 |
-| `ProductReleaseRecoveryCapabilities` | `schema_version, journal_read_max, updater_version`。仅固定 updater 程序的离线能力探测输出，须为 schema 1、reader 2、updater 2；不是健康、恢复或安装成功回执。 |
+| `ProductReleaseRecoveryCapabilities` | `schema_version, journal_read_max, updater_version`。仅固定 updater 程序的离线能力探测输出，须为 schema 1、准确的 reader/updater 2/2 或 3/3；历史恢复另要求 3/3。不是健康、恢复或安装成功回执。 |
 
 服务内部新增 `ProductHostBroker::{release_recovery_candidate, owner_release_recovery, verify_owner_release_recovery, owner_release_recovery_operation, owner_release_recoveries}`。原 HostManagement/脑 trait 不变。读取只核实，不启动服务；新写请求时间窗 ≤120s。同 key 同 request 只查原 view（即使截止已过），不同语义冲突；新恢复 key/op 与一般维护和既有恢复操作交叉去重。未完成 intent 禁止替代 key。CAS、actor、owner、原 operation/command/release、config、evidence 的任一不一致均零裁决。
 
@@ -439,30 +474,21 @@ Checking 接管仍遵守 §4.10.3：活动发布的程序定位不是 Committed�
 
 原生产 dispatch 在 Quiescing 前增加可选可信源基线。仅在实际 Brain 已停止且原 worker 全部终态时读取原源文件/固定服务登记及独占数据身份，落盘后才发布 handoff；Brain 运行的升级照常由原 updater 排空，不虚构离线数据连续性，也不承诺本次有限恢复。摘要读取拒绝链接、缺文件、未知注册、检查超时或状态漂移；固定文件集合由安装清单派生而非浏览器指定。
 
-新产品事实 envelope 使用 schema 2，原有事实保留 schema 1 编码；一旦追加 schema 2，其后所有 envelope 至少为 2。新 reader 校验 1/2 原字节 hash 和完整因果语义，拒绝版本回退；旧 reader 对 schema 2/未知事实整体拒绝，不跳过。`RELEASE_UPDATER_VERSION=2`，新恢复 UI/Host 只对匹配 reader/updater 生效；旧 immutable updater 必须在另行批准的本机签名修复中处理，不通过普通 business release 偷换。
+普通恢复最初以 schema 2 引入，原有事实保留 schema 1 编码；一旦追加 schema 2，其后所有 envelope 至少为 2。当前 reader/updater 随 §4.10.7 升为 3/3，普通恢复兼容准确的 2/2 或 3/3；新 reader 校验历史原字节 hash 和完整因果语义，拒绝版本回退，旧 reader 对更高版本/未知事实整体拒绝，不跳过。旧 immutable updater 必须在另行批准的本机签名修复中处理，不通过普通 business release 偷换。
 
 在普通升级预检、产生 v2 基线前及裁决前，System adapter 用固定初始 `forme-hostd --release-recovery-capabilities` 的离线模式核实上述能力。该模式仅接受 stdin 的单个 closed `{schema_version:1}` 行并返回 capabilities；不读取配置/凭据、不打开 journal、不接入 SCM/模型。沿用有界 maintenance pipe、最小环境和期限，失败不落基线。旧 binary 不识别参数或旧 reader/updater 返回不兼容则拒绝，不以新 Host 自报版本代替固定 updater。包含 v2 writer 的签名业务发布须声明 minimum_upgrader 至少 2；实际不可变 updater 迁移继续独立审查。
 
-隔离验收必须覆盖成功/重复/并发 CAS、同 key 改参数、intent 后中断并明确核实、旧 hash 保留/v2 拒旧读者、无源基线/owner/config/file 漂移/Unknown worker/实际服务不符/迟阶段拒绝、原号不重派、零 stop/start/backup/switch/模型/脑事件。真实安装仍独立按 IP14–15/IP24，组件门不提升该状态。
+#### 4.10.7 缺基线历史审查（owner 已批准）
 
-#### 4.10.7 历史安装缺少源基线的独立审查协议
+精确 DTO、八类证据、签名/domain、Host 方法与 apply/verify/replay 语义单源定义在[历史审查协议 §6–9](../architecture/proposals/installed-legacy-release-recovery-review.md#6-精确协议独立审查与决定)。普通恢复的无基线拒绝不变；历史审查不生成事后 baseline，不接受浏览器自报材料、路径、公钥或验证成功。闭合材料及当前真实独占检查缺一项即不形成可执行决定；fixture 通过不能代替原生 collector。
 
-`ProductReleaseRecoveryBaseline` 缺失时，正常 `AbortBeforeSwitch` 恢复必须继续拒绝。旧安装采用独立的历史审查协议；它不是对原升级补写 baseline，也不是把当前观察解释为升级前事实。受保护 Host 可以提供只读 evidence collector 和 opaque digest 绑定的 Web/Apply/verify 路由。Web 不能上传 evidence、status、路径、owner、服务状态或验证结果，collector 缺失或返回 `Unverifiable` 时必须拒绝 Apply。该通道只负责把证据完整性和可裁决性持久化，不执行本机 reader/updater 替换、服务启停、release 切换、数据迁移或 journal 迁移。
+`LegacyReleaseRecoveryIntent/Committed` 使用 envelope schema 3。reader floor 单调，旧 v1/v2 reader 拒绝；固定能力探测在普通通道接受准确的 2/2 或 3/3，历史通道仅 3/3。新管理代码发布最低 upgrader 3；签名管理修复的程序、OS 注册、原 installation 和业务 active release 有独立持久 binding。实际本机修复另行审查，不随本节实现自动执行。
 
-**证据 DTO（schema 1，产品侧 closed DTO）**：
+管理修复私有记录、独立签名域、固定受保护布局、有限替换范围与真实文件/SCM/能力重查按历史审查协议 §9.3。结构/签名 load 与原生 inspection 分开，不能把 receipt 可解析计为已安装修复；原版本和原 journal checkpoint 连续性仍由完整 collector 核实。
 
-- `LegacyReleaseRecoveryEvidence`：`status(Verified|Rejected|Unverifiable)`、`installation_id`、`owner`、`original_operation_id`、`original_command_digest`、`original_release_ref/digest`、`historical_journal_head`、`historical_journal_sequence`、`historical_journal_history_digest`、`historical_archive_digest`、`current_journal_head`、`current_journal_sequence`、`current_journal_history_digest`、`current_observation_digest`、`historical/current_data_identity`、`historical/current_worker_digest`、`historical/current_service_digest`、`historical/current_config_digest`、`historical/current_program_digest`、`repair_package_digest`、`reader_updater_compatibility_digest`、`reviewed_at` 和可选 `reason_digest`。所有摘要必须是规范化 SHA-256；不保存路径、正文、凭据或程序内容。
-- `LegacyReleaseRecoveryReviewRequest`：`schema_version`、`review_id`、`idempotency_key`、`expected_revision`、`owner`、`evidence`、`evidence_digest`、`requested_deadline`。`evidence_digest` 覆盖完整证据，且只接受 `Verified` 证据；原 operation/command/release/installation/owner 必须由 journal 和受信 Host 观察再次绑定。
-- `LegacyReleaseRecoveryReviewVerification`：`schema_version`、原 `review_id`、`request_digest`、新的 `expected_revision`、`owner`、新的 `requested_deadline`。它只允许 owner 对同一 review id 重新核实未完成 intent；不能换 id/key 或把读取操作升级为提交。
-- `LegacyReleaseRecoveryReviewView/List`：只读显示 intent/committed、request digest、revision、receipt digest 和原 operation 引用；List 绑定 owner、产品 revision、最多 25 个按 revision 倒序的 view；不携带密码/proof，不成为第二事实源。
+worker 当前静止水位须按历史审查协议 §9.8，从原持锁文件有界重放并核对 writer 投影；原件损坏或水位漂移不得继续使用内存结果，也不得通过重建空日志补出历史连续性。普通恢复和源基线沿用同一生产检查。
 
-`historical_journal_head` 与 `historical_journal_history_digest` 是两个独立证据字段：前者证明指定 checkpoint 的链尾，后者证明截至该 checkpoint 的完整历史摘要；current 两个字段同理。任何一项缺失、彼此不一致或无法由受信 Host 重新计算，都不能提升为 `Verified`。
-
-**证据判定**：`Verified` 只有在历史档案/原 journal 因果链、当前独占只读观察、数据/schema、worker、服务、配置、程序、修复包和 reader/updater 兼容性逐项可验证且相互一致时才可由受信 Host 构造；缺项、篡改、漂移、未知 worker/副作用、无法验证原代码或旧 reader/updater 兼容性时必须是 `Rejected` 或 `Unverifiable`。当前停止、当前文件摘要或 owner 口头批准不能替代历史证据。
-
-**事实与提交**：新增产品 facts `LegacyRecoveryReviewIntent`、`LegacyRecoveryReviewCommitted`，均使用 journal schema 2；首个 v2 fact 后继续保持 schema floor 2，旧 reader/writer 对新事实整体拒绝。intent 必须通过原 operation、takeover、安装/owner/release/当前 journal head+sequence、CAS 和全域幂等检查，并且原 operation 尚未终态、仍为 backup/switch 前的 pending Quiescing。commit 必须在同一 journal writer 的 expected revision 下，将原 operation 置 `Aborted`、清空 pending stage、保留原 failure/receipt/claim/history，并将 review 置 `Committed`；active release 保持不变。任何一步失败都零推进。
-
-**幂等与恢复**：同 key 同 request 只返回原 view；同 key 异内容、同 review id 冲突、跨域 key 冲突、owner/revision/evidence digest/CAS 漂移均拒绝。intent 后中断只允许 owner 对原 review id 重新核实，不能换 key、自动完成或重派。协议实现和隔离测试不得启停服务、备份、切换 release、迁移 journal/data、改变真实安装或产生 brain EventKind；这些动作另需独立的签名修复/迁移方案和批准。
+隔离验收必须覆盖成功/重复/并发 CAS、同 key 改参数、intent 后中断并明确核实、旧 hash 保留/v1–v2 reader 拒绝 v3、正常入口缺源基线以及历史入口的 owner/config/file 漂移/Unknown worker/实际服务不符/迟阶段拒绝、原号不重派、零 stop/start/backup/switch/模型/脑事件。真实安装仍独立按 IP14–15/IP24，组件门不提升该状态。
 
 ### 4.11 交互桌面会话 helper
 
@@ -513,6 +539,7 @@ Windows 交互 helper 的 Win32 代码只能存在于两个独立审计文件：
 - Host 启动代次取其独占打开并重放 product journal 后观察到的 `product_seq`，在该 Host 生命周期内固定。自动 operation 摘要绑定 install/config revision/action/该代次；重复检查和保存回执不创建新动作。
 - 当上一代动作已 `Committed`、没有任何未决生命周期操作、配置有效且实际 Brain 为 `Stopped` 时，新代次可接纳一次新的启动。原动作未知、只有 intent、`RecoveryRequired` 或存在 pending stage 时，继续核实原动作，不能借新代次换号重试。
 - Brain 为 `Running` 且同一配置 revision 已有成功激活动作时，等待 core acknowledgement；缺 ack 本身不触发又一次重启，也不构成 `Ready`。
+- 升级目标 Host 启动时，若唯一未决事务已有原 `ProductReleaseChecking`，处于 `Switching / pending Checking`，普通启动协调应让出生命周期控制，由原发布核实继续推进。这是等待原事务，不是启动协调失败，不留下永久的 `core_reconciliation_unavailable`。只有原发布核实完成、配置确认和实际服务状态满足既有条件后才报告 Ready。其他未决/失败阶段仍拒绝普通启动，配置保存触发的协调不享有这项启动期让行。
 - journal 中最后一个显式 `StartCore/StopCore/RestartCore` 为已提交的 `StopCore` 时，保留 owner 的停止意图。保存配置、刷新、Host 重启均不能自动撤销它；只有新的明确 `StartCore/RestartCore` 才解除。判断、配置校验、journal 接纳与服务动作继续受同一配置/生命周期互斥约束。
 
 1. 校验 OS/CPU、包签名、磁盘、目标路径/ACL、端口；发现旧 installation/store 时进入接管路径，不覆盖。
@@ -567,6 +594,8 @@ Web/broker 自更新也由同一安装事务和 OS 管理；升级器先保留�
 
 状态页报告各 service 的 OS 状态、ready/probe、版本、config ack、能力可用性和安全 issue；日志轮换、磁盘低水位、journal/store 损坏必须可见。诊断导出默认仅版本/摘要/错误码/安全 refs，敏感配置/原文/keys 不打包。
 
+Windows 安装器必须区分子进程未能启动和子进程实际非零退出。首次权限准备失败时，私有 helper 仅可在受保护解包目录创建固定模式名的独立诊断文件，记录阶段、来源文件编号、行号、HRESULT 和错误分类等整数；安装日志仅解析这组数字，不透传错误正文、任意 INI 字段、参数或环境。文件不可覆盖，诊断写入失败不改变原始拒绝及退出码。它只帮助定位安装失败，不是安装成功、放宽 ACL 或恢复重试的依据。
+
 独立 Windows updater 即使在停止 Host、取得产品 writer 之前失败，也必须在已存在的 Host 私有日志目录尽力保存有界的失败阶段诊断：版本、固定阶段、涉及的内置服务、已验证的原 operation/command 引用及错误摘要；不保存原始错误正文、路径、nonce、密码或 key。诊断按该进程创建新文件，不覆盖旧报告，记录失败也不改变原始执行结果。它不是产品 journal/receipt、恢复授权或成功证据；特别是 dispatch marker 已消耗但 writer 尚未转移时，不能因日志或 SCM 退出码而重放原操作。下一步仍只读核实原 journal、SCM 和精确文件身份，再按显式恢复方案处理。
 
 管理进度使用 `product_seq`，脑任务使用原 `stream_seq`，不能把两者混排重放。所有操作返回稳定 operation_id，以便页面断线重查。
@@ -602,3 +631,11 @@ IP01–03、IP10–16 的 fixture/正反断言以 requirements/18 为准。每�
 OS 服务机制按公开 SCM/launchd/systemd API 原创适配，不移植 OpenClaw/Hermes 的脚本、提示、错误或目录。安装构建器、签名工具、平台安全 wrapper 与 managed dependencies 均固定版本/source/license/copy_risk/notice，审计包含随包分发的 runtime/安装片段；不预设生成包免除第三方义务。
 
 `research/upstreams/**` 不进 build。新增直接依赖、原生包依赖和签名流程在实施时更新依赖清单/NOTICE/SBOM；本次仅设计，未引入任何新依赖。每个提交前合规门仍必须通过。
+
+## 12. 已批准的桌面授权签发与恢复
+
+桌面授权的独立 closed DTO、Host journal、OS 只读目录、精确 grant 消费、互斥顺序与 crash-cut 拒绝表以[桌面授权实施契约](../architecture/installed-desktop-authority-contract.md)为准。它落实 owner 在 2026-11-09 已批准的方案；旧 worker/session/审批协议保持兼容。Host 必须核对独立签发原件，不能以请求携带 binding 自证授权。
+
+## 13. 截图结果交换
+
+原 Screenshot 的 v2 有界输出、Host AEAD/descriptor、core 幂等保护登记及认证工具产物目录按[截图结果实施契约](../architecture/installed-desktop-output-contract.md)执行。旧桌面/worker/上传协议保持；未完成正式消费者和原生验证前不得报告截图可用或 IP 通过。

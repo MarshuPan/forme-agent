@@ -27,6 +27,20 @@ impl ReactiveHarness {
         governance: GovernanceConfig,
         config: HarnessConfig,
     ) -> p::Result<Self> {
+        let ecosystem = Arc::new(EcosystemHarnessRuntime::local(store.clone()));
+        Self::new_without_recovery_and_ecosystem(
+            store, model, backends, governance, config, ecosystem,
+        )
+    }
+
+    pub(crate) fn new_without_recovery_and_ecosystem(
+        store: SqliteEventStore,
+        model: Arc<dyn ModelProvider>,
+        backends: Arc<ExecutionBackendRegistry>,
+        governance: GovernanceConfig,
+        config: HarnessConfig,
+        ecosystem: Arc<EcosystemHarnessRuntime>,
+    ) -> p::Result<Self> {
         config.validate()?;
         model.profile().validate()?;
         let context_builder: Arc<dyn ContextBuilder + Send + Sync> =
@@ -34,7 +48,6 @@ impl ReactiveHarness {
         let loop_engine = ReactiveLoopEngine::new(context_builder.clone(), model.clone());
         let evolution_control = Arc::new(M3EvolutionHarness::new(store.clone()));
         let federation = Arc::new(FederatedHarnessRuntime::new(store.clone()));
-        let ecosystem = Arc::new(EcosystemHarnessRuntime::local(store.clone()));
         let harness = Self {
             store,
             authority_guard: None,
@@ -60,11 +73,15 @@ impl ReactiveHarness {
             verifier: Arc::new(eval::DeterministicVerifier),
             coordination: None,
             capability_rechecker: None,
+            desktop_backend: None,
+            owner_discovery: None,
             skill_registry: None,
+            managed_skill_sources: None,
             skill_runtime_lock: Mutex::new(()),
             runs: Mutex::new(BTreeMap::new()),
             child_harnesses: Mutex::new(BTreeMap::new()),
             charter_workspace_override: None,
+            tool_snapshots: None,
             formal_tool_bindings: BTreeMap::new(),
             project_directory: None,
             idempotency: Mutex::new(BTreeMap::new()),

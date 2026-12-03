@@ -1,4 +1,13 @@
+import { parseChannelSettings, parseChannelResponse } from '../channel-settings.ts';
+import type { ChannelSettingsPatch } from '../channel-settings.ts';
 import { isRecord, versioned } from '../types.ts';
+import { requestTimeout } from './request-timeout.ts';
+import { toolArtifactCatalog, readToolArtifact } from '../tool-artifacts.ts';
+import type { ToolArtifactEntry } from '../tool-artifacts.ts';
+import { parseDesktopCatalog, parseDesktopConsent } from '../desktop.ts';
+import type { DesktopConsentRequest } from '../desktop.ts';
+import { parseBootstrapCatalog, parseBootstrapCandidate } from '../bootstrap.ts';
+import type { BootstrapCandidate } from '../bootstrap.ts';
 import type { ArtifactCatalogView } from '../types.ts';
 import type { ProjectSupervisionCommand, WorkspaceControlSnapshot } from '../types.ts';
 import type { ArtifactUploadReceipt, BrainReadiness, ControlProfile, DataCandidate, HostStatus, OrchestrationLedger, PendingApproval, ProductModelProfilePatch, ProductNetworkConfig, ProductNetworkConfigPatch, ProductProxyConfigPatch, ProjectCommand, RunCommand, RunSummary, RuntimeView, ScheduleCommand, ScheduledJob, SessionResponse, WorkbenchSessionList, WorkbenchSessionRecord, WorkbenchSessionMutation, WorkspaceCharterChangedPayload, WorkspaceCharterRecord } from '../types.ts';
@@ -13,9 +22,18 @@ import type { WorkbenchItem } from '../workbench.ts';
 import { parseCorrectionReceipt, parseCorrectionsView } from '../correction.ts';
 import type { CognitionCorrection } from '../correction.ts';
 import { parseProductSettings } from '../settings-schema.ts';
+import { parseComputerSettings, parseComputerSettingsResponse } from '../computer-settings.ts';
+import type { ComputerSettingsPatch } from '../computer-settings.ts';
 import { parseOfflineBackupVerification } from '../offline-backup.ts';
 import { parseReleaseRecoveryCandidate, parseReleaseRecoveries, parseReleaseRecovery } from '../release-recovery.ts';
 import type { ReleaseRecoveryCommand, ReleaseRecoveryVerification } from '../release-recovery.ts';
+import { parseLegacyReview, parseLegacyRecoveries, parseLegacyRecovery, verifyLegacyRecoveryDigest } from '../legacy-release-recovery.ts';
+import type { LegacyRecoveryCommand, LegacyRecoveryVerification } from '../legacy-release-recovery.ts';
+import { parsePreparedCharter } from '../workspace-charter.ts';
+import { parseMcpSettings, parseMcpSettingsResponse, parseMcpPrograms } from '../mcp-settings.ts';
+import type { McpSettingsPatch, McpProgramCommand, McpDiscoveryRequest } from '../mcp-settings.ts';
+import { parsePluginSettings, parsePluginResponse } from '../plugin-settings.ts';
+import type { PluginSettingsPatch } from '../plugin-settings.ts';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -31,20 +49,33 @@ const id = (value: string) => encodeURIComponent(value);
 
 /** Only same-origin, allowlisted endpoints. No provider URL or internal token. */
 export class WorkbenchClient {
+  async pluginSettings() { return parsePluginSettings(await this.json<unknown>('product/plugin/settings')); }
+  pluginOperation(operation: string) { return this.json<unknown>(`product/plugin/settings/operations/${id(operation)}`); }
+  async savePluginSettings(patch: PluginSettingsPatch, password: string) {
+    const {owner: _owner,...body} = patch;
+    return parsePluginResponse(await this.json<unknown>('product/plugin/settings','POST',{...body,password},patch.operation_id),patch);
+  }
+  async channelSettings() { return parseChannelSettings(await this.json<unknown>('product/channel/settings')); }
+  channelOperation(operation: string) { return this.json<unknown>(`product/channel/settings/operations/${id(operation)}`); }
+  async saveChannelSettings(patch: ChannelSettingsPatch, password: string) {
+    const {owner: _owner,...body} = patch;
+    return parseChannelResponse(await this.json<unknown>('product/channel/settings','POST',{...body,password},patch.operation_id),patch);
+  }
   private csrf: string | null = null;
   private generation = 0;
+  private artifactReads = new AbortController();
   private readonly transport: typeof fetch;
   private readonly expired: () => void;
   constructor(transport = fetch, expired = () => {}) {
     // Browser fetch checks its receiver. Keep it detached from this client.
     this.transport = (...args) => transport(...args); this.expired = expired;
   }
-  clear() { this.csrf = null; this.generation++; }
+  clear() { this.csrf = null; this.generation++; this.artifactReads.abort(); this.artifactReads = new AbortController(); }
   private current(generation: number) {
     if (generation !== this.generation) throw new ApiError(401, 'SessionChanged', '登录状态已变化，请重新读取当前页面。');
   }
 
-  private async request(path: string, method = 'GET', body?: unknown, key?: string): Promise<Response> {
+  private async request(path: string, method = 'GET', body?: unknown, key?: string, options: { version?: 1 | 2; signal?: AbortSignal } = {}): Promise<Response> {
     const generation = this.generation;
     const headers = new Headers({ Accept: 'application/json' });
     if (method !== 'GET') {
@@ -55,11 +86,12 @@ export class WorkbenchClient {
     }
     let response: Response;
     try {
-      response = await this.transport(`/api/v1/${path}`, {
+      response = await this.transport(`/api/v${options.version ?? 1}/${path}`, {
         method, headers, credentials: 'same-origin', cache: 'no-store',
-        body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(28_000),
+        body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.any([AbortSignal.timeout(requestTimeout(path, method, body)), ...(options.signal ? [options.signal] : [])]),
       });
     } catch {
+      options.signal?.throwIfAborted();
       // Mutation outcomes are unknown. Never create a new key or retry here.
       throw new ApiError(0, 'ConnectionLost', '连接中断；操作结果尚未确认，请使用原操作继续核实。');
     }
@@ -82,17 +114,34 @@ export class WorkbenchClient {
     }
     return response;
   }
-  private async json<T>(path: string, method = 'GET', body?: unknown, key?: string, schema: 1 | 2 = 1): Promise<T> {
+  private async jsonValue(path: string, method = 'GET', body?: unknown, key?: string, signal?: AbortSignal): Promise<unknown> {
     const generation = this.generation;
-    const response = await this.request(path, method, body, key);
-    if (response.status === 204) return undefined as T;
+    const response = await this.request(path, method, body, key, { signal });
+    if (response.status === 204) return undefined;
     const value: unknown = await response.json();
     this.current(generation);
+    return value;
+  }
+  private async json<T>(path: string, method = 'GET', body?: unknown, key?: string, schema: 1 | 2 = 1, signal?: AbortSignal): Promise<T> {
+    const value = await this.jsonValue(path, method, body, key, signal);
+    if (value === undefined) return undefined as T;
     if (schema === 2) {
       if (!isRecord(value) || value.schema_version !== 2) throw new Error('设置协议不兼容，请更新页面或服务。');
     } else if (isRecord(value)) versioned(value);
     if (Array.isArray(value)) for (const item of value) if (isRecord(item)) versioned(item);
     return value as T;
+  }
+  async toolArtifacts(session: string, run: string, offset: number, snapshot: string | null, signal: AbortSignal) {
+    const generation = this.generation;
+    const bound = AbortSignal.any([signal, this.artifactReads.signal]);
+    const result = await toolArtifactCatalog((path, signal) => this.request(path, 'GET', undefined, undefined, { version: 2, signal }), session, run, offset, snapshot, bound);
+    this.current(generation); return result;
+  }
+  async toolArtifact(session: string, run: string, entry: ToolArtifactEntry, signal: AbortSignal) {
+    const generation = this.generation;
+    const bound = AbortSignal.any([signal, this.artifactReads.signal]);
+    const result = await readToolArtifact((path, signal) => this.request(path, 'GET', undefined, undefined, { version: 2, signal }), session, run, entry, bound);
+    this.current(generation); return result;
   }
   bootstrap() { return this.json<{ schema_version: 1; claimed: boolean; setup_needed: boolean }>('bootstrap/status'); }
   async session(): Promise<SessionResponse> {
@@ -109,6 +158,21 @@ export class WorkbenchClient {
     this.csrf = result.csrf; return result;
   }
   data() { return this.json<DataCandidate>('bootstrap/data'); }
+  async bootstrapCandidates() { return parseBootstrapCatalog(await this.json<unknown>('bootstrap/candidates', 'GET', undefined, undefined, 2)); }
+  async selectLegacy(candidate: BootstrapCandidate, operation: string) {
+    if (candidate.kind === 'new_brain_target' || candidate.status !== 'available') throw new Error('请选择已验证的原数据。');
+    const selected = parseBootstrapCandidate(await this.json<unknown>('bootstrap/select-v2', 'POST', {
+      schema_version: 2, candidate_ref: candidate.candidate_ref, expected_candidate_digest: candidate.candidate_digest,
+    }, operation, 2));
+    if (selected.candidate_ref !== candidate.candidate_ref || selected.candidate_digest !== candidate.candidate_digest
+      || selected.verification_epoch !== candidate.verification_epoch || selected.kind !== candidate.kind
+      || selected.status !== 'available' || selected.owner_ref !== candidate.owner_ref) throw new Error('数据选择已变化，请重新核实。');
+    return selected;
+  }
+  async claimLegacy(candidate_ref: string, login_name: string, password: string, operation: string) {
+    const view = await this.json<SessionResponse>('bootstrap/claim-v2', 'POST', { schema_version: 2, candidate_ref, login_name, password, operation_id: operation }, operation);
+    this.csrf = view.csrf; return view;
+  }
   select(candidate_ref: string, operation: string) { return this.json<DataCandidate>('bootstrap/data', 'POST', { schema_version: 1, candidate_ref }, operation); }
   async claim(candidate_ref: string, login_name: string, password: string, operation: string) {
     const view = await this.json<SessionResponse>('bootstrap/claim', 'POST', { schema_version: 1, candidate_ref, login_name, password, operation_id: operation }, operation);
@@ -128,6 +192,34 @@ export class WorkbenchClient {
   }
   async password(old_password: string, new_password: string, operation: string) {
     await this.request('auth/password', 'PUT', { schema_version: 1, old_password, new_password }, operation); this.clear();
+  }
+  async computerSettings() { return parseComputerSettings(await this.json<unknown>('desktop/settings')); }
+  async mcpSettings() { return parseMcpSettings(await this.jsonValue('product/mcp/settings')); }
+  async saveMcpSettings(patch: McpSettingsPatch, password: string) {
+    const { owner: _owner, ...body } = patch;
+    return parseMcpSettingsResponse(await this.jsonValue('product/mcp/settings','POST',{...body,password},patch.operation_id),patch);
+  }
+  mcpSettingsOperation(operation: string) { return this.jsonValue(`product/mcp/settings/operations/${id(operation)}`); }
+  async mcpPrograms() { return parseMcpPrograms(await this.jsonValue('product/mcp/programs')); }
+  registerMcpProgram(command: McpProgramCommand, password: string) {
+    return this.jsonValue('product/mcp/programs/commands','POST',{schema_version:1,command,password},command.operation_id);
+  }
+  mcpProgramOperation(operation: string) { return this.jsonValue(`product/mcp/programs/operations/${id(operation)}`); }
+  async discoverMcp(request: McpDiscoveryRequest, expectedRun: string) {
+    const run = await this.jsonValue('brain/mcp/discovery','POST',request,request.command);
+    if (run !== expectedRun) throw new Error('发现任务回执不匹配，请核实原任务。');
+    return expectedRun;
+  }
+  async verifyMcpDiscovery(run: string, action: 'verify' | 'publish', command: string) {
+    const result = await this.jsonValue(`brain/mcp/discovery/${id(run)}/${action}`,'POST',{schema_version:1,command},command);
+    if (result !== run) throw new Error('原发现任务尚未核实。');
+  }
+  async saveComputerSettings(patch: ComputerSettingsPatch, password: string) {
+    const { owner: _owner, ...body } = patch;
+    return parseComputerSettingsResponse(await this.json<unknown>('desktop/settings', 'POST', { ...body, password }, patch.operation_id), patch);
+  }
+  computerSettingsOperation(operation: string) {
+    return this.json<unknown>(`desktop/settings/operations/${id(operation)}`);
   }
   async productConfig() {
     return parseProductSettings(await this.json<unknown>('product/config?schema_version=2', 'GET', undefined, undefined, 2));
@@ -181,18 +273,39 @@ export class WorkbenchClient {
     if (view.request_digest !== command.request_digest) throw new Error('恢复回执与原裁决不符。');
     return view;
   }
+  async legacyReleaseReview(original: string) {
+    return parseLegacyReview(await this.json<unknown>(`product/legacy-release-recovery/review/${id(original)}`), original);
+  }
+  async legacyReleaseRecoveries() {
+    const list = parseLegacyRecoveries(await this.json<unknown>('product/legacy-release-recovery/operations'));
+    await Promise.all(list.operations.map(verifyLegacyRecoveryDigest));
+    return list;
+  }
+  async legacyReleaseRecoveryOperation(operation: string) {
+    return verifyLegacyRecoveryDigest(parseLegacyRecovery(await this.json<unknown>(`product/legacy-release-recovery/operations/${id(operation)}`), operation));
+  }
+  async recoverLegacyRelease(command: LegacyRecoveryCommand, password: string) {
+    const view = parseLegacyRecovery(await this.json<unknown>('product/legacy-release-recovery', 'POST', { ...command, password }, command.operation_id), command.operation_id);
+    if ((Object.keys(command) as (keyof LegacyRecoveryCommand)[]).some((key) => view.request[key] !== command[key])) throw new Error('历史恢复回执与原请求不符。');
+    return verifyLegacyRecoveryDigest(view);
+  }
+  async verifyLegacyReleaseRecovery(command: LegacyRecoveryVerification, password: string) {
+    const view = parseLegacyRecovery(await this.json<unknown>('product/legacy-release-recovery/verify', 'POST', { ...command, password }, command.operation_id), command.operation_id);
+    if (view.request_digest !== command.request_digest) throw new Error('历史恢复回执与原决定不符。');
+    return verifyLegacyRecoveryDigest(view);
+  }
   profile() { return this.json<ControlProfile>('brain/profile'); }
   runtime() { return this.json<RuntimeView>('brain/runtime/manifest'); }
   runtimeReadiness() { return this.json<BrainReadiness>('brain/runtime/readiness'); }
   async runtimeDoctor() { return parseRuntimeDoctor(await this.json<unknown>('brain/runtime/doctor')); }
   runs() { return this.json<RunSummary[]>('brain/runs'); }
-  run(run: string) { return this.json<RunSummary>(`brain/runs/${id(run)}`); }
+  run(run: string, signal?: AbortSignal) { return this.json<RunSummary>(`brain/runs/${id(run)}`, 'GET', undefined, undefined, 1, signal); }
   runPending(run: string) { return this.json<RunPendingView>(`brain/runs/${id(run)}/pending`); }
   async controlRun(run: string, body: unknown, operation: string) {
     await this.request(`brain/runs/${id(run)}/control`, 'POST', body, operation);
   }
   submit(command: RunCommand) { return this.json<string>('brain/runs', 'POST', command, command.idempotency_key); }
-  async events(run: string, after: number) { return (await this.request(`brain/runs/${id(run)}/events?after=${after}`)).text(); }
+  async events(run: string, after: number, signal?: AbortSignal) { return (await this.request(`brain/runs/${id(run)}/events?after=${after}`, 'GET', undefined, undefined, { signal })).text(); }
   async uploadArtifact(session: string, workspace: string | null, file: File, operation = newKey('artifact')) {
     if (file.size === 0 || file.size > 4 * 1024 * 1024) throw new Error('附件必须大于 0 且不超过 4 MiB。');
     const bytes = new Uint8Array(await file.arrayBuffer());
@@ -212,8 +325,14 @@ export class WorkbenchClient {
       schema_version: 1, session, page: { schema_version: 1, offset, limit: 50, snapshot },
     }, newKey('artifact-query'));
   }
-  answer(run: string) { return this.json<{ schema_version: 1; run: string; answer: string | null }>(`brain/runs/${id(run)}/answer`); }
+  answer(run: string, signal?: AbortSignal) { return this.json<{ schema_version: 1; run: string; answer: string | null }>(`brain/runs/${id(run)}/answer`, 'GET', undefined, undefined, 1, signal); }
   approvals(session: string) { return this.json<PendingApproval[]>(`brain/sessions/${id(session)}/approvals`); }
+  async desktopSessions() { return parseDesktopCatalog(await this.jsonValue('desktop/sessions')); }
+  async desktopConsent(pendingRef: string) { return parseDesktopConsent(await this.jsonValue(`desktop/consents/${id(pendingRef)}`),pendingRef); }
+  async consentDesktop(request: DesktopConsentRequest,password: string) {
+    return parseDesktopConsent(await this.jsonValue('desktop/consents','POST',{schema_version:1,request,password},request.operation_id),request.pending_ref,request.operation_id);
+  }
+
   async cancel(run: string, operation: string) {
     await this.request(`brain/runs/${id(run)}/control`, 'POST', { Cancel: { schema_version: 1, reason: 'reason:owner-web-cancel' } }, operation);
   }
@@ -290,14 +409,22 @@ export class WorkbenchClient {
   projectSupervision(command: ProjectSupervisionCommand) {
     return this.json<WorkbenchReceipt>('brain/projects/supervision', 'POST', command, command.command);
   }
-  project(command: ProjectCommand, key = newKey('project')) {
-    return this.json<Record<string, unknown>>('brain/projects', 'POST', { schema_version: 1, request: command }, key);
+  async project(command: ProjectCommand, key = newKey('project')) {
+    const value = await this.jsonValue('brain/projects', 'POST', { schema_version: 1, request: command }, key);
+    if (isRecord(value) && 'schema_version' in value) versioned(value);
+    if (command.operation === 'register' || command.operation === 'revise') {
+      if (!isRecord(value) || typeof value.event !== 'string' || !value.event.trim()) throw new Error('项目操作回执不完整，请核实原命令。');
+    } else if (command.operation === 'cancel') {
+      if (!isRecord(value) || value.cancelled !== true) throw new Error('路线取消回执不完整，请核实原命令。');
+    } else versioned(value);
+    return value as Record<string, unknown>;
   }
   charter(workspace: string) { return this.json<WorkspaceCharterRecord | null>(`brain/workspaces/${id(workspace)}/charter`); }
-  prepareCharter(workspace: string, record: WorkspaceCharterRecord, expectedVersion: number, key = newKey('charter-prepare')) {
-    return this.json<WorkspaceCharterChangedPayload>(`brain/workspaces/${id(workspace)}/charter`, 'POST', {
+  async prepareCharter(workspace: string, record: WorkspaceCharterRecord, expectedVersion: number, key = newKey('charter-prepare')) {
+    const value = await this.jsonValue(`brain/workspaces/${id(workspace)}/charter`, 'POST', {
       schema_version: 1, command: key, record, expected_version: expectedVersion,
     }, key);
+    return parsePreparedCharter(value, record, expectedVersion);
   }
   updateCharter(workspace: string, change: WorkspaceCharterChangedPayload, key = newKey('charter')) {
     return this.json<Record<string, unknown>>(`brain/workspaces/${id(workspace)}/charter`, 'PUT', { schema_version: 1, command: key, change }, key);

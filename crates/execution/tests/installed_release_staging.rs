@@ -23,6 +23,10 @@ mod service_switch_cases;
 #[path = "installed_release_staging/updater_cases.rs"]
 mod updater_cases;
 
+#[cfg(windows)]
+#[path = "installed_release_staging/desktop_output_cases.rs"]
+mod desktop_output_cases;
+
 const TOKEN: &str = "release-maintenance-test-token-00000000000001";
 const RELEASE: &str = "0.0.2";
 const OP: &str = "stage-operation";
@@ -155,6 +159,10 @@ struct Fixture {
 }
 impl Fixture {
     fn new() -> Self {
+        Self::with_file_worker(false)
+    }
+
+    fn with_file_worker(headless: bool) -> Self {
         let root = tempfile::tempdir().unwrap();
         let base = root.path();
         let paths = p::ProductPaths {
@@ -207,7 +215,10 @@ impl Fixture {
             "bin/forme-hostctl.exe",
             "bin/forme-executord.exe",
             "web/index.html",
-        ] {
+        ]
+        .into_iter()
+        .chain(headless.then_some("bin/forme-file-worker.exe"))
+        {
             let path = source.join("content").join(name);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(

@@ -3,18 +3,27 @@ mod assets;
 mod auth;
 mod backup_verification;
 mod bootstrap;
+mod bootstrap_legacy;
+mod channel_settings;
+mod computer_settings;
 mod configuration;
 mod connections;
 #[path = "core.rs"]
 mod core_routes;
 mod data;
+mod desktop;
 mod error;
+mod legacy_release_recovery;
 mod maintenance;
+mod mcp_programs;
+mod mcp_settings;
 mod network;
+mod plugin_settings;
 mod proposal_controls;
 mod release_recovery;
 mod security;
 mod sessions;
+mod tool_artifacts;
 
 #[cfg(test)]
 mod tests;
@@ -232,6 +241,65 @@ fn router(state: Arc<WebState>) -> Router {
                 .post(configuration::write)
                 .layer(DefaultBodyLimit::max(256 * 1024)),
         )
+        .route(
+            "/api/v1/product/mcp/settings",
+            get(mcp_settings::read)
+                .post(mcp_settings::write)
+                .layer(DefaultBodyLimit::max(128 * 1024)),
+        )
+        .route(
+            "/api/v1/product/mcp/settings/operations/{id}",
+            get(mcp_settings::operation),
+        )
+        .route(
+            "/api/v1/product/plugin/settings",
+            get(plugin_settings::read)
+                .post(plugin_settings::write)
+                .layer(DefaultBodyLimit::max(128 * 1024)),
+        )
+        .route(
+            "/api/v1/product/plugin/settings/operations/{id}",
+            get(plugin_settings::operation),
+        )
+        .route(
+            "/api/v1/product/channel/settings",
+            get(channel_settings::read)
+                .post(channel_settings::write)
+                .layer(DefaultBodyLimit::max(128 * 1024)),
+        )
+        .route(
+            "/api/v1/product/channel/settings/operations/{id}",
+            get(channel_settings::operation),
+        )
+        .route(
+            "/api/v1/desktop/settings",
+            get(computer_settings::read)
+                .post(computer_settings::write)
+                .layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route(
+            "/api/v1/desktop/settings/operations/{id}",
+            get(computer_settings::operation),
+        )
+        .route("/api/v1/product/mcp/programs", get(mcp_programs::catalog))
+        .route(
+            "/api/v1/product/mcp/programs/commands",
+            post(mcp_programs::command).layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route(
+            "/api/v1/product/mcp/programs/operations/{id}",
+            get(mcp_programs::operation),
+        )
+        .route("/api/v1/desktop/sessions", get(desktop::sessions))
+        .route(
+            "/api/v1/desktop/consents",
+            post(desktop::consent).layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route("/api/v1/desktop/consents/{id}", get(desktop::operation))
+        .route(
+            "/api/v1/desktop/revocations",
+            post(desktop::revoke).layer(DefaultBodyLimit::max(16 * 1024)),
+        )
         .route("/api/v1/product/status", get(configuration::status))
         .route("/api/v1/product/network/health", get(network::health))
         .route(
@@ -246,10 +314,7 @@ fn router(state: Arc<WebState>) -> Router {
             "/api/v1/product/operations/{id}",
             get(configuration::operation),
         )
-        .route(
-            "/api/v1/product/maintenance",
-            get(maintenance::read).post(maintenance::apply),
-        )
+        .route("/api/v1/product/maintenance", get(maintenance::read))
         .route(
             "/api/v1/product/maintenance/operations/{id}",
             get(maintenance::operation),
@@ -275,24 +340,24 @@ fn router(state: Arc<WebState>) -> Router {
             post(release_recovery::verify),
         )
         .route(
-            "/api/v1/product/legacy-release-recovery/evidence/{id}",
-            get(release_recovery::legacy_evidence),
-        )
-        .route(
-            "/api/v1/product/legacy-release-recovery/reviews",
-            get(release_recovery::legacy_reviews),
-        )
-        .route(
-            "/api/v1/product/legacy-release-recovery/operations/{id}",
-            get(release_recovery::legacy_operation),
+            "/api/v1/product/legacy-release-recovery/review/{id}",
+            get(legacy_release_recovery::review),
         )
         .route(
             "/api/v1/product/legacy-release-recovery",
-            post(release_recovery::legacy_apply),
+            post(legacy_release_recovery::apply),
+        )
+        .route(
+            "/api/v1/product/legacy-release-recovery/operations/{id}",
+            get(legacy_release_recovery::operation),
+        )
+        .route(
+            "/api/v1/product/legacy-release-recovery/operations",
+            get(legacy_release_recovery::operations),
         )
         .route(
             "/api/v1/product/legacy-release-recovery/verify",
-            post(release_recovery::legacy_verify),
+            post(legacy_release_recovery::verify),
         )
         .route(
             "/api/v1/brain/artifacts/upload",
@@ -313,6 +378,9 @@ fn router(state: Arc<WebState>) -> Router {
             axum::http::StatusCode::REQUEST_TIMEOUT,
             Duration::from_secs(30),
         ))
+        .merge(maintenance::routes())
+        .merge(bootstrap_legacy::routes())
+        .merge(tool_artifacts::routes())
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             security::boundary,

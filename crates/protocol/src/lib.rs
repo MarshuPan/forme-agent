@@ -4,6 +4,8 @@
 //! architecture contract before changing an event name or adding an event.
 #![forbid(unsafe_code)]
 
+mod action_parameters;
+pub use action_parameters::*;
 mod brain_learning;
 mod brain_memory;
 mod brain_orchestration;
@@ -25,10 +27,17 @@ mod m3_b;
 mod m3_c;
 mod m4;
 mod m5;
+mod managed_channel_delivery;
+pub use managed_channel_delivery::*;
+mod managed_mcp_discovery;
+pub use managed_mcp_discovery::*;
+mod managed_mcp_program;
+pub use managed_mcp_program::*;
 mod normalization;
 mod primitives;
 mod product_bootstrap;
 mod product_config;
+mod product_tool_artifacts;
 mod product_workbench;
 mod provider;
 mod run_pending;
@@ -63,6 +72,7 @@ pub use normalization::*;
 pub use primitives::*;
 pub use product_bootstrap::*;
 pub use product_config::*;
+pub use product_tool_artifacts::*;
 pub use product_workbench::*;
 pub use provider::*;
 pub use run_pending::*;

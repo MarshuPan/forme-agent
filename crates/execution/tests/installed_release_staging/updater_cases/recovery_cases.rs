@@ -1,6 +1,8 @@
 //! Real filesystem, configuration writer and worker journal, controlled SCM/data.
 use super::*;
-use forme_execution::installed::{ReleaseRecoveryDataInspection, WorkerExecutorHost};
+use forme_execution::installed::{
+    ProcessWorkerIsolation, ReleaseRecoveryDataInspection, WorkerExecutorHost, WorkerLaunchRegistry,
+};
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
@@ -12,6 +14,8 @@ struct Boundary {
     data: Mutex<p::SchemaDigest>,
     held: Arc<AtomicUsize>,
     inspections: AtomicUsize,
+    hold_checks: Arc<AtomicUsize>,
+    fail_hold: Arc<AtomicUsize>,
 }
 impl Default for Boundary {
     fn default() -> Self {
@@ -23,12 +27,16 @@ impl Default for Boundary {
             data: Mutex::new(p::canonical_digest(&"database").unwrap()),
             held: Arc::new(AtomicUsize::new(0)),
             inspections: AtomicUsize::new(0),
+            hold_checks: Arc::new(AtomicUsize::new(0)),
+            fail_hold: Arc::new(AtomicUsize::new(0)),
         }
     }
 }
 struct DataGuard {
     identity: p::ProductReleaseDataIdentity,
     held: Arc<AtomicUsize>,
+    hold_checks: Arc<AtomicUsize>,
+    fail_hold: Arc<AtomicUsize>,
 }
 impl Drop for DataGuard {
     fn drop(&mut self) {
@@ -38,6 +46,16 @@ impl Drop for DataGuard {
 impl ReleaseRecoveryDataInspection for DataGuard {
     fn identity(&self) -> &p::ProductReleaseDataIdentity {
         &self.identity
+    }
+    fn ensure_held(&mut self, deadline: Instant) -> p::Result<()> {
+        let call = self.hold_checks.fetch_add(1, Ordering::SeqCst) + 1;
+        if self.held.load(Ordering::SeqCst) != 1
+            || Instant::now() >= deadline
+            || self.fail_hold.load(Ordering::SeqCst) == call
+        {
+            return Err(p::Error("controlled lost data custody".into()));
+        }
+        Ok(())
     }
     fn release(&mut self) -> p::Result<()> {
         Ok(())
@@ -67,6 +85,8 @@ impl ReleaseUpdaterPlatform for Boundary {
         self.inspections.fetch_add(1, Ordering::SeqCst);
         Ok(Box::new(DataGuard {
             held: self.held.clone(),
+            hold_checks: self.hold_checks.clone(),
+            fail_hold: self.fail_hold.clone(),
             identity: p::ProductReleaseDataIdentity {
                 schema_version: p::SchemaVersion(1),
                 config_schema_version: 1,
@@ -121,11 +141,15 @@ struct RecoveryFixture {
     f: Fixture,
     platform: Arc<Boundary>,
     broker: Arc<ProductHostBroker<NoServices>>,
-    workers: WorkerExecutorHost,
+    workers: WorkerExecutorHost<ProcessWorkerIsolation>,
     request: p::ProductMaintenanceRequest,
 }
 impl RecoveryFixture {
     fn new(baseline: bool) -> Self {
+        Self::with_file_worker(baseline, false)
+    }
+
+    fn with_file_worker(baseline: bool, headless: bool) -> Self {
         let f = Fixture::new();
         let journal = f.stage();
         let revision = journal.revision().unwrap();
@@ -138,6 +162,16 @@ impl RecoveryFixture {
                     .releases
                     .join(format!("bin/{name}.exe")),
                 name,
+            )
+            .unwrap();
+        }
+        if headless {
+            fs::write(
+                f.installation
+                    .paths
+                    .releases
+                    .join("bin/forme-file-worker.exe"),
+                b"headless-file-image-fixture",
             )
             .unwrap();
         }
@@ -157,11 +191,21 @@ impl RecoveryFixture {
             .unwrap(),
         );
         let broker = Arc::new(make_broker(&f, config.clone(), updater));
-        let workers = WorkerExecutorHost::open(
+        let resource_root = f.installation.paths.host_state.join("resource-fixture");
+        let workspace = resource_root.join("workspace");
+        fs::create_dir_all(&workspace).unwrap();
+        let isolation = ProcessWorkerIsolation::open(
+            resource_root.join("runtime"),
+            WorkerLaunchRegistry::default(),
+            [("workspace:test".into(), workspace)].into_iter().collect(),
+        )
+        .unwrap();
+        let workers = WorkerExecutorHost::open_with_isolation(
             &f.installation.paths.host_state.join("workers"),
             p::canonical_digest(&"agent-credential").unwrap(),
             p::AuthorityEpoch(1),
             [p::Scope("workspace:test".into())].into_iter().collect(),
+            isolation,
         )
         .unwrap();
         let mut request = request(&f, revision);
@@ -216,6 +260,43 @@ impl RecoveryFixture {
             candidate,
             requested_deadline: now_millis() + 60_000,
         }
+    }
+}
+
+#[test]
+fn release_recovery_binds_the_headless_image_and_refuses_removal_or_substitution() {
+    for change in ["unchanged", "removed", "replaced"] {
+        let f = RecoveryFixture::with_file_worker(true, true);
+        let auth = f.broker.authenticate_web_configuration(WEB_TOKEN).unwrap();
+        let request = f.recovery();
+        let image =
+            f.f.installation
+                .paths
+                .releases
+                .join("bin/forme-file-worker.exe");
+        match change {
+            "removed" => fs::remove_file(&image).unwrap(),
+            "replaced" => fs::write(&image, b"different-image-fixture").unwrap(),
+            _ => (),
+        }
+        let result = f
+            .broker
+            .owner_release_recovery(&auth, request, &f.workers, now_millis());
+        if change == "unchanged" {
+            assert_eq!(
+                result.unwrap().stage,
+                p::ProductReleaseRecoveryStage::Committed
+            );
+        } else {
+            assert!(result.is_err());
+            assert!(f
+                .broker
+                .owner_release_recoveries(&auth)
+                .unwrap()
+                .operations
+                .is_empty());
+        }
+        assert_eq!(f.platform.held.load(Ordering::SeqCst), 0);
     }
 }
 
@@ -340,6 +421,65 @@ fn release_recovery_host_rejects_missing_baseline_and_service_data_file_worker_d
             .unwrap()
             .operations
             .is_empty());
+        assert_eq!(f.platform.held.load(Ordering::SeqCst), 0);
+    }
+}
+
+#[test]
+fn release_recovery_rechecks_original_data_custody_before_committing_and_keeps_intent() {
+    for fail_before_intent in [true, false] {
+        let f = RecoveryFixture::new(true);
+        let request = f.recovery();
+        let auth = f.broker.authenticate_web_configuration(WEB_TOKEN).unwrap();
+        f.platform.fail_hold.store(
+            f.platform.hold_checks.load(Ordering::SeqCst) + if fail_before_intent { 1 } else { 2 },
+            Ordering::SeqCst,
+        );
+        assert!(f
+            .broker
+            .owner_release_recovery(&auth, request.clone(), &f.workers, now_millis())
+            .is_err());
+        assert_eq!(f.platform.held.load(Ordering::SeqCst), 0);
+        let operations = f.broker.owner_release_recoveries(&auth).unwrap();
+        if fail_before_intent {
+            assert!(operations.operations.is_empty());
+            assert_eq!(operations.product_revision, request.expected_revision);
+            continue;
+        }
+        let intent = f
+            .broker
+            .owner_release_recovery_operation(&auth, &request.operation_id)
+            .unwrap();
+        assert_eq!(intent.stage, p::ProductReleaseRecoveryStage::Intent);
+        let checks = f.platform.hold_checks.load(Ordering::SeqCst);
+        let inspections = f.platform.inspections.load(Ordering::SeqCst);
+        assert_eq!(
+            f.broker
+                .owner_release_recovery(&auth, request.clone(), &f.workers, now_millis())
+                .unwrap(),
+            intent
+        );
+        assert_eq!(f.platform.hold_checks.load(Ordering::SeqCst), checks);
+        assert_eq!(f.platform.inspections.load(Ordering::SeqCst), inspections);
+        let verification = p::ProductReleaseRecoveryVerification {
+            schema_version: p::SchemaVersion(1),
+            operation_id: request.operation_id,
+            request_digest: intent.request_digest.clone(),
+            expected_revision: intent.revision,
+            owner: request.owner,
+            requested_deadline: now_millis() + 60_000,
+        };
+        assert_eq!(
+            f.broker
+                .verify_owner_release_recovery(&auth, verification, &f.workers, now_millis())
+                .unwrap()
+                .stage,
+            p::ProductReleaseRecoveryStage::Committed
+        );
+        assert_eq!(
+            f.platform.inspections.load(Ordering::SeqCst),
+            inspections + 1
+        );
         assert_eq!(f.platform.held.load(Ordering::SeqCst), 0);
     }
 }

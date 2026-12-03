@@ -123,6 +123,12 @@ ProactiveEmissionGuard = ValueGate AND CompetenceGate AND Policy/AutonomyEnvelop
 
 **证据权重原则**：能力门以**结果证据**（CapabilityEvidence、FailureEvidence、验证结果等地面真值）为主，自评置信（MapConfidence、AgentSelfModel 自评）为辅；结果证据不足时，自评置信只能**压低**上限、不能抬高上限——防“被评的模型自己给自己打分”的自指循环。
 
+### 显式 owner 目录发现的独立准入（2026-11-10 已批准）
+
+已认证 owner 明确发起、无模型参与选择的受管 MCP 目录发现，属于受限配置动作。Harness 在审批前后仍读取并记录真实 CompetenceGate 结果，不提升学习上限、不制造信任或能力证据。本次有限动作的执行资格由私有加密持久请求绑定、原不可变计划的一次性批准、当前 policy/permission/envelope、注册与配置摘要、Host 当前性、已验证隔离 profile、严格预算和期限共同确定；不能仅凭公开 Source::OwnerControl 或普通 RunRequest 获得该资格。
+
+仅适用于 ManagedMcpDiscoverySpec 与 windows-appcontainer-mcp-stdio-v1。所有 Deny、撤销、删除、来源缺失和未知原动作仍阻断。pending 重启只恢复原绑定、原计划及原验证要求；已消费或存在执行歧义时不恢复为可执行 pending。目录发布中断只恢复发布，不重跑程序。普通工具、桌面、Shell、PTY、消息以及主动/定时/模型选择路径继续遵守原能力上限。完整限制与验收见 [批准方案](proposals/installed-owner-directed-discovery-competence.md)。
+
 ## 7. 并发和一致性
 
 M0 必须先固定以下不变量：
@@ -317,6 +323,8 @@ forme 的认知必须可被 owner 看见、可被 owner 纠偏（固定内核 Us
 - **主动逐 scope 点亮**：competence 分 scope，forme 可在窄 scope 很快变得能主动、别处仍冷；北极星不是全有或全无，而是从窄、从早逐 scope 点亮。
 - **ImportedHistoricalEvidence 当引导种子**：低权重、不驱动高影响，但给起步地图、让它问更好的问题、爬得更快。
 - **引导性提问是一等机制**：“爱问的学徒”不是姿态而是机制——`AskToLearn` 念头 = Gap 激活形状指向 UserModel/CognitiveMap **自身**的缺口，经 ValueGate 与打扰预算、以 L1（默认搭车投递）发出；提问有用率进北极星度量（§17）。M0 的主动价值主要由它交付。
+
+显式 owner 受管 MCP 目录发现按 §6 的已批准窄边界独立准入；这不将 Day-1 反应式地板泛化为其他动作的能力门豁免。
 
 ## 22. 主动触发（激活扩散）
 
@@ -715,12 +723,18 @@ V1 闭合进入代码实施前，以下协议必须在 `protocol`、`store`、`h
 - **结果分域与执行观察的区分**：上一条的“正文不进入 brain EventStore”指 Host 原始工件及未核验 transport 正文不得直接作为脑事实。core 完整核验后的执行观察复用既有 Untrusted `ActionOutputDelta`/完成事件与主脑内容保护及生命周期规则；不另建 Host manifest/工件脑表，也不丢弃原运行的受治理观察。取消结果仍绑定原 job/取消回执并保留 Cancelled/Unknown outcome；未封存源在原树终止、ACL/profile 撤销后继续保留并阻断准入，不能在 Drop/启动恢复中删除或重派。
 - Windows AppContainer adapter 只允许在 `crates/execution/src/installed/windows_appcontainer_acl.rs` 与 `windows_appcontainer_native.rs` 使用受审计的 `windows-sys` FFI；Windows AgentExecution peer transport 另允许在 `windows_agent_execution_native.rs` 这一项独立审计边界内使用同一 FFI；Windows 桌面会话与 helper peer 再分别允许在 `windows_desktop_session_native.rs`、`windows_desktop_helper_peer_native.rs` 两项独立审计边界内使用同一 FFI。`execution` 根和 `installed` 模块使用 `deny(unsafe_code)`；仓库质量门拒绝其他源文件的 `unsafe` 或 `allow(unsafe_code)`。五个边界各自只覆盖最小的句柄/SID/token/ACL/Job/pipe/session 查询与有界 IPC 封装，不允许向业务层泄漏裸句柄或绕过既有 typed worker permit。
 - AgentExecution pipe 必须双向验证身份：Host 验证 Brain PID/Service SID/安装 image，Brain 在零 HTTP/bearer/job 发送前以 identification-only SQOS、服务端 PID、只读 SCM 的固定 Running own-process/LocalSystem `forme-host` 身份和当前 core 同 release 的 `forme-hostd.exe` image 验证对端。缺服务、同名占用或任一查询不明即拒绝，不降级 TCP；primary token 的 membership 检查先复制为 identification token。验证不注册/修改服务，不新增凭据或 binding 程序路径。
+- 双向身份查询必须具备实际的最小内核对象权限：Host 当前进程只向固定 Brain Service SID 增加 limited-query；经自身 token user 核验的 Brain 当前进程/主 token 只向固定 Host Service SID 增加 limited-query 与 token query/duplicate。保留其他 ACE、拒绝空/不可读 DACL并回读权限；失败不放松核验。它不授权工具、不增加生产 SeDebugPrivilege、不改变文件/服务/数据 ACL 或冻结协议；精确边界与测试见 prd/24 §4.1.1b。
 - AppContainer identity、ACL mutation、token readback、Job custody 和 cleanup 都必须绑定同一个 `WorkerJob`/`plan_digest`，按独立 sandbox lease journal 记录。进程创建时原子加入确定性命名的 kill-on-close Job Object，完成 AppContainer token/ACL/Job 回读前不得 resume；启动恢复只操作原命名 Job 和原 lease，ACL/profile/目录清理均须可幂等重试，任何身份、路径或恢复不确定都保持 blocked/Unknown。细节见 prd/24 §4.1.2。
  - 该代码实现只表示 adapter 组件已存在，不表示服务账户、安装 ACL、网络拒绝、重启回收、真实桌面会话或真实 IP10/IP11/IP24 通过。产品门仍以真实 Windows service identity、用户 session、helper peer 和正反访问证据为准。
 - owner 已选择 Windows 每 job 私有副本/overlay + Host 核验回写（prd/24 §4.1.3）：仅副本降低完整性，原 workspace 不授予 worker、不改变标签；baseline/最终计划/permit 精确绑定、原句柄 custody、冲突整批拒绝和 durable writeback intent/receipt 是承重条件。回写不明保留原副本并阻断恢复，不盲重试；不增加脑 EventKind。新增 Low label/文件 identity/按句柄删除/child-process restriction FFI 仍仅限上述两个文件。
 - POSIX 服务恢复采取 **选择 A：保持当前有限策略与不发布边界**。Linux/macOS 继续 `release_ready=false`，有限 systemd/launchd 模板和通用代码不能推出规范目标的原生支持；不实施 one-shot wrapper、无限 KeepAlive 或进程内第二个 supervisor。结果通道的实现不改变这一发布边界。
 
+- **受管输入与生产 PTY（2026-11-14 owner 已批准）**：`ExternalInput` 的 `ContentRef`/`SecretRef` 只能沿最终 `WorkerExecutionSpec` 携带，不能在 Host 侧改写为 Literal。`WorkerExecutionSpec.input_grants` 是独立 closed `WorkerInputGrantV1` 列表；它绑定 `installation/owner/job/action/plan/normalized-action/permit/authority/nonce/workspace/input-path/deadline`，Content 必须绑定不可变 ref、原始 digest 和有界分块读取，Secret 只能绑定 Host executor-local 的 opaque slot，`SecretRef` identifier 与明文不出现在 worker/journal/log/trace/artifact。读取、解析、撤销、过期和清理均在副作用前后重查；任何不明结果保留原 job Unknown，不换号重派。
+- **生产 PTY profile**：`sandbox:installed-pty-v1` 仅在已验证的 AgentExecution worker isolation、固定程序 allowlist、无继承环境、Low AppContainer/Job/ConPTY 进程树和受管输入 grant 全部成立时可用。Literal 输入只用于开发/机制测试；生产 stdin/environment 只接受 Content grant 或 Secret slot。网络、brain/Host journal/key 目录、任意 child/代理和桌面权限保持拒绝。程序、cwd、输入 grant digest、timeout 和 output budget 都属于原 plan digest；secret 回显、后代未收束、编码异常或退出不明均保持 Unknown。组件或 WSL/Docker/交叉编译证据不构成 IP10/IP11/IP24 通过。
+
 ### 29.10 交互桌面会话 helper
+
+安装后的有限文件 worker 使用与桌面 helper 分离的 `forme-file-worker` 镜像，两者仍属于同一个 execution crate 和同一受治理执行面。文件镜像只链接文件与协议所需模块，打包核对其 Windows PE 导入，禁止桌面/图形初始化依赖；实际服务身份下的 AppContainer 证据独立取得。历史 executord 文件入口、发布清单和原 job 回执保持可读，不以新镜像重派 Unknown。此为镜像装配修复，不改变既有 trait、DTO、五个 unsafe 边界或治理语义。
 
 交互桌面是执行能力的一个受限 placement，不是新的大脑、Agent、策略面或事实源。`forme-hostd` 是唯一 broker；helper 只是绑定到真实 OS 登录会话的执行单元。Web、浏览器、模型和 helper 都不能直接调用彼此的桌面 API。
 
@@ -740,14 +754,6 @@ owner 已批准有限的 `AbortBeforeSwitch` 恢复协议：只有存在原升�
 
 重放不执行 IO；同 key 异义拒绝、同义只查询。intent 后中断只能由 owner 对原决定再次明确认证核实，不能换 key 或自动完成。没有源基线的历史操作继续拒绝；不能用故障后采集的摘要自证未变化。产品 journal 新事实采用 schema 2，reader/updater 最低版本 2；历史 schema 1 字节及 hash 不改，旧 reader 拒绝新版本。实际本机 reader/updater 替换与 journal 迁移仍须精确签名修复方案，不能由本次实现/隔离测试授权推出。详见 prd/24 §4.10.5–6。
 
-#### 29.11.1 缺少升级前基线的历史安装独立审查
-
-没有 `ProductReleaseRecoveryBaseline` 的旧安装，**永远不能进入 29.11 的正常 `AbortBeforeSwitch` 路径**。兼容处理是独立的历史审查域，不回填一个声称发生在升级前的 baseline，也不把当前状态倒推成历史事实。审查证据必须显式标为 `Verified`、`Rejected` 或 `Unverifiable`，并绑定原 installation、owner、operation、command、release、原 journal 的 head/sequence/完整历史摘要、历史档案摘要、当前只读观察、数据/schema、worker、服务、配置、程序摘要，以及独立修复包和 reader/updater 兼容摘要。
-
-只有完整 `Verified` 证据才能形成 `LegacyReleaseRecoveryReviewRequest`；`Rejected`/`Unverifiable` 只能返回审查结果，不能产生 intent。产品 journal 以 schema 2 追加独立的 `LegacyRecoveryReviewIntent` 与 `LegacyRecoveryReviewCommitted`：一次 committed fact 原子保留原 operation 全部历史、将原 operation 置为 `Aborted`、将 review 置为 `Committed`，不改变 active release，不启动服务、不备份、不切换、不迁移数据、不产生脑事件。原 baseline 仍缺失，原升级不被解释为成功。
-
-同 key 同内容只查询；同 key 异内容、operation/id 冲突、owner/CAS/revision/evidence digest 任何漂移均拒绝。`LegacyReleaseRecoveryReviewVerification` 只允许 owner 绑定**原 review id**、原 request digest 和新的 CAS revision 重新核实未完成 intent；读取 view 不能自动提交，不能换 key、自动完成或重派。旧 journal 字节/hash 保留，旧 reader 遇到新事实 fail closed。Host 可以通过受保护的 evidence collector 暴露只读 evidence 和 opaque digest 绑定的 review/verify 路由。浏览器不能提交 evidence、status、路径、owner、服务状态或验证结果，collector 未配置或不能完整验证时只能返回 `Unverifiable` 并拒绝 Apply。实际本机 reader/updater 替换、journal 迁移、服务启停和程序切换另需独立批准。
-
 ### 29.12 首次认领旧脑与备份候选
 
 - 未认领 installation 的 bootstrap 只允许三类候选：`NewBrainTarget`、`ExistingBrain`、`VerifiedBackup`。候选发现由安装器 manifest、Host 配置和固定受保护布局派生；浏览器、模型或 Web setup session 不能提交路径、URL、owner、key、SQL 或“已验证”布尔值。
@@ -755,7 +761,18 @@ owner 已批准有限的 `AbortBeforeSwitch` 恢复协议：只有存在原升�
 - `BootstrapCandidateCatalogV2` 只返回 opaque candidate ref、候选类型、状态、verification epoch、candidate digest、Host 验证产生的 `owner_ref`、owner source/binding digest 和安全 issue ref；不返回绝对路径、原文、密钥、私钥或可利用的文件名。历史候选不能只返回 owner digest 而省略安全 owner ref。candidate digest 由 Host 对当前源观察、owner ref/binding 和其他固定字段重新计算，浏览器提交的 digest 仅是 expected value。
 - setup session 必须持久化候选 ref/kind/digest、verification epoch、owner source/ref 与 owner binding digest。选择和 claim 都要重新核对同一观察；任何 digest、schema、owner/store、安装身份或独占锁漂移都必须 conflict/recovery required，零账号、数据或 active binding 写入。
 - 候选接管使用 additive schema 2 DTO 和产品 claim journal v2；v1 DTO/reader 继续支持新脑旧路径，但不能选择历史候选。v2 reader 保留 v1 journal 字节/hash 作为前缀；首个 v2 fact 后旧 reader/writer 必须 fail closed。
-- 产品事实至少区分 `CandidateInventoryObserved`、`CandidateSelectedV2`、`ClaimDataPrepared`、`ClaimCommittedV2`、`ClaimActivatedV2` 与 `ClaimAbortedV2`。`ClaimDataPrepared` 是 Host 受信的准备结果，不是激活证明；`Committed` 不等于数据已切换。只有同一 Host product transaction 完成新目标校验、active data/config CAS、旧 authority fence 和 ack/post-switch probe，并以 receipt digest 与 active data binding digest 追加独立 activation 事实后才是 `Activated`。这些事实不属于脑 EventKind。
+- 产品事实至少区分 `CandidateInventoryObserved`、`CandidateSelectedV2`、`ClaimDataPrepared`、`ClaimCommittedV2`、`ClaimActivatedV2` 与 `ClaimAbortedV2`。`ClaimDataPrepared` 是 Host 受信的准备结果，不是激活证明；`Committed` 不等于数据已切换。只有同一 Host product transaction 完成新目标校验、active data/config CAS、旧 authority fence 和离线数据绑定确认，并以 receipt digest 与 active data binding digest 追加独立 activation 事实后才是 `Activated`。首次初始化的离线确认与模型配置后的真实 runtime ack 严格分开，见下文。这些事实不属于脑 EventKind。
 - `ExistingBrain`/`VerifiedBackup` 必须恢复到新的空目标并保留原件；数据准备后副作用不明、响应丢失或进程重启只能核实原 operation/receipt，不能换候选、换 OwnerId、重派 worker、删除目标或启动 Brain。已认领 installation 不得由 bootstrap 暗换 owner，后续接管必须走独立恢复流程。
 - 首次认领完成只表示协议事实和 active data binding 均可验证；真实 IP13/IP24 仍需正式安装包、原生权限、真实 key resolver、锁和浏览器联合证据。该协议不授权本机旧脑/备份迁移、服务启停、程序替换或旧 journal 修复。
+- 旧脑首次初始化的激活前置确认是 Host 在 revision 0 config/data CAS 后取得的 `BootstrapDataBindingConfirmationV2`，保持 configured=false；它不是运行中的 core ack。Web 只在预置信任根核验原 receipt/activation 的 `SignedBootstrapClaimActivationV2` 并匹配原暂存账号承诺后提交账号。配置模型后沿原有自动启动路径取得非零 revision 的真实 runtime ack，才可 BrainReady。字段、签名域和各中断点按[已批准的衔接协议](proposals/installed-bootstrap-data-activation-composition.md)；已激活原号重取不延长 setup 写权限或允许换账号。
 
+### 29.13 缺基线历史升级的独立审查
+
+owner 已批准[历史安装审查协议](proposals/installed-legacy-release-recovery-review.md)的细化、实现和隔离测试。正常恢复仍要求升级前基线，不接纳故障后补造。历史通道必须以原完整 journal、闭合历史档案、原 updater 代码审计、程序/配置/服务与 worker 连续性、独立签名的管理 reader 修复以及当前独占检查形成完整审查；缺项为 Unverifiable，确定冲突为 Rejected，只有完整 Verified 才可成为新 owner 决定的输入。签名与 owner 批准均不能代替缺失证据。
+
+历史裁决使用独立产品 DTO/domain/facts，最低 journal reader/updater 3，保留 v1/v2 原字节/hash 与正常恢复接口。单个 commit 原子形成原升级 Aborted、新历史决定 Committed，原 baseline 仍缺失。重放无 IO，同义只查，intent 后必须原号显式重新认证 verify；执行前重查和全局维护互斥保留。实际本机管理程序替换、旧 journal 接入、服务启停与新升级仍须独立精确方案；隔离实现不关闭 IP14–15/IP24。
+
+
+### 29.14 桌面授权独立签发
+
+owner 已批准的桌面授权增量落实于[桌面授权实施契约](installed-desktop-authority-contract.md)。Web 只能选择 Host 只读观察产生的 opaque 会话目录；Core 注册 exact pending，Host 独立持久 consent/grant 并在 worker admission 前消费。请求携带的 binding 不是签发事实。响应丢失、消费意图后的崩溃及 Started 后不明只核对原记录，不重新发起动作；既有脑审批/nonce 与桌面 consent/worker nonce 保持分域。

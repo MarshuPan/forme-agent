@@ -14,6 +14,21 @@ use crate::{
     SchemaDigest, SchemaVersion, WorkspaceRef,
 };
 
+mod computer;
+pub use computer::*;
+mod mcp_settings;
+pub use mcp_settings::*;
+mod plugin_settings;
+pub use plugin_settings::*;
+mod channel_settings;
+mod channel_sources;
+mod plugin_slots;
+mod plugin_sources;
+pub use channel_settings::*;
+pub use channel_sources::*;
+pub use plugin_slots::*;
+pub use plugin_sources::*;
+
 mod proxy;
 pub use proxy::*;
 
@@ -525,3 +540,8 @@ mod health;
 pub use health::*;
 mod settings_schema;
 pub use settings_schema::*;
+
+mod managed;
+pub use managed::*;
+mod settings_v3;
+pub use settings_v3::*;

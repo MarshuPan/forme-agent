@@ -10,6 +10,7 @@ use forme_execution::installed::{HostManagement, IsolatedExecutorHost, ProductHo
 use forme_protocol as p;
 #[path = "http_paths.rs"]
 mod paths;
+use paths::worker_id;
 use paths::{is_agent_path, is_configuration_path, is_configuration_status_path};
 
 const MAX_REQUEST: usize = 4 * 1024 * 1024;
@@ -200,10 +201,33 @@ fn route(
     domain: EndpointDomain,
 ) -> p::Result<(u16, Vec<u8>)> {
     if matches!(domain, EndpointDomain::Configuration) {
+        if let Some(result) =
+            super::legacy_recovery_routes::route(request, broker, worker, auth, now_ms())
+        {
+            return result.map(|body| (200, body));
+        }
         if let Some(result) = super::recovery_routes::route(request, broker, worker, auth, now_ms())
         {
             return result.map(|body| (200, body));
         }
+    }
+    if let Some(result) =
+        super::desktop_routes::route(request, broker, worker, auth, domain, now_ms())
+    {
+        return result.map(|body| (200, body));
+    }
+    if let Some(result) = super::channel_settings_routes::route(request, broker, auth, domain) {
+        return result.map(|body| (200, body));
+    }
+    if let Some(result) = super::plugin_settings_routes::route(request, broker, auth, domain) {
+        return result.map(|body| (200, body));
+    }
+    if let Some(result) = super::mcp_settings_routes::route(request, broker, auth, domain) {
+        return result.map(|body| (200, body));
+    }
+    if let Some(result) = super::mcp_program_routes::route(request, broker, auth, domain, now_ms())
+    {
+        return result.map(|body| (200, body));
     }
     if let Some(result) = worker_routes::route(request, worker, auth, now_ms()) {
         return result.map(|body| (200, body));
@@ -221,10 +245,23 @@ fn route(
             serde_json::to_vec(&broker.configuration_v2(auth)?)
                 .map_err(|_| p::Error("host configuration response failed".into()))?
         }
+        ("GET", "/v1/host/configuration/v3") if matches!(domain, EndpointDomain::Configuration) => {
+            serde_json::to_vec(&broker.configuration_view_v3(auth)?)
+                .map_err(|_| p::Error("host configuration response failed".into()))?
+        }
         ("POST", "/v1/host/configuration") if matches!(domain, EndpointDomain::Configuration) => {
             let value: serde_json::Value = serde_json::from_slice(&request.body)
                 .map_err(|_| p::Error("host configuration body is invalid".into()))?;
             if value
+                .get("schema_version")
+                .and_then(serde_json::Value::as_u64)
+                == Some(3)
+            {
+                let patch: p::ProductConfigPatchV3 = serde_json::from_value(value)
+                    .map_err(|_| p::Error("host settings v3 body is invalid".into()))?;
+                serde_json::to_vec(&broker.apply_configuration_v3(auth, patch)?)
+                    .map_err(|_| p::Error("host configuration response failed".into()))?
+            } else if value
                 .get("schema_version")
                 .and_then(serde_json::Value::as_u64)
                 == Some(u64::from(p::PRODUCT_SETTINGS_SCHEMA_VERSION.0))
@@ -409,15 +446,6 @@ mod tests {
     }
 }
 
-fn worker_id<'a>(path: &'a str, prefix: &str, suffix: &str) -> p::Result<&'a str> {
-    let value = path
-        .strip_prefix(prefix)
-        .and_then(|value| value.strip_suffix(suffix))
-        .filter(|value| !value.is_empty() && !value.contains('/'))
-        .ok_or_else(|| p::Error("worker route job id is invalid".into()))?;
-    p::validate_product_id(value).map_err(|_| p::Error("worker route job id is invalid".into()))?;
-    Ok(value)
-}
 pub(crate) struct Request {
     pub(super) method: String,
     pub(crate) path: String,

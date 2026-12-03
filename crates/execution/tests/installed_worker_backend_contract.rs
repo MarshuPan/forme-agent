@@ -23,6 +23,8 @@ enum FailureMode {
     SplitUtf8,
     InvalidUtf8,
     BinaryNonUtf8,
+    BinaryUtf8,
+    BinaryEmpty,
     ChunkDigest,
     ChunkManifest,
     ChunkOffset,
@@ -72,7 +74,10 @@ impl WorkerBrokerTransport for FakeTransport {
         }
         request.validate_at(now())?;
         let mut manifest = result_manifest(&request, payload(self.mode))?;
-        if self.mode == FailureMode::BinaryNonUtf8 {
+        if matches!(
+            self.mode,
+            FailureMode::BinaryNonUtf8 | FailureMode::BinaryUtf8 | FailureMode::BinaryEmpty
+        ) {
             manifest.encoding = p::WorkerResultEncoding::Binary;
             manifest.manifest_digest = manifest.expected_digest()?;
         }
@@ -234,7 +239,7 @@ impl FakeTransport {
 
 fn payload(mode: FailureMode) -> &'static [u8] {
     match mode {
-        FailureMode::Empty => b"",
+        FailureMode::Empty | FailureMode::BinaryEmpty => b"",
         FailureMode::SplitUtf8 => "跨块结果\n".as_bytes(),
         FailureMode::InvalidUtf8 | FailureMode::BinaryNonUtf8 => &[0xff, 0xfe],
         FailureMode::TooManyChunks => &[b'x'; 4097],
@@ -482,6 +487,35 @@ fn dispatch_error_becomes_unknown_and_never_creates_a_replacement_job() {
 }
 
 #[test]
+fn binary_manifests_cannot_become_text_output_or_a_completed_action() {
+    for mode in [
+        FailureMode::BinaryUtf8,
+        FailureMode::BinaryEmpty,
+        FailureMode::BinaryNonUtf8,
+    ] {
+        let (backend, transport) = backend(mode);
+        let plan = plan(&backend, &format!("worker-backend-encoding-{mode:?}"));
+        for _ in 0..2 {
+            let sink = EventSink::default();
+            let result = backend
+                .execute(plan.clone(), &sink, CancelToken::default())
+                .unwrap();
+            assert_eq!(result.status, ActionStatus::Unknown, "{mode:?}");
+            assert!(result.output.is_empty());
+            assert_unknown(&sink);
+        }
+        let state = transport.state.lock().unwrap();
+        let manifest = state.manifest.as_ref().unwrap();
+        manifest.validate().unwrap();
+        assert_eq!(manifest.encoding, p::WorkerResultEncoding::Binary);
+        assert_eq!(state.dispatches, 1);
+        assert_eq!(state.probes, 1);
+        assert_eq!(state.reads, 0);
+        assert!(state.cancelled_jobs.is_empty());
+    }
+}
+
+#[test]
 fn manifest_and_chunk_tampering_are_unknown() {
     for mode in [
         FailureMode::Manifest,
@@ -556,7 +590,7 @@ fn transport_delay_empty_results_and_split_utf8_preserve_the_plan() {
 }
 
 #[test]
-fn desktop_grant_is_forwarded_only_when_bound_to_the_exact_plan() {
+fn caller_supplied_desktop_binding_cannot_bypass_host_grant_acquisition() {
     let transport = Arc::new(FakeTransport::new(FailureMode::None));
     let backend = WorkerActionBackend::new(
         BackendKind::Computer,
@@ -568,39 +602,19 @@ fn desktop_grant_is_forwarded_only_when_bound_to_the_exact_plan() {
         p::DurationMs(10_000),
     )
     .unwrap();
-    let plan = computer_plan(&backend, "worker-backend-desktop-grant");
+    let plan = computer_plan(&backend, "worker-backend-self-issued");
     let binding = desktop_binding(&plan);
-    let mut bound = plan.clone().with_desktop_session(binding.clone()).unwrap();
-
-    let result = backend
-        .execute(bound.clone(), &EventSink::default(), CancelToken::default())
-        .unwrap();
-    assert_eq!(result.status, ActionStatus::Completed);
-    let state = transport.state.lock().unwrap();
-    assert_eq!(
-        state
-            .request
-            .as_ref()
-            .and_then(|request| request.execution.as_ref())
-            .and_then(|execution| execution.desktop_session.as_ref()),
-        Some(&binding)
-    );
-    drop(state);
-
-    let mut foreign = binding.clone();
-    foreign.plan_digest = p::PlanDigest(p::canonical_digest(&"foreign-plan").unwrap().0);
-    assert!(plan.clone().with_desktop_session(foreign).is_err());
-
-    bound
-        .desktop_session
-        .as_mut()
-        .expect("desktop grant is attached")
-        .plan_digest = p::PlanDigest(p::canonical_digest(&"tampered-plan").unwrap().0);
+    let bound = plan.with_desktop_session(binding).unwrap();
+    let sink = EventSink::default();
     assert!(backend
-        .execute(bound, &EventSink::default(), CancelToken::default())
+        .execute(bound, &sink, CancelToken::default())
         .is_err());
-    assert_eq!(transport.snapshot().0, 1);
+    assert!(sink.events().is_empty());
+    assert_eq!(transport.snapshot().0, 0);
 }
+
+#[path = "installed_worker_backend_contract/desktop.rs"]
+mod desktop;
 
 #[test]
 fn a_lost_dispatch_response_can_only_read_the_original_terminal_receipt() {
@@ -726,3 +740,6 @@ fn fragmented_or_late_results_stop_without_output_completion_or_redispatch() {
         assert_eq!(transport.state.lock().unwrap().reads, expected_reads);
     }
 }
+
+#[path = "installed_worker_backend_contract/mcp.rs"]
+mod mcp;

@@ -2,6 +2,104 @@
 use crate::*;
 
 impl ReactiveHarness {
+    pub(super) fn suspend_unknown_action(
+        &self,
+        run: &p::RunId,
+        handle: &Arc<RunHandle>,
+        record: &mut RunRecord,
+        action: p::ActionId,
+    ) -> p::Result<()> {
+        let pending = PendingKind::ToolInterrupt(action.clone());
+        let waiting = self.append_waiting(run, record, "unknown_action_outcome", &pending)?;
+        record.loop_ctx.suspend(pending.clone());
+        record.resume_state = Some(ResumeState {
+            schema_version: p::SchemaVersion(1),
+            run: run.clone(),
+            at: LoopState::Suspended(pending.clone()),
+            pending,
+            snapshot_ref: waiting,
+        });
+        record.recovered_unknown = Some(action);
+        handle.changed.notify_all();
+        Ok(())
+    }
+
+    pub(crate) fn require_manual_outcome_allowed(record: &RunRecord) -> p::Result<()> {
+        // Discovery success requires the original Host receipt and protected
+        // catalog. The public marker only denies here; it grants no authority.
+        if record.owner_discovery_bound
+            || (record.request.source == p::Source::OwnerControl
+                && record.request.input.0.starts_with("managed-mcp-discovery:"))
+        {
+            return Err(p::Error(
+                "managed discovery requires verification of the original worker job".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    pub(super) fn resume_unknown(
+        &self,
+        run: &p::RunId,
+        handle: &Arc<RunHandle>,
+        record: &mut RunRecord,
+        action: p::ActionId,
+        outcome: ResolvedOutcome,
+    ) -> p::Result<()> {
+        if record.recovered_unknown.as_ref() != Some(&action) {
+            return Err(p::Error("tool adjudication targets another action".into()));
+        }
+        Self::require_manual_outcome_allowed(record)?;
+        self.append(
+            run.clone(),
+            None,
+            internal_provenance(p::Source::Internal),
+            p::EventPayload::RunResumed(p::RunResumedPayload {
+                wait_reason: p::WaitReason("unknown_action_outcome".into()),
+                resume_ref: p::ResumeRef(format!("manual-outcome:{}", action.0)),
+            }),
+        )?;
+        let (payload, status, reason) = match outcome {
+            ResolvedOutcome::Completed(result_ref, _) => (
+                p::EventPayload::ActionCompleted(p::ActionCompletedPayload {
+                    intent_id: action,
+                    result_ref,
+                    receipt: None,
+                    remote_receipt: None,
+                }),
+                p::RunStatus::Complete,
+                StopReason::FinalOutput,
+            ),
+            ResolvedOutcome::Failed(failure_ref, _) => (
+                p::EventPayload::ActionFailed(p::ActionFailedPayload {
+                    intent_id: action,
+                    failure_ref,
+                    remote_lease: None,
+                }),
+                p::RunStatus::Failed,
+                StopReason::RetryExhausted,
+            ),
+            ResolvedOutcome::Cancelled(reason_ref) => (
+                p::EventPayload::ActionCancelled(p::ActionCancelledPayload {
+                    intent_id: action,
+                    reason: reason_ref,
+                }),
+                p::RunStatus::Aborted,
+                StopReason::UserCancel,
+            ),
+        };
+        self.append(
+            run.clone(),
+            None,
+            internal_provenance(p::Source::Internal),
+            payload,
+        )?;
+        record.loop_ctx.terminate(status, reason);
+        record.resume_state = None;
+        record.recovered_unknown = None;
+        self.finish_terminal(run, handle, record)
+    }
+
     pub fn recover_unknown_outcomes(&self) -> p::Result<Vec<p::RunId>> {
         let mut recovered = Vec::new();
         for run in self.store.run_ids()? {
@@ -68,6 +166,15 @@ impl ReactiveHarness {
                 recovered.push(run);
                 continue;
             }
+            // Discovery completion still needs verified catalog publication.
+            // Its public marker can only restrict generic recovery, never grant it.
+            if events.iter().any(|e| {
+                matches!(&e.payload, p::EventPayload::RunAccepted(v)
+                if v.source == p::Source::OwnerControl
+                    && v.input_ref.0.starts_with("managed-mcp-discovery:"))
+            }) {
+                continue;
+            }
             // Finish only a previously uncertain action, never an ordinary
             // completed tool whose loop still needed a model continuation.
             let adjudicated = events.iter().rev().find_map(|e| match &e.payload {
@@ -86,7 +193,7 @@ impl ReactiveHarness {
                     }
                     _ => (p::RunStatus::Aborted, StopReason::UserCancel),
                 };
-                let mut record = self.recovered_record(
+                let mut record = self.recovered_observation_record(
                     &run,
                     &events,
                     PendingKind::ToolInterrupt(
@@ -175,7 +282,7 @@ impl ReactiveHarness {
                 wait_reason: p::WaitReason("unknown_action_outcome".into()), resume_ref: p::ResumeRef(format!("resume:{}", snapshot.0)),
             }))?;
         }
-        let mut record = self.recovered_record(
+        let mut record = self.recovered_observation_record(
             run,
             events,
             PendingKind::ToolInterrupt(action.intent_id.clone()),
@@ -185,7 +292,7 @@ impl ReactiveHarness {
         self.insert_recovered(run, Arc::new(RunHandle::new(record)))
     }
 
-    fn insert_recovered(&self, run: &p::RunId, handle: Arc<RunHandle>) -> p::Result<()> {
+    pub(crate) fn insert_recovered(&self, run: &p::RunId, handle: Arc<RunHandle>) -> p::Result<()> {
         self.runs
             .lock()
             .map_err(|_| p::Error("recovery registry is unavailable".into()))?
@@ -216,19 +323,47 @@ impl ReactiveHarness {
             && b.workspace == self.config.workspace
             && b.policy_profile == self.config.policy_profile
             && b.model_profile == self.config.model_profile
-            && b.toolset_ref == self.config.toolset_ref
+            && events.first().is_some_and(|event| {
+                self.validate_tool_binding(&event.run_id, &b.toolset_ref)
+                    .is_ok()
+            })
             && b.composition_manifest == self.composition_manifest
             && matches!(b.effect_mode, None | Some(p::EffectMode::LiveGoverned))
             && b.evolution_snapshot.is_none()
             && b.federation_snapshot.is_none()
     }
 
-    fn recovered_record(
+    pub(crate) fn recovered_record(
         &self,
         run: &p::RunId,
         events: &[p::Event],
         pending: PendingKind,
         snapshot_ref: p::EventId,
+    ) -> p::Result<RunRecord> {
+        self.recovered_record_inner(run, events, pending, snapshot_ref, false)
+    }
+
+    fn recovered_observation_record(
+        &self,
+        run: &p::RunId,
+        events: &[p::Event],
+        pending: PendingKind,
+        snapshot_ref: p::EventId,
+    ) -> p::Result<RunRecord> {
+        let mut record = self.recovered_record_inner(run, events, pending, snapshot_ref, true)?;
+        // Unknown outcomes expose only observation/adjudication. They can never
+        // restart a model loop, including legacy runs without a tools original.
+        record.mode = RunMode::DirectAction;
+        Ok(record)
+    }
+
+    fn recovered_record_inner(
+        &self,
+        run: &p::RunId,
+        events: &[p::Event],
+        pending: PendingKind,
+        snapshot_ref: p::EventId,
+        inspection_only: bool,
     ) -> p::Result<RunRecord> {
         let accepted = events
             .iter()
@@ -255,7 +390,11 @@ impl ReactiveHarness {
             .unwrap_or_else(|| self.config.workspace.clone());
         let mut config = self.config.clone();
         config.workspace = workspace.clone();
-        let context = (self.context_factory)(&request, run, &config)?;
+        let context = if inspection_only {
+            default_context(&request, run, &config)?
+        } else {
+            (self.context_factory)(&request, run, &config)?
+        };
         let mut loop_ctx = forme_loop::RunCtx::new_with_input_provenance(
             accepted.session_ref.clone(),
             request.input.clone(),
@@ -306,6 +445,12 @@ impl ReactiveHarness {
             approval: InMemoryApprovalBroker::default(),
             mode: RunMode::Loop,
             direct_intent: None,
+            owner_discovery_bound: false,
+            tools: if inspection_only {
+                None
+            } else {
+                self.run_tool_snapshot(run)?
+            },
             bound_envelope: None,
             effect_mode: bound.and_then(|b| b.effect_mode),
             evolution_snapshot: bound.and_then(|b| b.evolution_snapshot.clone()),
