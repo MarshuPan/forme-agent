@@ -4,20 +4,11 @@
 
 ## 1. 当前设备预检与安装路径选择
 
-每个候选先在当前设备执行只读预检，将结果写入本次闭合回执所在目录的 `current-device-preflight.json`。记录候选源码提交、包摘要、现有安装与 active release、四项服务的注册 image 和状态、监听端口、Product URL、固定根及当前权限。受保护字段无法读取时记为 `UNVERIFIABLE`。例如，候选 `c85e194e` 的本机记录位于 `target/product-closure-final-c85e194-release/current-device-preflight.json`。
+每个候选先在当前设备执行只读预检，将结果写入本轮验收目录的 `current-device-preflight.json`。记录候选源码提交、可核对的包摘要、四项服务的注册 image 和状态、监听端口、Product URL、固定根及当前权限。已有安装的活动版本和待处理操作由受保护 Host 核实。受保护字段无法读取时记为 `UNVERIFIABLE`。
 
 本机预检是所有原生验收的唯一环境绑定。当前设备已有固定根或服务时，验收必须记录 installation id、active release、服务 image、数据根和待处理 operation，再进入受管升级或恢复流程。首装前置不满足时，预检只产生阻断证据，不能把旧安装或开发服务计为新候选通过。
 
-功能更新后，从统一打包入口生成候选。以下 PowerShell 命令接收该次打包输出的 `pipeline-receipt.json`，将闭合回执与设备预检保存到同一新目录。在仓库根目录执行。
-
-```powershell
-$candidate = Read-Host '本次打包的 pipeline-receipt.json 路径'
-$runDir = Join-Path 'target/product-closure-current' ([guid]::NewGuid().ToString('N'))
-py -3 tools/product_closure.py --candidate $candidate --out $runDir
-if ($LASTEXITCODE -ne 0) { throw '闭合回执生成失败，检查本次日志。' }
-$preflight = Join-Path $runDir 'current-device-preflight.json'
-pwsh -NoProfile -NonInteractive -File tools/current-device-preflight.ps1 -Candidate $candidate -Out $preflight
-```
+从统一打包入口生成候选，或复用本次 CI 构建的完整产物目录。将该次构建的 `pipeline-receipt.json` 传给本机预检。打包、预检和最终汇总共用同一候选，命令见[当前设备产品验收规约](../runbooks/current-device-product-acceptance.md)。
 
 脚本只写 `-Out` 指定的证据目录。它不调用安装器、不停止或启动 SCM、不修改固定根或产品数据，也不读取口令、cookie、bootstrap proof、Provider key 或脑数据正文。受保护的 manifest、active release 和 ACL 在非管理员会话下必须保留 `UNVERIFIABLE`，不能用服务名、HTTP 200 或旧 receipt 推断安装后通过。
 

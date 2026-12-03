@@ -1,84 +1,97 @@
 # 当前设备产品验收规约
 
-状态：Windows 首发产品的执行规约。验收设备固定为当前 Windows 11 x86_64 设备，设备数量为一个。功能更新后的候选、设备预检、安装或受管升级、服务观察、浏览器回归和 L3 回执沿同一设备与 installation id 记录。
+本阶段在当前 Windows 11 x86_64 设备安装和验证 ForMe。每次功能更新使用同一份候选完成预检、服务观察、浏览器回归和安装后取证。CI 可以构建或签名候选。签名输入由仓库外的本机 profile 或 CI secrets 提供。
 
-## 1. 适用范围
+## 1. 生成候选
 
-本规约覆盖 P1–P4 的 Windows 安装后验收和 IP01–IP24 联合回归。内核 S1–S99、C1–C24、M5 和产品闭合 P0 仍按各自回执执行。
-
-CI runner 负责构建、签名和上传候选工件。它的标签不改变安装后验收设备。正式签名 profile 可以来自仓库外的本机 JSON，或来自 CI secrets。私钥、证书密码、Provider key 和 Owner 凭据保留在受保护的本机或 CI secret store 中，验收回执只保存来源类型、key id、证书指纹和摘要。
-
-## 2. 每次功能更新的执行链
-
-### 2.1 生成候选
-
-在仓库根目录执行资源检查和统一打包入口：
+在仓库根目录运行。日常功能更新只需一条命令，入口会先检查构建空间并复用已有工具链。
 
 ```powershell
-py -3 tools/build_resources.py check
 py -3 packaging/package_windows.py
 ```
 
-需要正式签名候选时，使用仓库外的 release profile：
+正式安装验收使用签名候选。在干净工作树中执行下列命令，将配置路径和版本号换成本次发布的值。`--result-file` 保存本次构建的回执路径，可在同一 PowerShell 会话直接用于预检。已有 CI 或本机候选时可以跳到第 2 节。
 
 ```powershell
-py -3 packaging/package_windows.py `
-  --release-config C:\secure\forme-release.json `
-  --version 1.2.3
+$runDir = Join-Path (Get-Location).Path ('target/product-closure-current/' + [guid]::NewGuid().ToString('N'))
+$packageResult = Join-Path $runDir 'package-result.json'
+py -3 packaging/package_windows.py --release-config C:\secure\forme-release.json --version 1.2.3 --result-file $packageResult
+if ($LASTEXITCODE -ne 0) { throw '打包失败，查看本次 pipeline 日志。' }
+$receiptRef = (Get-Content -LiteralPath $packageResult -Raw | ConvertFrom-Json).pipeline_receipt
+$candidate = (Resolve-Path -LiteralPath $receiptRef -ErrorAction Stop).Path
 ```
 
-保存本次输出的 `pipeline-receipt.json` 绝对路径。候选的 source commit、release digest、target、签名状态和安装器 SHA-256 以该回执为准。
+## 2. 在当前设备预检
 
-### 2.2 当前设备预检
-
-预检只读采集当前设备和已有安装状态：
+如已执行第 1 节的签名打包，直接运行下方的预检命令。复用已有候选时，将完整产物目录放在本机，然后执行以下两行选择回执并创建本轮路径。
 
 ```powershell
-$candidate = 'C:\code\forme\target\product-bundles\<attempt>\pipeline-receipt.json'
-$runDir = 'C:\code\forme\target\product-closure-current'
-New-Item -ItemType Directory -Force $runDir | Out-Null
-pwsh -NoProfile -NonInteractive -File tools/current-device-preflight.ps1 `
-  -Candidate $candidate `
-  -Out (Join-Path $runDir 'current-device-preflight.json')
+$candidate = (Resolve-Path -LiteralPath (Read-Host '本次 pipeline-receipt.json 路径') -ErrorAction Stop).Path
+$runDir = Join-Path (Get-Location).Path ('target/product-closure-current/' + [guid]::NewGuid().ToString('N'))
 ```
 
-预检回执至少包含 OS/CPU、candidate source and digest、installation id、active release、固定根可见性、四项 SCM 服务的 image/状态、Product URL、监听端口和当前权限。受保护字段无法读取时保存 `UNVERIFIABLE`，不从服务名、HTTP 200 或旧回执推断。
+在当前设备运行只读预检。每次复测使用新的输出路径，保留上一次结果。
 
-### 2.3 选择安装路径
+```powershell
+$preflight = Join-Path $runDir 'current-device-preflight.json'
+pwsh -NoProfile -NonInteractive -File tools/current-device-preflight.ps1 -Candidate $candidate -Out $preflight
+if ($LASTEXITCODE -ne 0) { throw '设备预检失败，查看本次错误后重新采集。' }
+(Get-Content -LiteralPath $preflight -Raw | ConvertFrom-Json).first_install_precondition
+```
 
-| 预检结果 | 执行路径 | 必须保存的证据 |
-| --- | --- | --- |
-| 固定根为空且四项服务未注册 | 首装 | 安装器 receipt、服务注册/账户/ACL、Product URL、未配置状态 |
-| 固定根或服务已存在 | 受管升级或恢复 | active release、pending operation、candidate digest、operation receipt、回退引用 |
-| 受保护字段或 active operation 无法核实 | 维护核实 | 原 operation 查询、失败分类、现场摘要、后续操作状态 |
+根据 `first_install_precondition` 选择后续步骤。
 
-已有安装实例沿 Host/updater 的 lifecycle 处理。候选安装器不接管非空固定根，服务停止、文件替换、卸载、数据迁移和恢复都绑定具体 operation、candidate digest、installation id 和回退证据。
+| 预检值 | 当前设备上的处理 |
+| --- | --- |
+| `READY` | 两个固定根均为 `MISSING` 或 `EMPTY_ACL_VERIFIED`，四项 SCM 服务均未注册，loopback 端口 18765 可用，当前会话已提权。通过管理员安装器执行首装并采集安装后证据。 |
+| `BLOCKED_EXISTING_FIXED_INSTALLATION` | 发现非空根、异常占位文件或已注册服务。先通过受保护 Host 核对 installation id、active release、服务 image 和原 operation。确认是现有实例后使用 Host/updater 的升级或恢复流程。 |
+| `BLOCKED_PRODUCT_PORT_UNAVAILABLE` | 记录端口占用情况。端口恢复可用后生成新预检。 |
+| `BLOCKED_ADMIN_REQUIRED` | 在管理员/UAC 会话中重新运行本节预检。 |
+| `UNVERIFIABLE` | 从 `fixed_roots`、`services`、`installer_port_available` 定位未读出的前置条件，核实后生成新预检。 |
+
+预检以 `source_commit` 和 `pipeline_receipt_sha256` 绑定候选。内容签名回执提供 `candidate_release_digest`。只有包含 Authenticode 安装器的候选才会得到 `installer_sha256`，脚本重算该文件摘要并与签名回执核对。未签名 fast 安装器的摘要见对应 `native/native-build-receipt.json`。预检的 `authenticode_status` 摘自已有签名回执，`formal_signing_acceptance` 固定为 `NOT_ASSESSED`。
+
+`installation_manifest` 在可读取时报告 `installation_id` 和清单中的可选 `active_release`。`active_release_host_evidence` 和 `pending_operation` 在只读预检中均为 `UNVERIFIABLE`，已有安装的实际活动版本和待处理操作由受保护 Host 单独核实。发生中断时沿原 operation 查询并保存回退证据。[原生验收计划](../acceptance/installed-product-windows-native-acceptance-plan.md)
 
 ## 3. 安装后验收顺序
 
-在当前设备的管理员/UAC 会话中按以下顺序推进，并将每一步的命令、开始/结束时间、脱敏结果和证据摘要写入同一闭合目录：
+在当前设备运行正式产品入口，OS 安装和服务管理步骤使用管理员/UAC 会话。逐项保存操作、实际结果、独立观察与反向断言。[IP01–IP24 场景矩阵](../requirements/18-installed-product-verification-strategy.md)
 
-1. IP01–IP04。核对签名、包完整性、服务账户、Service SID、ACL、唯一 Product URL、未配置可达和错误包拒绝。
-2. IP05–IP09。完成本机证明、Owner 认领、登录恢复、配置 acknowledgement、Brain 状态、真实 Provider profile 和本地/LAN 边界。
-3. IP10–IP13。核对 worker/helper 分权、数据密钥、备份、旧脑候选和显式 claim。逐 job 的权限、文件、网络和会话证据来自真实安装后服务。
-4. IP14–IP16。按签名→预检→排空→备份→切换→健康→恢复执行升级、回滚、恢复和卸载。中断或副作用不明时保留原 operation 与 Unknown。
-5. IP17–IP23。用真实登录浏览器验证对话、断线续接、附件、审批、后台任务、项目、收件箱、认知、设置和浏览器安全。
-6. IP24。复跑完整产品链，并把当前 source commit、release digest、installation id、Owner、真实 provider profile、事件序列、stream watermark、OS 服务观察和反向断言写入 L3 receipt。
+1. IP01–IP04 核对签名、包完整性、服务身份、唯一 Product URL、冷启动和崩溃恢复。已装 Rust/Node 的本机不能证明 IP01 的无工具链安装子项。已有实例不能证明 IP04 的清洁未配置首装子项。这些未执行子项记为 `NOT_RUN`，继续当前实例上适用的场景。
+2. IP05–IP09 在未认领安装上验证首次认领。已认领实例使用原 Owner 登录，核对身份、配置 revision、acknowledgement 和真实 Provider。IP09 的跨设备登录由同一局域网的另一台客户端（如手机浏览器）访问本机，对端只需浏览器。仅在同机访问时，跨设备子项记为 `NOT_RUN`。
+3. IP10–IP13 通过已安装服务核对 worker/helper 身份和权限、数据密钥、备份、旧脑候选和接管记录。
+4. IP14–IP15 执行受管升级、兼容回滚和恢复，核对候选摘要、备份、实际服务 image 和健康探测。所有后续证据注明实际生效的 release。
+5. IP17–IP23 用已登录浏览器验证对话、断线续接、审批、项目、收件箱、认知、设置和安全边界。
+6. IP24 在同一安装实例按场景矩阵验证完整产品链。依赖已安装服务的场景结束后执行 IP16 卸载，核实服务移除、脑数据和备份保留情况，再汇总本轮结果。
 
 每项结果使用 `PASS`、`FAIL`、`UNVERIFIABLE`、`NOT_RUN` 或 `NOT_APPLICABLE`。组件测试、开发服务、旧回执、跨编译和截图只能作为对应的中间证据。
 
 ## 4. 闭合回执
 
-候选、当前设备预检、M5/current-tree、core receipt 和安装后 L3 receipt 使用同一闭合目录汇总：
+安装后完整回执使用 `artifact_type=forme-installed-product-l3`、`schema_version=1`，顶层记录 `source_commit`、`release_id`、`release_digest`、`installation_id`、`owner_id`、`provider_profile`、`installation_binding`、`stages` 和 `receipt_digest`。每个通过阶段含 `status=PASS`、`evidence_level=L3`、对应的完整 `ip_ids` 和独立证据文件。`installation_binding.binding_digest`、阶段绑定和 `evidence_files` 的字段见[发布流水线](release-pipeline.md)。
+
+在同一 PowerShell 会话运行下列命令。使用与签名候选同一干净提交生成的 core 审计目录，输入生成时记录的完整提交号。正式候选会从自身的 `m5-current/` 加载同次 M5 工件。阶段证据未齐时可以省略 `--installed-evidence` 参数及其路径，先查看阻断原因。
 
 ```powershell
-py -3 tools/product_closure.py `
-  --candidate $candidate `
-  --installed-evidence C:\path\to\forme-installed-product-l3.json `
-  --out $runDir
+$coreDir = (Resolve-Path -LiteralPath (Read-Host '本次 core release audit 目录') -ErrorAction Stop).Path
+$coreCommit = Read-Host '生成该 core 审计时记录的完整 Git 提交号'
+$closureDir = Join-Path $runDir 'closure'
+$arguments = @(
+  '--candidate', $candidate,
+  '--core-receipt', $coreDir,
+  '--core-source-commit', $coreCommit,
+  '--out', $closureDir
+)
+$l3Input = Read-Host '安装后 L3 回执路径（尚未完成时直接回车）'
+if ($l3Input) {
+  $l3 = (Resolve-Path -LiteralPath $l3Input -ErrorAction Stop).Path
+  $arguments += @('--installed-evidence', $l3)
+}
+py -3 tools/product_closure.py @arguments
+if ($LASTEXITCODE -ne 0) { throw '汇总失败，查看本次命令输出。' }
 ```
 
-闭合工具要求安装后回执绑定一个已判定 `PASS` 的正式候选，并按 source commit、release id、release digest、installation id 和 IP 集合验证回执。回执的 `installation_binding` 必须包含 schema version、installation id、release id、release digest、source commit 和可重算的 binding digest。每个 IP 行还要提供独立 `evidence_file`，其中包含相对 receipt 目录的 path、bytes、sha256 和 ip_id。验证器会拒绝缺失、链接、目录、越界路径或摘要不一致的文件。缺少安装后真实证据时，P1–P3 保持 `BLOCKED`，P4 保持 `NOT_RUN`。设备策略本身不提升阶段状态。
+打开工具打印的 `product-closure-receipt.json`，在 `stages.P0` 至 `stages.P4` 读取各阶段的 `status`，在顶层 `next_required_inputs` 查看尚缺的输入。卸载前可以先采集依赖服务在线的证据，待 IP16 等前序必测项齐备后再依次判定 P2、P3 和 P4。任一必测子项尚未执行时，该 IP 保留未完成状态。
 
 ## 5. 现场保护
 

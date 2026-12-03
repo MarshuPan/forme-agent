@@ -78,17 +78,7 @@ node tools/release-pipeline.mjs `
 
 ### 当前设备验收绑定
 
-Windows 安装后的产品验收固定绑定当前 Windows 11 x86_64 设备。预检、候选打包、经批准的首装或升级、SCM/进程探测、Product URL、浏览器工作台和 L3 回执沿同一设备链路执行，设备数量为一个。验收流程不要求另行提供验证机名称，也不把 CI 构建 runner 当作安装验收设备。
-
-功能更新后的执行顺序如下：
-
-1. 在当前设备运行 `py -3 tools/build_resources.py check`。
-2. 运行 `py -3 packaging/package_windows.py` 生成 fast candidate，或使用仓库外 `--release-config` 生成 release candidate。
-3. 将同一 `pipeline-receipt.json` 交给 `tools/current-device-preflight.ps1`，把 `current-device-preflight.json` 写入本次闭合目录。
-4. 按预检中的 fixed root、active release 和 SCM 状态选择首装、升级或恢复，并将 operation、candidate digest 和回退证据绑定在同一安装实例上。
-5. 在当前设备完成安装后 IP01–IP24 场景和反向断言，再把脱敏 L3 receipt 传给 `tools/product_closure.py`。
-
-当前设备已有固定目录或服务时，首装入口保持停止状态，后续操作使用受管 Host/updater 的升级或恢复事务。签名材料来自仓库外本机配置或 CI secrets。Actions 的 `FORME_WINDOWS_RELEASE_RUNNER` 只控制 CI 构建位置，不改变当前设备验收绑定。
+当前 Windows 11 x86_64 设备承载产品服务和安装后验收。将本次候选的 `pipeline-receipt.json` 用于设备预检，按结果走首装或核实现有实例的升级、恢复流程。使用 CI 签名时，`FORME_WINDOWS_RELEASE_RUNNER` 只选择构建位置。逐次输出目录、设备预检命令及携带 core/M5/L3 证据的最终汇总步骤见[当前设备产品验收规约](current-device-product-acceptance.md)。
 
 ## 产品闭合汇总
 
@@ -120,7 +110,7 @@ py -3 tools/product_closure.py `
 
 省略 `--candidate` 且不执行 `--package` 时，入口会读取 `target/product-bundles/` 中最近的候选并检查源码绑定。候选属于旧 commit 时会明确标为 `BLOCKED`，不会被当作当前产品包。
 
-当前树的 core receipt 只有在独立 verifier 通过且显式提供同一源码 commit 时才会计入 P0：
+当前树的 core receipt 只有在独立 verifier 通过、显式提供同一完整源码 commit，并由闭合工具重新生成当前审计且逐项 compare 通过后才会计入 P0。闭合工具会把本次重新生成的审计写入当前 attempt 的 `core-current/`，并在最终写回执前复查 HEAD 和 clean tree：
 
 ```powershell
 py -3 tools/product_closure.py `

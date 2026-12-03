@@ -41,7 +41,7 @@
 
 按 **安装与运行底板（prd/24）→ 初始化/认证/接入（prd/25）→ Web 工作台（prd/26）→ IP24 联合验收** 推进。交互契约先联调，不能独立建三套配置、owner 或任务状态。
 
-Windows 首发验收固定使用当前 Windows 11 x86_64 设备。候选打包、只读设备预检、经批准的首装或升级、SCM/进程观察、浏览器工作台和 L3 回执均绑定同一设备与同一 installation id。设备预检由 `tools/current-device-preflight.ps1` 生成，并与候选 `pipeline-receipt.json` 放入同一闭合目录。已有固定根或服务时按受管升级/恢复路径继续，清洁根且服务未注册时按首装路径继续。
+Windows 首发固定在当前 Windows 11 x86_64 设备安装和验收。每次打包后，用候选回执生成新的 `current-device-preflight.json`。预检列出候选回执路径和摘要，按 `first_install_precondition` 决定首装或核实现有实例。IP09 的跨设备子项使用同一局域网内的浏览器客户端访问这台主机。首装、认领、跨设备登录等未执行的子项分别记录为 `NOT_RUN`。[当前设备产品验收规约](../runbooks/current-device-product-acceptance.md)
 
 CI runner 仅承担构建、签名和发布工件上传。`FORME_WINDOWS_RELEASE_RUNNER` 只选择 CI 执行标签，不构成产品验收设备要求。正式签名输入继续从仓库外的本机 release profile 或 CI secrets 读取，验收报告只记录脱敏来源和摘要。
 
