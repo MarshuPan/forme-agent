@@ -24,7 +24,9 @@ does not read release secrets, install the package, or register services.
 The Windows workflow builds an unsigned installer for each push to `main`.
 Manual runs select either profile. Pushing a version tag such as `v0.1.0`
 selects the formal release path. See the [release runbook](../docs/runbooks/release-pipeline.md)
-for the compiler, trust configuration and runner setup.
+for the compiler, trust configuration and runner setup. The current-device
+installation and IP acceptance sequence is in the [current-device product
+acceptance runbook](../docs/runbooks/current-device-product-acceptance.md).
 
 Inspect the exact steps without creating an output directory. Fast runs use
 `build-web.mjs --check` by default, and `--refresh-web` is an explicit request
@@ -64,6 +66,37 @@ node tools/release-pipeline.mjs --profile release `
 The resulting `release_artifact_ready` field means that the signed artifact
 chain completed. Native installation and IP01–IP24 acceptance remain separate
 evidence and are always recorded as unperformed by this workflow.
+
+## Windows acceptance device
+
+Windows installation and post-install IP acceptance use the current Windows 11
+x86_64 device as the single device binding. The same device may run the
+read-only preflight, build the candidate, perform the approved install or
+upgrade, observe SCM and Product URL health, and capture the L3 receipt. A
+separate validation-machine name is not an input to this workflow.
+
+Run the device preflight after producing the candidate and before any approved
+installation operation:
+
+```powershell
+$candidate = 'C:\code\forme\target\product-bundles\<attempt>\pipeline-receipt.json'
+$runDir = 'C:\code\forme\target\product-closure-current'
+pwsh -NoProfile -NonInteractive -File tools/current-device-preflight.ps1 `
+  -Candidate $candidate `
+  -Out (Join-Path $runDir 'current-device-preflight.json')
+```
+
+The preflight records the current installation binding, active release, fixed
+service images, ports and protected-root visibility. An existing fixed root or
+registered service selects the managed upgrade or recovery path. A clean root
+and unregistered services select the first-install path. Both paths keep the
+candidate digest and device preflight in the same closure directory.
+
+The Actions runner and the optional `FORME_WINDOWS_RELEASE_RUNNER` variable
+only identify where CI builds and signs an artifact. They do not select an
+installation acceptance device. Formal signing inputs remain repository-external
+local files or CI secrets, and private key contents stay outside receipts,
+logs and bundles.
 
 For a local formal run, keep all signing inputs outside the checkout and bind
 them through one JSON file:

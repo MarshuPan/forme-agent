@@ -149,3 +149,9 @@ Windows 原生验收使用当前 Windows 11 x86_64 设备。[原生验收计划]
 当前源码 A、B、C 波逐名证据已重新采集并通过独立校验，D runtime-only 也通过。当前 D 产品工件由本机缺少 `FORME_MODEL_*` 配置的 live runner 重新生成，分类为 `Unavailable/Unverifiable`，不计为 C24 通过。四波 manifest 和汇总清单已按当前源码重建，`tools/core_brain_evidence.py --verify` 返回 `Unverifiable`，原因仅为 D/C24 缺少真实 Provider 证据。
 
 当前设备仍按既有预检结果处理。旧固定根和服务没有被覆盖，服务停止、安装、卸载、迁移和 Provider 配置均未执行。正式签名信任、Owner 认领、BrainReady、真实 Provider、历史档案 reader 及 IP01–IP24 L3 证据仍是产品闭合阻断项。新的 Windows candidate、M5 current-tree receipt 和 core audit 只在生成后写入对应 `target` attempt，并以其自身 source commit 和 digest 为准。
+
+## 2026-12-03 当前设备验收决策
+
+本轮将 Windows 安装后验收设备固定为当前 Windows 11 x86_64 设备，设备数量为一个。后续预检、打包、首装或受管升级、SCM/浏览器回归和 L3 回执都沿同一设备绑定执行，验收流程不再要求单独的验证机名称。CI runner 只负责构建和签名工件，`FORME_WINDOWS_RELEASE_RUNNER` 不改变安装后验收绑定。
+
+本决策只调整执行环境记录，不提升 P0–P4 或 IP01–IP24 状态。正式签名材料仍从仓库外本机 profile 或 CI secrets 读取，已有安装实例继续通过 `current-device-preflight.json` 选择首装、升级或恢复路径。具体命令和证据顺序见[当前设备产品验收规约](../runbooks/current-device-product-acceptance.md)。
