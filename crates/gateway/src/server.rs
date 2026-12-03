@@ -1,5 +1,7 @@
+mod channels;
 mod maintenance_admission;
 mod managed_config;
+mod managed_discovery;
 mod release_admission;
 mod release_health;
 mod runtime;
@@ -12,6 +14,7 @@ use observability::*;
 mod artifacts;
 mod data;
 mod data_workbench;
+mod tool_artifacts;
 use data::*;
 mod project_controls;
 mod projects;
@@ -94,6 +97,7 @@ pub struct GatewayServerConfig {
     web_session_fence_path: Option<PathBuf>,
     token: LocalBearerSecret,
     token_path: Option<PathBuf>,
+    channel_ingress: Option<p::ProductChannelIngress>,
 }
 
 impl fmt::Debug for GatewayServerConfig {
@@ -164,6 +168,7 @@ impl GatewayServerConfig {
             web_session_fence_path: bridge.fence_path,
             token,
             token_path,
+            channel_ingress: None,
         };
         config.validate()?;
         Ok(config)
@@ -226,6 +231,11 @@ fn router(state: Arc<HttpState>, config: &GatewayServerConfig) -> Router {
         .route("/v1/data/lifecycle", post(data_lifecycle))
         .merge(data_workbench::routes())
         .merge(project_controls::routes())
+        .merge(managed_discovery::routes())
+        .route(
+            "/v1/channels/{channel}/messages",
+            post(channels::receive).layer(DefaultBodyLimit::max(20 * 1024)),
+        )
         .route(
             "/v1/brain/projects",
             get(project_ledger).post(project_command),
@@ -240,6 +250,7 @@ fn router(state: Arc<HttpState>, config: &GatewayServerConfig) -> Router {
         .route("/v1/brain/learning/answer", post(answer_learning))
         .route("/v1/brain/learning/resolve", post(resolve_learning))
         .merge(artifacts::routes())
+        .merge(tool_artifacts::routes())
         .route("/v1/profile", get(control_profile))
         .route("/v1/workbench/runs", post(submit_workbench_run))
         .route("/v1/runs", get(list_runs).post(submit_run))
@@ -305,6 +316,7 @@ struct HttpState {
     web_bridge: WebBridgeState,
     release_health: Option<release_health::ReleaseHealth>,
     configuration_revision: Option<u64>,
+    channel_ingress: Option<p::ProductChannelIngress>,
 }
 
 struct RateWindow {

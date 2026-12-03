@@ -8,8 +8,8 @@ use runtime_inputs::{
     reject_path, validate_native_target,
 };
 pub(crate) use runtime_inputs::{
-    load_bootstrap_authority, load_or_create_token, load_worker_host, required, required_path,
-    target_from_environment, token_path, WorkerHostContext,
+    load_bootstrap_authority, load_desktop_authority, load_or_create_token, load_worker_host,
+    required, required_path, target_from_environment, token_path, WorkerHostContext,
 };
 
 use std::io::Read;
@@ -221,7 +221,9 @@ pub(crate) struct HostRuntimeConfig {
     pub worker_config_path: Option<PathBuf>,
     pub product_config_template_path: Option<PathBuf>,
     pub installed_file: Option<InstalledFileProvisioning>,
+    pub installed_desktop: Option<forme_execution::installed::InstalledDesktopProvisioning>,
     pub release_stager: Option<std::sync::Arc<ReleaseStager>>,
+    pub legacy_review_trust: Option<ReleaseStagingConfig>,
     pub restore_worker: Option<std::sync::Arc<forme_execution::installed::InstalledRestoreWorker>>,
     pub release_updater:
         Option<std::sync::Arc<forme_execution::installed::InstalledReleaseUpdater>>,
@@ -238,6 +240,10 @@ pub(crate) struct HostRuntimeConfig {
 
 pub(crate) enum Launch {
     RecoveryCapabilities,
+    InspectLegacyRepairSource {
+        installation: PathBuf,
+        operation: String,
+    },
     Development {
         process_workers: bool,
     },
@@ -259,6 +265,23 @@ pub(crate) fn launch_from_args(
     let args: Vec<_> = args.into_iter().collect();
     match args.as_slice() {
         [flag] if flag == "--release-recovery-capabilities" => Ok(Launch::RecoveryCapabilities),
+        [inspect, installation_flag, path, operation_flag, operation]
+            if inspect == "--inspect-legacy-repair-source"
+                && installation_flag == "--installation"
+                && operation_flag == "--operation" =>
+        {
+            let installation = PathBuf::from(path);
+            reject_path(&installation)?;
+            let operation = operation
+                .to_str()
+                .ok_or_else(|| p::Error("inspection operation is invalid".into()))?
+                .to_owned();
+            p::validate_product_id(&operation)?;
+            Ok(Launch::InspectLegacyRepairSource {
+                installation,
+                operation,
+            })
+        }
         [] => Ok(Launch::Development {
             process_workers: false,
         }),
@@ -373,9 +396,11 @@ pub(super) fn from_environment(development_workers: bool) -> p::Result<HostRunti
         worker_config_path: std::env::var_os("FORME_WORKER_CONFIG_PATH").map(PathBuf::from),
         product_config_template_path: None,
         installed_file: None,
+        installed_desktop: None,
         release_stager: None,
         restore_worker: None,
         release_updater: None,
+        legacy_review_trust: None,
         host_bind,
         agent_execution_bind,
         configuration_bind,
@@ -407,10 +432,14 @@ pub(super) fn from_managed_config(path: &Path) -> p::Result<HostRuntimeConfig> {
         }
     )));
     // Validate all trust/layout inputs before opening credentials or any journal.
-    let release_stager = config
+    let legacy_review_trust = config
         .release_staging_config_path
         .as_deref()
-        .map(|path| ReleaseStager::open(manifest.clone(), ReleaseStagingConfig::load(path)?))
+        .map(ReleaseStagingConfig::load)
+        .transpose()?;
+    let release_stager = legacy_review_trust
+        .clone()
+        .map(|trust| ReleaseStager::open(manifest.clone(), trust))
         .transpose()?
         .map(std::sync::Arc::new);
     let release_updater = release_stager
@@ -472,6 +501,25 @@ pub(super) fn from_managed_config(path: &Path) -> p::Result<HostRuntimeConfig> {
         .flatten();
     #[cfg(not(windows))]
     let installed_file = None;
+    #[cfg(windows)]
+    let installed_desktop =
+        if installed_file.is_some() {
+            let worker =
+                WorkerRuntimeConfig::load(config.worker_config_path.as_deref().ok_or_else(
+                    || p::Error("desktop worker configuration is unavailable".into()),
+                )?)?;
+            Some(
+                forme_execution::installed::InstalledDesktopProvisioning::derive(
+                    &manifest,
+                    &worker,
+                    &config.agent_execution_credential_path,
+                )?,
+            )
+        } else {
+            None
+        };
+    #[cfg(not(windows))]
+    let installed_desktop = None;
     Ok(HostRuntimeConfig {
         journal_path: config.journal_path,
         #[cfg(windows)]
@@ -487,7 +535,9 @@ pub(super) fn from_managed_config(path: &Path) -> p::Result<HostRuntimeConfig> {
         worker_config_path: config.worker_config_path,
         product_config_template_path: config.product_config_template_path,
         installed_file,
+        installed_desktop,
         release_stager,
+        legacy_review_trust,
         release_updater,
         restore_worker,
         host_bind: config.host_bind,
@@ -511,6 +561,7 @@ pub(super) fn from_development_config(path: &Path) -> p::Result<HostRuntimeConfi
     runtime.managed = false;
     runtime.development_workers = false;
     runtime.installed_file = None;
+    runtime.installed_desktop = None;
     Ok(runtime)
 }
 

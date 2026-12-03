@@ -65,7 +65,13 @@ use super::{now_ms, GovernanceConfig, HarnessConfig, ReactiveHarness};
 
 mod builder;
 mod builtin_execution;
+mod managed_workers;
+mod mcp_composition;
 pub use builder::ProductionRuntimeBuilder;
+use managed_workers::try_register_managed_worker_backend;
+mod catalog;
+mod channel_content;
+mod channels;
 mod composition;
 use composition::compose;
 mod context_source;
@@ -416,6 +422,8 @@ struct CapabilityAssembly {
     plugins: Arc<LocalPluginRegistry>,
     app_api: Arc<AppApiConnectorRegistry>,
     backends: Arc<ExecutionBackendRegistry>,
+    desktop_backend: Option<Arc<WorkerActionBackend>>,
+    mcp_backend: Option<Arc<WorkerActionBackend>>,
     rechecker: Arc<dyn forme_capabilities::ExecutionCapabilityRechecker + Send + Sync>,
     bindings: BTreeMap<p::CapabilityRef, CapabilityBinding>,
     service_states: Vec<RuntimeServiceState>,
@@ -436,6 +444,8 @@ struct CapabilityAssembly {
 }
 
 struct ProductionContextCatalogSource {
+    managed_plugins: Option<crate::managed_config::ManagedPluginSources>,
+    snapshots: Arc<crate::run_tools::RunToolSnapshots>,
     store: Arc<SqliteEventStore>,
     capabilities: Arc<InMemoryCapabilityRegistry>,
     skills: Arc<InMemorySkillRegistry>,
@@ -469,34 +479,6 @@ struct CompositeCapabilityRechecker {
 
 const BUILTIN_CAPABILITY_SOURCE: &str = "builtin:forme-runtime";
 
-fn try_register_managed_worker_backend(
-    managed_mode: bool,
-    binding: Option<&ManagedWorkerBinding>,
-    kind: p::BackendKind,
-    config: &ProductionRuntimeConfig,
-    budget: &OutputBudget,
-    timeout: p::DurationMs,
-    backends: &ExecutionBackendRegistry,
-) -> p::Result<bool> {
-    if !managed_mode {
-        return Ok(false);
-    }
-    let Some(binding) = binding else {
-        return Ok(false);
-    };
-    if !binding.supports(kind) {
-        return Ok(false);
-    }
-    let owner = p::VerifiedPrincipal(config.owner.0.clone());
-    let Ok(backend) =
-        WorkerActionBackend::from_binding(kind, binding, owner, budget.clone(), timeout)
-    else {
-        return Ok(false);
-    };
-    backends.register(Arc::new(backend))?;
-    Ok(true)
-}
-
 fn assemble_capabilities(
     config: &ProductionRuntimeConfig,
     workspace: &p::WorkspaceRef,
@@ -504,31 +486,17 @@ fn assemble_capabilities(
     protection: forme_store::StoreContentProtection,
     store: SqliteEventStore,
     managed_mode: bool,
-    worker_binding: Option<&ManagedWorkerBinding>,
+    worker_bindings: managed_workers::Bindings<'_>,
 ) -> p::Result<CapabilityAssembly> {
+    let managed_workers::Bindings {
+        worker: worker_binding,
+        mcp: mcp_binding,
+        desktop: desktop_binding,
+    } = worker_bindings;
     let capability_config = &config.capabilities;
     let capabilities = Arc::new(InMemoryCapabilityRegistry::default());
-    // Inherited child variables are resolved here, at the composition
-    // boundary. A server whose declared environment is unavailable is not
-    // registered at all, so it can never be discovered half-configured.
-    let mut unresolved_mcp = BTreeSet::new();
-    let mut resolved_mcp_servers = Vec::new();
-    for entry in &capability_config.mcp {
-        let mut server = entry.server.clone();
-        let mut available = true;
-        for name in &entry.inherit_env {
-            match std::env::var(name) {
-                Ok(value) if !value.is_empty() => server.env.push((name.clone(), value)),
-                _ => available = false,
-            }
-        }
-        if available {
-            resolved_mcp_servers.push(server);
-        } else {
-            unresolved_mcp.insert(entry.server.provider_id.clone());
-        }
-    }
-    let mcp = Arc::new(StdioMcpRegistry::with_servers(resolved_mcp_servers)?);
+    let (mcp, unresolved_mcp) =
+        managed_workers::mcp_registry(managed_mode, config, mcp_binding, store.clone())?;
     let plugins = Arc::new(LocalPluginRegistry::with_plugins(
         capability_config
             .plugins
@@ -574,16 +542,18 @@ fn assemble_capabilities(
         mut service_states,
         browser_active,
         computer_active,
+        desktop_backend,
         pty_active,
     } = builtin_execution::assemble(builtin_execution::Inputs {
         config,
         workspace,
-        protection,
-        store,
+        protection: protection.clone(),
+        store: store.clone(),
         backends: backends.clone(),
         contents: contents.clone(),
         managed_mode,
         worker_binding,
+        desktop_binding,
     })?;
 
     if !builtin_entries.is_empty() {
@@ -595,86 +565,33 @@ fn assemble_capabilities(
         })?;
     }
 
-    let mut active_mcp = BTreeSet::new();
-    let mut discovered_mcp = Vec::new();
-    for entry in &capability_config.mcp {
-        let id = entry.server.provider_id.clone();
-        if unresolved_mcp.contains(&id) {
-            service_states.push(RuntimeServiceState::unavailable(
-                format!("mcp:{}", id.0),
-                RuntimeServiceStatus::Unsupported,
-                "MCP server environment is unavailable",
-            ));
-            continue;
-        }
-        mcp.configure(id.clone())?;
-        if !entry.enabled {
-            service_states.push(RuntimeServiceState::unavailable(
-                format!("mcp:{}", id.0),
-                RuntimeServiceStatus::Disabled,
-                "MCP server disabled by explicit configuration",
-            ));
-            continue;
-        }
-        if managed_mode && entry.discover_on_start {
-            service_states.push(RuntimeServiceState::unavailable(
-                format!("mcp:{}", id.0),
-                RuntimeServiceStatus::Blocking,
-                "managed MCP discovery requires a worker-owned discovery path",
-            ));
-            continue;
-        }
-        let (Some(trust), Some(grant)) = (entry.trust, entry.grant.clone()) else {
-            service_states.push(RuntimeServiceState::unavailable(
-                format!("mcp:{}", id.0),
-                RuntimeServiceStatus::Disabled,
-                "MCP server has no explicit trust and grant binding",
-            ));
-            continue;
-        };
-        if grant.budget != capability_config.envelope_budget {
-            service_states.push(RuntimeServiceState::unavailable(
-                format!("mcp:{}", id.0),
-                RuntimeServiceStatus::Unsupported,
-                "MCP grant budget does not match the production capability envelope",
-            ));
-            continue;
-        }
-        if mcp.enable(id.clone()).is_err()
-            || mcp.bind_trust(id.clone(), trust, p::Actor::Owner).is_err()
-            || mcp.grant(id.clone(), grant).is_err()
-        {
-            let _ = mcp.disable(id.clone());
-            service_states.push(RuntimeServiceState::unavailable(
-                format!("mcp:{}", id.0),
-                RuntimeServiceStatus::Unsupported,
-                "MCP server lifecycle binding is invalid",
-            ));
-            continue;
-        }
-        if entry.discover_on_start {
-            match mcp.discover_detailed(id.clone()) {
-                Ok(discovery) => {
-                    active_mcp.insert(id.clone());
-                    discovered_mcp.extend(discovery.tools);
-                    service_states.push(RuntimeServiceState::ready(format!("mcp:{}", id.0)));
-                }
-                Err(_) => {
-                    let _ = mcp.disable(id.clone());
-                    service_states.push(RuntimeServiceState::unavailable(
-                        format!("mcp:{}", id.0),
-                        RuntimeServiceStatus::Unsupported,
-                        "MCP discovery is unavailable",
-                    ));
-                }
-            }
-        } else {
-            active_mcp.insert(id.clone());
-            if !managed_mode {
-                service_states.push(RuntimeServiceState::ready(format!("mcp:{}", id.0)));
-            }
-        }
-    }
+    let mcp_composition::PreparedMcp {
+        active: mut active_mcp,
+        tools: mut discovered_mcp,
+        needs_worker,
+    } = mcp_composition::prepare(
+        capability_config,
+        &mcp,
+        &unresolved_mcp,
+        managed_mode,
+        &mut service_states,
+    )?;
+    // First discovery needs an isolated executor before any catalog exists.
+    // This does not expose ordinary MCP tools or grant discovery authority.
+    let mcp_backend = if managed_mode && needs_worker {
+        managed_workers::register_mcp(
+            mcp_binding,
+            config,
+            &output_budget,
+            timeout,
+            &backends,
+            protection,
+            store,
+        )?
+    } else {
+        None
+    };
+    let managed_mcp_ready = mcp_backend.is_some();
     if active_mcp.is_empty() {
         service_states.push(RuntimeServiceState::unavailable(
             "mcp-registry",
@@ -690,16 +607,7 @@ fn assemble_capabilities(
             },
         ));
     } else if managed_mode {
-        let ready = try_register_managed_worker_backend(
-            managed_mode,
-            worker_binding,
-            p::BackendKind::Mcp,
-            config,
-            &output_budget,
-            timeout,
-            &backends,
-        )?;
-        if ready {
+        if managed_mcp_ready {
             for id in &active_mcp {
                 service_states.push(RuntimeServiceState::ready(format!("mcp:{}", id.0)));
             }
@@ -721,6 +629,11 @@ fn assemble_capabilities(
     } else {
         backends.register(Arc::new(McpBackend::new(output_budget.clone(), timeout)?))?;
         service_states.push(RuntimeServiceState::ready("mcp-registry"));
+    }
+
+    if managed_mode && !managed_mcp_ready {
+        active_mcp.clear();
+        discovered_mcp.clear();
     }
 
     let mut active_plugins = BTreeSet::new();
@@ -1040,7 +953,11 @@ fn assemble_capabilities(
                         Capability::McpTool(tool.tool_ref.clone()),
                         grant.capability.permissions.clone(),
                         grant.scope.clone(),
-                        p::Risk::Low,
+                        if managed_mode {
+                            p::Risk::High
+                        } else {
+                            p::Risk::Low
+                        },
                         p::BackendKind::Mcp,
                     );
                 }
@@ -1062,9 +979,10 @@ fn assemble_capabilities(
                         PluginContribution::Skill(skill) => {
                             Some(p::CapabilityRef(skill.metadata.id.0.clone()))
                         }
-                        // Plugin tools have no execution-backend binding in the
-                        // manifest contract. They stay indexed for audit, but are
-                        // not exposed as executable model tools.
+                        // Catalog admission conveys no execution authority.
+                        // Managed slots still require a selected target binding.
+                        PluginContribution::Tool(tool) => Some(tool.id.clone()),
+                        PluginContribution::Hook(hook) => Some(p::CapabilityRef(hook.id.0.clone())),
                         _ => None,
                     }),
             );
@@ -1204,6 +1122,8 @@ fn assemble_capabilities(
         plugins,
         app_api: app_api.clone(),
         backends,
+        desktop_backend,
+        mcp_backend,
         rechecker: Arc::new(CompositeCapabilityRechecker { mcp, app_api }),
         bindings,
         service_states,
@@ -1544,130 +1464,6 @@ fn build_computer_backend(
             "native computer driver is unsupported on this target".into(),
         ))
     }
-}
-
-impl forme_context::ContextCatalogSource for ProductionContextCatalogSource {
-    fn catalog(
-        &self,
-        request: &ContextHydrationRequest,
-    ) -> p::Result<forme_context::ContextCatalogSnapshot> {
-        super::brain_workspaces::check_workspace(
-            &self.store,
-            &self.workspace,
-            &request.workspace,
-            &request.scope,
-        )?;
-        let mut resolve = self.resolve_context.clone();
-        resolve.session = request.session.clone();
-        if !scope_contains(&resolve.envelope.scope, &request.scope) {
-            resolve.envelope.capability.capabilities.clear();
-            resolve.envelope.capability.permissions.clear();
-            resolve.policy_allowed_capabilities.clear();
-            resolve.policy_allowed_providers.clear();
-        }
-        resolve.envelope.scope = request.scope.clone();
-        let toolset = self.capabilities.resolve_toolset(&resolve)?;
-        let visible_plugin_skills = toolset
-            .items
-            .iter()
-            .filter_map(|item| match &item.capability {
-                Capability::Skill(skill) => Some(skill.clone()),
-                _ => None,
-            })
-            .collect::<BTreeSet<_>>();
-        // Visibility is request-scoped. Mutating the shared skill registry
-        // here would let concurrent hydration requests toggle one another's
-        // catalog state.
-        let plugin_skill_ids = self
-            .plugin_skill_ids
-            .iter()
-            .cloned()
-            .collect::<BTreeSet<_>>();
-        let metadata = self
-            .skills
-            .metadata(request.scope.clone())
-            .into_iter()
-            .filter(|skill| {
-                !plugin_skill_ids.contains(&skill.id) || visible_plugin_skills.contains(&skill.id)
-            })
-            .collect::<Vec<_>>();
-        let mut loaded_skill_bodies = Vec::new();
-        for selected in &request.selected_skills {
-            let skill = metadata
-                .iter()
-                .find(|metadata| &metadata.id == selected)
-                .ok_or_else(|| p::Error("selected skill is not visible in this scope".into()))?;
-            let body = self
-                .skills
-                .load_body(selected.clone(), forme_capabilities::LoadTrigger::Selected)?;
-            loaded_skill_bodies.push(forme_context::LoadedSkillBody {
-                schema_version: p::SchemaVersion(1),
-                id: skill.id.clone(),
-                body: body.0,
-                trigger: p::SkillTriggerRef("selected".into()),
-                provenance: skill_provenance(skill.trust),
-            });
-        }
-
-        let mut tool_entries = Vec::new();
-        let mut has_untrusted_schema = false;
-        for item in toolset.items {
-            let schema = match item.capability {
-                Capability::Tool(tool) => self.static_tool_schemas.get(&tool).cloned(),
-                Capability::McpTool(tool) => mcp_tool_schema(&self.mcp, &tool),
-                Capability::AppApi(provider) => self.app_api_schemas.get(&provider).cloned(),
-                _ => None,
-            };
-            if let Some(schema) = schema {
-                if item
-                    .sources
-                    .iter()
-                    .any(|source| source.0.starts_with("mcp:") || source.0.starts_with("app-api:"))
-                {
-                    has_untrusted_schema = true;
-                }
-                tool_entries.push(forme_context::ToolSchemaEntry {
-                    schema_version: p::SchemaVersion(1),
-                    tool: p::ToolRef(item.id.0),
-                    schema,
-                });
-            }
-        }
-        tool_entries.sort_by(|left, right| left.tool.cmp(&right.tool));
-        let skills_metadata = metadata
-            .into_iter()
-            .map(|skill| forme_context::SkillMetadata {
-                schema_version: skill.schema_version,
-                id: skill.id,
-                summary: skill.summary,
-                scope: skill.scope,
-                version: skill.version,
-                trust: skill.trust,
-            })
-            .collect();
-        Ok(forme_context::ContextCatalogSnapshot {
-            schema_version: p::SchemaVersion(1),
-            rules: self.rules.clone(),
-            skills_metadata,
-            loaded_skill_bodies,
-            tool_schema: ToolSchema {
-                schema_version: p::SchemaVersion(1),
-                version: p::Version(1),
-                entries: tool_entries,
-                provenance: if has_untrusted_schema {
-                    untrusted_provenance()
-                } else {
-                    trusted_provenance()
-                },
-            },
-        })
-    }
-}
-
-fn mcp_tool_schema(mcp: &StdioMcpRegistry, tool: &p::McpToolRef) -> Option<String> {
-    let tool = mcp.resolve_schema(tool.clone()).ok()?;
-    let schema = tool.input_schema?;
-    serde_json::to_string(&schema).ok()
 }
 
 fn skill_provenance(trust: p::TrustTier) -> p::Provenance {

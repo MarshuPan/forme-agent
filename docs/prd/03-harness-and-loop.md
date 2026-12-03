@@ -121,7 +121,7 @@ pub enum SteeringCommand { CorrectMisunderstanding(..), AdjustProactivity(Scope,
   ```
 - **resume**:读 `ResumeState` + `snapshot_ref` 事件 → 校验 `ResumeInput` 与 `PendingKind` 匹配 → 恢复到 `at` 状态 → 续推。
 - **UnknownOutcome 与启动恢复扫描(canonical §7)**:崩溃窗口 = `ActionStarted` 已落盘而终态动作事件未落盘(副作用可能已发生)。启动时恢复扫描:逐 run 找无终态的 `ActionStarted` → 追加 `ActionOutcomeUnknown{intent_id}` → run 置 Suspended(ToolInterrupt);裁决:backend 可按 `intent_id` 幂等键探测副作用则自动补记终态,否则升人工裁决(owner 经 `ResumeInput::ToolOutcome` 定结果)。**绝不盲目重试**(防重复副作用)。
-- **cancel/stop**:任何时刻 cancel → `StopReason::UserCancel`;停止条件见 §3 `StopReason`(§4.1 全列)。
+- **cancel/stop**:cancel 请求停止进一步执行；没有未确认副作用时，仍在运行的 run 按既有 `StopReason::UserCancel` 收尾，已落盘的动作终态不改写。已经发生但结果未确认的副作用必须保持 `Suspended(ToolInterrupt)`，再次 cancel 也不替代 receipt/probe/owner 裁决，不得补造 ActionCancelled 或把原 run 结束来隐藏 Unknown。停止条件见 §3 `StopReason`(§4.1 全列)。
 - **背景 tick 调度(canonical §18)**:**前台优先、绝不打断**——执行中的 run 不被新念头劫持(承诺守卫);后台只在 `PostTurn/Idle/Schedule/Diff` 触发,无有意义触发不跑;调 `ProactivityEngine::tick(trigger, snapshot)`(只读快照,产 Impulse/candidate,不动手);后台内部按价值排队。长任务/多 Agent 跑时后台重活暂停。
 - **并发(§7)**:同 session run 进 `SessionQueues` 串行;所有事件经 store 单写路径;子代理 child run 只读快照、只回 summary/result、不写父 session 稳定态。
 
@@ -184,6 +184,12 @@ claim 正文存入现有应用层加密 `protected_content`：使用专属 objec
 10. 只有第 9 步首次成功后，才允许写 `ActionPlanned`/`ActionStarted` 并调用 driver。
 
 以上任一步失败都必须 `driver call = 0`。durable claim 已成功后的任何失败都保持 nonce consumed；后续恢复只走 receipt/probe/owner 裁决，不复用 grant。
+
+#### 显式 owner 目录发现的独立准入（2026-11-10 已批准）
+
+已认证 owner 明确发起、无模型参与选择的受管 MCP 目录发现，属于受限配置动作。Harness 在审批前后仍读取并记录真实 CompetenceGate 结果，不提升学习上限、不制造信任或能力证据。本次有限动作的执行资格由私有加密持久请求绑定、原不可变计划的一次性批准、当前 policy/permission/envelope、注册与配置摘要、Host 当前性、已验证隔离 profile、严格预算和期限共同确定；不能仅凭公开 Source::OwnerControl 或普通 RunRequest 获得该资格。
+
+仅适用于 ManagedMcpDiscoverySpec 与 windows-appcontainer-mcp-stdio-v1。所有 Deny、撤销、删除、来源缺失和未知原动作仍阻断。pending 重启只恢复原绑定、原计划及原验证要求；已消费或存在执行歧义时不恢复为可执行 pending。目录发布中断只恢复发布，不重跑程序。普通工具、桌面、Shell、PTY、消息以及主动/定时/模型选择路径继续遵守原能力上限。完整限制与验收见 [批准方案](../architecture/proposals/installed-owner-directed-discovery-competence.md)。
 
 ## 6. 错误/安全/权限/审批
 

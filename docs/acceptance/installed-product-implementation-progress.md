@@ -22,6 +22,367 @@
 - macOS x86_64：原生 `pkgbuild`/`productbuild` 已完成，SHA-256 为 `48bae9e6ca67211adb3467dabe6b01da273602febd8394e797b32a4886219d1d`。
 
 三平台包的签名、公证、安装、系统服务观察和 IP01–IP24 运行验收仍按各平台独立记录。当前 Linux/macOS 没有发行签名，macOS 也没有 Developer ID 或 notarization 凭据，因此这些包保持候选状态，不能标记为 `release_ready`。
+## 2026-11-15 受管输入与固定 PTY runner 接线完成
+
+本轮完成 owner 已批准的 worker 输入与生产 PTY 窄范围方案的代码接缝：`WorkerInputResolver` 现在支持 executor-local secret slot 的逐项/全量撤销；Content/Secret grant 在解析时继续核对 job、owner、action、plan、permit、authority epoch、nonce、workspace、closed input path 和期限；Host 分块读取在 journal binding、安装归属、状态和内容摘要之外再次核对 action 绑定。worker stdin envelope 增加严格 magic/version 边界、路径白名单、重复路径拒绝、secret marker 校验、trailing bytes 拒绝和总字节上限。
+
+开发进程和 Windows AppContainer 接线均已支持一次性输入 frame；`sandbox:installed-pty-v1` 只能启动固定的 `forme-pty-worker`，allowlist 参数必须成对、绝对路径且无重复项。新 runner 使用 `portable-pty`，清空继承环境，仅注入受管环境变量，限制 workspace/cwd 和固定程序 allowlist，执行有界输出、timeout/overflow cleanup、secret redaction，并以 `.pending` 临时文件同步后原子发布结果。无输入时也发送明确 EOF frame。runner 已加入 native package、signed release、product bundle 和产品配置构建清单。
+
+本轮源码/组件证据：`cargo fmt --all -- --check`、`cargo check --workspace --all-targets`、worker input/process/protocol/worker-process 定向回归、`forme-pty-worker` 单元场景和产品打包清单检查。完整 workspace、合规、质量和构建资源门的最终计数见[本轮闭合验收报告](installed-worker-input-pty-closure-20261115.md)。
+
+当前边界没有提升：`supports_managed_pty()` 仍按设计返回 false，生产 capability 继续 fail-closed；真实 Windows SCM/LocalSystem 服务身份、Low AppContainer/ConPTY/Job 进程树、secret 撤销/清理异常矩阵、当前候选安装升级和 IP10/IP11/IP24 联合回执仍未在本机取得。普通进程、WSL、Docker、机制 PTY 或旧安装回执均不计为这些项目通过。
+
+## 2026-11-14 受管输入接缝与生产 PTY 准入状态
+
+本轮已把 owner 批准的 `ContentRef`/opaque `SecretRef` slot 协议接到最终执行计划、worker binding、Host resolver 和 AgentExecution 分块读取路由：grant 绑定 installation、owner、job/action、plan/permit digest、authority epoch、nonce、workspace、closed input path 与期限；Content 逐次核对字节数和 SHA-256，Secret 只由 Host 的 executor-local slot 在最后一跳解析。解析失败、绑定漂移、过期、撤销或清理不明继续阻断或保留原 job Unknown。开发进程 adapter 的一次性 stdin envelope 已有回归，值不进入 journal/receipt；没有明确输入能力的隔离 adapter 仍拒绝 grants。
+
+协议/组件证据为 `cargo check --workspace --all-targets`、`forme-protocol` worker-input 场景、`forme-execution` worker-input 场景，以及 `installed_worker_process_contract::process_worker_receives_resolved_content_as_one_shot_stdin_frame`。这些证据证明 typed binding、resolver、分块路由和开发 adapter 接缝，不提升为原生产品验收。
+
+生产 profile 名称已冻结为 `sandbox:installed-pty-v1`，但当前没有通过 `supports_managed_pty` 的真实 Windows/Linux/macOS adapter；Host 对该 profile 保持 `Unavailable/Blocking`，不会把普通进程、WSL、Docker 或机制 PTY 实验当作生产能力。真实固定 runner、ConPTY/Job/AppContainer 进程树、无网络/无凭据、secret redaction、取消/清理和 IP10/IP11/IP24 回执仍待原生环境完成。
+
+## 2026-11-14 设计差距复核与当前可闭合范围
+
+本次按 `docs/acceptance/approved-design-completion-ledger.md`、
+`docs/acceptance/installed-product-remaining-obligations-audit-20261109.md`、
+`docs/architecture/canonical-contract.md` §29 和 PRD24–26 重新核对实现。结论分为三层：
+
+### 已在源码/组件层闭合
+
+- 核心大脑、持续认知、记忆、项目与编排、C1–C24 以及原有 S1–S99 的源码 Final 保持完成状态。
+- 受管 worker binding、run-bound 工具快照恢复、受管 MCP 注册/发现/调用、插件 slot/runtime consumer、认证渠道接收和批准范围内的 loopback 出站代理均已有组件级实现与回归。
+- 桌面授权目录/consent/grant 接缝、helper→Host→core 的截图二进制结果保护链、认证 Web 工件目录/分块读取均已有组件级实现与回归。
+- 升级/兼容回滚的 Web→Host 响应等待已改为按原授权截止的有界预算，普通请求和过期重放仍保留原 10 秒边界；这只修复传输等待，不改变升级事实或重试语义。
+
+### 设计/协议仍明确未完成
+
+- 当前未决升级没有原升级前可信源基线。普通 `AbortBeforeSwitch` 不能套用；
+  `docs/architecture/proposals/installed-pre-dispatch-abort-review.md` 仍是待确认的窄范围协议，尚未改 canonical/PRD、尚未实现，也没有本机裁决。
+- `ContentRef`/`SecretRef` 作为受管 worker 输入的协议、Host 解析和开发 adapter 接缝已实现；真实生产 PTY、固定 profile 的 native adapter，以及截图之外的完整二进制输入/消费者仍是独立义务，不能由组件 stdio 测试替代。本轮方案见[安装 worker 输入与生产 PTY 窄范围补充](../architecture/proposals/installed-worker-input-pty-closure.md)，原生证据完成前生产默认继续阻断。
+- Linux/macOS 的原生服务、权限与发布边界仍按已批准的有限策略保持未发布，不以 WSL、Docker、交叉编译或普通进程证据代替。
+
+### 必须用当前签名候选和真实环境取证的项目
+
+- 当前运行中的旧 release 尚未替换为本工作树候选；因此真实 SCM/service identity、AppContainer、UAC、worker binding、桌面会话/helper、插件/渠道启用和截图端到端仍未取得新的安装回执。
+- IP01–IP24 仍不能整体提升：IP02、IP09、IP16、IP24 尚未运行，其余项目只有部分证据或组件证据，不能记为 PASS。真实 provider、第三方渠道、跨设备 TLS、浏览器联合流、升级/回滚、备份恢复和卸载仍需当前候选逐项取证。
+- 当前旧 operation 仍为 `Validated / pending Quiescing`，active release 未变化；未取得新的 dispatch claim 或 updater 原生副作用证据，因而不重发 Upgrade、Recovery 或服务动作。
+
+本节是当前水位记录，不把源码/组件门或页面可达性提升为产品验收；只有对应原生回执、浏览器证据和反向断言齐全后，才可核销上述项目。
+
+本轮在完整 workspace 回归结束且没有进程占用固定 target 后，按 `tools/build_resources.py` 先预览再执行了一次有界清理：删除 Cargo dev 缓存 20,477 个文件、102.2 GiB，源码、研究目录、运行时证据、Git 状态和 `target/product-integration-evidence` 的前后摘要完全一致；清理后固定 target 为 0 bytes，系统可用空间约 202.0 GiB。报告见 `target/product-integration-evidence/build-resources-clean-20261114-final2.json` 和 `build-resources-report-20261114-post-clean.json`。
+
+## 2026-11-14 升级超时修复与当前恢复边界
+
+管理员只读检查确认 updater 恢复策略正确；撤回前一天依据 `sc.exe qfailure` 显示为空作出的错误诊断。当前三服务自 11 月 12 日持续运行，updater 停止且本次开机未启动（1077），没有本次 operation 的 dispatch claim。原升级仍为 revision 104 / Validated / pending Quiescing；源基线缺失仍是源码与回执推断，活动原 journal 尚未独占检查。
+
+已复现慢预检在旧 Web→Host 10 秒超时下返回 502，并修改升级/回滚的有界响应等待、HTTP 路由和连接上限及浏览器等待；不改原授权截止、操作号或重试规则。组件验证和原生边界见[本轮记录](installed-release-timeout-20261114.md)。当前安装仍运行旧版；没有恢复裁决、重新升级或 IP14/IP24 新 PASS。
+
+由于普通 `AbortBeforeSwitch` 的源基线要求仍未满足，当前现场不能直接裁决。针对“尚未进入 updater 原生副作用”的最窄终止边界已形成[待确认提案](../architecture/proposals/installed-pre-dispatch-abort-review.md)，尚未改协议或实施。
+
+## 2026-11-13 当前安装与 Web 工作台只读联合检查
+
+后续已发生当前候选的暂存及升级尝试，现场不再是下段的纯只读 Ready 快照：当前 product revision 104，`maintenance:upgrade-current-20261113-fa24bee` 为 Validated / pending Quiescing，active release 仍为旧版。原测试账号已成功登录并在仓库外加密保存；普通恢复候选读取被拒绝，当天限定管理员脚本的 UAC 启动被取消，尚未停 Brain 或提交裁决。11 月 14 日确认无需修正策略，原脚本失效。源基线前置条件和原操作证据见[当前升级恢复记录](installed-upgrade-recovery-status-20261113.md)。
+
+当前本机的 `forme-host`、`forme-brain`、`forme-web` 已由真实 SCM 以 `LocalSystem`/服务 SID 运行，认证后的产品状态、维护、配置和运行时清单接口均返回 200；Ego Lite 登录后的“设置与维护”页显示“主脑已连接”。运行时仍明确显示 `notification-backend` 因缺少 managed worker binding 而阻断，MCP、插件、browser、computer、PTY 等消费者未配置或未启用。现场仍运行 `forme-windows-x86_64-20261109-36f8662-dev`，不是当前 `shu/product-integration@b1d7305` 的部署，因此本轮只记录实时只读证据，不提升 IP01–IP24、Final 或安装联合验收。详见[当前安装与 Web 工作台只读联合检查](installed-current-readonly-browser-acceptance-20261113.md)。
+
+## 2026-11-12 受管消费者、工具快照与渠道组件闭合
+
+本轮已接通 run-bound 工具快照恢复、受管 MCP 设置与 Host 启用、插件 slot/runtime consumer、认证渠道 ingress，以及批准范围内的本地 loopback 渠道出站组件。出站链路使用独立 channel AgentExecution、Host intent、Low AppContainer/Job worker、固定 loopback endpoint、签名接收回执和 Unknown/no-retry；真实联系人、第三方 provider、LAN endpoint 和任意 worker 网络能力均未开放。
+
+质量门 `remaining-quality-r4.json` PASS；协议/Host/工具 slot/插件/渠道组件记录见[受管消费者与渠道闭合记录](installed-managed-consumers-channel-closure-20261112.md)。M5 的功能阶段、完整回归、合规和 clean-tree S99 已在 `remaining-m5-r2.json` 完成，规范目录中的当前唯一 M5 回执已通过独立验证与 compare。真实 SCM/service identity、AppContainer、UAC、浏览器和签名安装候选联合证据仍缺，因此 IP01–IP24、Final 和安装联合验收仍不提升。本轮固定 target 约 100.10 GiB logical、76.49 GiB allocated，未执行删除。
+
+## 2026-11-10 原 MCP 发现任务核实与恢复组件通过
+
+`b78b276` 在首次派发前保存加密原请求，认证 owner 可只读核实原 job 的已完成结果，沿原事件链补齐一次完成和目录发布。缺原件、配置漂移、撤销、损坏或删除继续阻断；不重派、不续期、不把原 Unknown 改成学习成功。通用重启恢复不会先于目录核验结束该 run。
+
+完整源码门通过：200 targets、1,568 passed / 0 failed / 35 默认 ignored，十项新场景及干净源码 A 波通过，1,103 份源码与日志摘要一致。详见[原任务恢复记录](installed-managed-mcp-original-job-20261110.md)。完整 M5 与缓存维护另记；新 run 工具快照、Host 公开启用、设置 UI、插件/渠道和原生安装 IP 仍需完成。本批未部署，原批准持续有效。下文保留历史阶段。
+
+## 2026-11-10 owner MCP 发现入口与恢复组件通过，完整启用仍开放
+
+`3cb1819` 已接通私有请求绑定、真实生产能力门记录、一次性审批、精确 pending 重启、保护目录发布和有限 Web/Core 接口。发现不再伪造学习成功，Unknown 不接受通用人工完成，发布失败不重新执行。源码门通过，整仓 200 targets、1558 passed / 0 failed / 35 默认 ignored，15 项新增场景和干净源码 A 波通过。
+
+详见[owner 发现组件记录](installed-managed-mcp-owner-discovery-20261110.md)。Windows 正向服务身份调用未以普通测试进程代替；原 job Unknown 读取、目录对新 run 生效、Host/public enabled、UI、插件/渠道和完整 IP01–IP24 仍开放。原有批准持续有效，无需重复确认。本批未部署。下文保留各阶段历史。
+
+## 2026-11-10 首次 MCP 装配依赖循环已修复，owner 接线仍开放
+
+`82128a4` 分离 executor 装配与普通目录可用性，缺原件保持普通工具不可用；受管配置拒绝自定义参数/环境，输出使用严格上限，缺 native backend 不暴露正式工具。五项新场景与源码/质量检查通过；原 A 波脏源码封存失败已保留，提交后新一轮 A 波封存通过；整仓 200 targets、1543 passed / 0 failed / 35 默认 ignored。
+
+详见[装配组件记录](installed-managed-mcp-bootstrap-20261110.md)。完整 M5 与缓存最终维护见独立 [M5 记录](m5-acceptance-report.md)。原三项批准有效，owner 入口/恢复/发布/Web 与插件/渠道继续开放；[能力门窄补充](../architecture/proposals/installed-owner-directed-discovery-competence.md)已由 owner 批准待实施，本批未改变现有治理或提前开放 enabled。本批未部署，不提升完整 IP 状态。以下为历史记录。
+
+## 2026-11-10 Core 当前来源组件通过，首次装配继续修复
+
+`ed2e20d` 已接通 Core 原事件链/保护原件与 Host 当前注册、配置及 admission 次序核对。十项组件门通过，整仓 200 targets、1,538 passed / 0 failed / 35 默认 ignored，原生 MCP 13/13；1,082 份源码及原件独立核验一致。完整 M5 的测试/合规通过，最后仓库审计回执比较因旧树不匹配退出 1，未记完整 M5 PASS。
+
+空闲压缩 72 个缓存 exe，内容摘要保持，回收 14.44 GiB，最终 55.96 GiB。详见[来源组件记录](installed-managed-mcp-source-20261110.md)。首次发现装配与 owner/Harness/Web 接线继续实施；生产能力门与显式发现的冲突有[独立窄范围补充](../architecture/proposals/installed-owner-directed-discovery-competence.md)待确认。原三项方案的批准有效，公开启用与完整 IP 状态未提前开放。以下保留历史状态。
+
+## 2026-11-10 受管 registry 读取边界通过，最终缓存 55.84 GiB
+
+`c1010a1` 将正式 managed composition 与开发 stdio discovery 分开：受管来源缺失或失效时不可用，不创建本地进程；目录/schema/调用/索引/执行重查都会复核来源，禁用与读取有明确排他顺序。普通调用保留 opaque program_ref，并拒绝程序、参数、环境和作用域替换。Core 原事件链读取器尚未装配，来源明确为 None，公开 enabled 保护保持。
+
+最终十项门通过；整仓 **200 targets、1,527 passed / 0 failed / 32 默认 ignored**，新目标 10/10、旧 stdio 5/5、原生 MCP 10/10、原结果 1/1、PTY 4/4（11 份回执），1,075 份源码独立核验一致。重链接后另行空闲压缩 55 个缓存 exe，内容保持，最终分配 **55.84 GiB**、低于 64 GiB 预算。详见[受管 registry 验收](installed-managed-mcp-registry-20261110.md)。Core 来源、owner/Harness、Web 及安装联合验收继续开放；三项方案的授权保持，无需重复确认。以下保留历史状态。
+
+## 2026-11-10 Core 发现原件保护通过，缓存回收 14.60 GiB
+
+`f375506` 将发现结果的加密正文、原请求/回执 companion 和材料登记接入同一 Core lifecycle；保存和完整重读先于 ActionCompleted，重放补齐原件，冲突或删除 fence 拒绝，失败保持原 Unknown。新增八项正反场景通过；最终十项门、整仓 199 targets/1,517 passed/0 failed/32 默认 ignored、原生 MCP 10/10、原结果 1/1、PTY 4/4（11 份回执）通过，1,072 份源码独立核验一致。
+
+空闲且源码干净时对 73 个缓存 exe 做可逆压缩，逐文件摘要保持，实际回收 14.60 GiB；固定 target 分配从 70.54 GiB 降至 55.94 GiB，低于 64 GiB 预算。详见[Core 原件保护验收](installed-managed-mcp-material-20261110.md)。原事件链/registry、owner/Harness 与 Web 接线仍在实施，公开 enabled 保护保持，未计作 IP 完成。以下保留历史状态。
+
+## 2026-11-10 受管 MCP 普通调用及原生回归通过，Core 与入口继续接通
+
+`c0a0bde` 将普通 tools/call 绑定到 Host 独立核验的原 completed discovery、受保护 catalog、当前程序/配置和工具 schema。调用不重新发现；实际写入前重查，调用后取消/失联保留原 Unknown，原号重放不重复执行。最终整仓 199 targets、1,509 passed / 0 failed / 32 默认 ignored；九项门、原生 MCP 10/10、原结果 1/1 与 PTY 4/4（11 份回执）通过，1,067 项源码及日志/原件独立核验一致。
+
+详见[普通调用组件验收](installed-managed-mcp-call-20261110.md)。Core metadata/删除/恢复、owner/Harness 与 Web 发现入口继续实施；公开 enabled 保护保持，插件/渠道及完整安装验收未关闭。缓存阶段采样约 70.52 GiB，超过 64 GiB 报告阈值，后续空闲维护另留回执。以下保留各批历史状态。
+
+## 2026-11-10 受管 MCP 原生发现与结果封存通过，普通调用继续接通
+
+`587d0ad` 使注册程序通过原 Worker journal 成为 Low AppContainer 根进程，补上明确 pipe/环境、实际写入前配置与注册重查、独立期限监督、树与 I/O 收束、Host AEAD 封存及清理顺序。新增 9 项常规与 4 项显式原生测试通过；原文件结果 1/1、PTY 4/4（11 个实验）同时通过。
+
+最终整仓 199 targets、1,503 passed / 0 failed / 26 默认 ignored；十阶段检查及 1,057 项源码、全部日志和原生原件独立核验通过。缓存在空闲窗口做摘要保持压缩，回收约 14.01 GiB，实际分配降至 55.87 GiB。详见[原生发现组件验收](installed-managed-mcp-stdio-discovery-20261110.md)。普通 tools/call、Core metadata/删除/恢复及 owner/Web 发现入口仍待接通，公开 enabled 保护继续拒绝。组件未部署，M5/D/Final/IP 未由本批提升；原三项方案及安装义务继续开放。
+
+## 2026-11-10 受管 MCP 程序注册接通 Host，实际隔离执行继续实施
+
+`bcd2055` 接通版本化注册/撤销、固定预置来源、文件身份 custody、持久 journal/binding、Host 配置管理域与认证 Web API。新增 20 项场景逐名通过；最终 workspace 为 198 targets、1,494 passed / 0 failed / 22 默认 ignored，fmt/check、strict Clippy、产品构建、结构质量和完整合规全部通过，1,046 项源码与七份日志独立核验通过。原 C14 编排失败在单测、整编排目标和最终整仓未复现，根因未确定；新增诊断而未放宽断言，原失败证据保留。
+
+空闲窗口对 79 个缓存程序做摘要保持的可逆压缩，回收约 15.59 GiB，实际分配降至约 55.93 GiB，回到 64 GiB 预算内。精确绑定、原件和边界见[注册组件验收](installed-managed-mcp-program-registration-20261110.md)。`8fd9ffe` 已单独提交[stdio 实施契约](../architecture/installed-managed-mcp-stdio-contract.md)；实际隔离 discovery/call、metadata 消费及 owner 发现入口仍待完成，MCP enabled 保护继续拒绝。注册组件未刷新 M5/D/Final/IP，未部署；原三项获批方案及整体安装义务继续开放。
+
+## 2026-11-10 受管 MCP 发现协议基础层通过，实际执行链仍待接通
+
+发现动作的独立批准已由 `2acc6cf` 激活，原三项方案的实施授权继续有效。`2b4124c` 保持兼容地拆分动作参数与策略匹配；`a31ffbf` 实现发现 spec/catalog、完整配置摘要、独立 owner Session Ask 规则、预算/期限和普通执行路径拒绝。Host 程序注册、实际隔离 discovery/call、metadata 消费与认证 Web 发现入口仍未完成，没有提前开放 MCP 启用。
+
+完整 M5 首次运行在 S99 发现两个依赖漏写 NOTICE 和可达的 SQLite 安全公告。`53322c2` 先记录修复范围与声明，`482b5d3` 升级 SQLite 依赖并适配四处备份调用；修复后 197 targets、1,474 passed / 0 failed / 22 ignored，七项检查及 1,030 项源码/七份日志独立核验通过。干净源码 D RuntimeOnly 73/73 及独立核验通过；完整 M5 最终结果由 [M5 记录](m5-acceptance-report.md) 单独记载，不以运行场景替代 Final/IP。
+
+固定 target 的大型程序缓存完成字节保持的可逆压缩，释放约 20.16 GiB，该阶段实际分配量由约 77.11 GiB 降至 56.95 GiB，未删除缓存或候选。精确原件、失败记录、版本、摘要、空间采样和剩余链路见[基础层验收](installed-managed-mcp-discovery-foundation-20261110.md)。本轮未部署，未重建或覆盖原桌面签名候选。
+
+## 2026-11-10 桌面区域与升级/恢复配置修复通过
+
+`8635b65` 修复安装 surface 到唯一原生显示器的精确区域映射；`71cc476` 修复升级/恢复将桌面 schema 11 降成 10 的配置失效。最终整仓 1,456 passed / 0 failed / 22 默认 ignored，七项源码门及独立原件核验通过；干净提交 D RuntimeOnly 73/73 通过。签名开发候选已验证；一次 UAC 启动未获确认，随后只读核对仍为旧版 Ready，本次 stage/upgrade 未出现在正式维护投影中。尚未部署。详见[修复与候选记录](installed-desktop-surface-and-lifecycle-20261110.md)。
+
+## 2026-11-10 截图原件运行时与认证 Web 读取组件通过
+
+`656f16a` 接通 helper v2、Host 签名支持与 AEAD 封存、core 受保护原件及幂等材料登记；`0a25416` 接通认证 v2 目录/分块读取和工作台图片预览。逐块读取核验归属及删除 fence，前端完整核验长度/摘要/尺寸，关闭、取消和退出释放 Blob。
+
+最终 workspace 192 targets、1,450 passed / 0 failed / 22 默认 ignored，前端 131 passed；fmt/check、strict Clippy、工作台 8 场景、质量和完整合规通过。干净 `0a25416` 的 D RuntimeOnly 73/73 与独立核验通过。Ego Lite 实测正式前端组件和自建 HTTP 图片的解码/拒绝/取消/退出，不计作安装服务原生截图。详见[截图组件验收](installed-desktop-output-runtime-web-20261110.md)。
+
+本批尚未部署。该批发现的安装逻辑 surface 与原生 monitor 标识不匹配已由上方 `8635b65` 修复；首次安装可信输出支持、Host 执行域副本删除和原生联合验证继续开放。受管 MCP/插件/渠道实际消费者也未关闭。
+
+## 2026-11-09 桌面授权已接通，独立设置页与截图输出继续实施
+
+owner 已批准受管消费者、桌面授权及截图传回三项补充。`7e4b7ce` 接通原 pending/consent/grant、认证 owner 会话选择、Harness 原审批与最终执行检查、独立 Computer placement 及刷新恢复；修复非截图成功空结果的 Host 封存，真实 Host 集成证明丢响应只查询原 job、helper 恰一次。
+
+最终源码门为 189 suites、1,388 Rust passed / 0 failed / 22 ignored，前端 123 passed，strict Clippy/质量/合规与产品构建通过。额外多进程门发现一个仍拒绝已实现 v3 的旧测试断言；修正后原失败网络场景通过，原整门退出 1 如实保留。Ego Lite 授权页面使用真实组件与 HTTP 夹具验证，不计为原生桌面执行。详见[桌面授权组件记录](installed-desktop-authority-20261109.md)。
+
+本批尚未部署。独立桌面设置编辑、受管 MCP/插件/渠道的消费者、截图原件传回与预览、实际安装联合验收仍开放；不因配置存在或源码通过宣称三项提案已完成。下列段落是各批历史状态。
+
+## 2026-11-09 升级服务的状态传播与期限组件通过，尚未部署
+
+`3803069` 使升级专用服务适配器复用既有有界观察器：SCM 接受单次控制后允许短暂旧状态，只接受本方向 pending；配置漂移、回退和超出原 deadline 均拒绝，零命令补发。原实现的三项失败保留；新八项和原共享三项逐名通过。
+
+完整 workspace 为 189 targets、1,363 passed / 0 failed / 22 默认 ignored；fmt/check/test、strict Clippy、质量和完整合规均 exit 0，四份源码及全量原件独立核验 PASS。细节见[升级服务观察验收](installed-release-service-observation-acceptance-20261109.md)。这不是本机故障归因或部署证据，未刷新完整 Final/IP；原升级、冻结提案和原生义务仍开放。当前命令进程未提升，未修改全机 UAC。
+
+## 2026-11-09 普通 Shell 的有界清理与 Unknown 通过，尚未部署
+
+`b131832` 修复后代继承输出管道时的无界等待：原 child/readers 共用有界清理、八槽准入及唯一监督，未确认结束只保留 Unknown，新 backend 不能绕过原清理。四类真实故障均证明原 marker 恰一次、零重复派发；原清理结束不改写结果，普通成功/失败和已确认取消保持区分。
+
+最终七阶段均 exit 0，workspace 为 189 targets、1,355 passed / 0 failed / 22 默认 ignored，strict Clippy、质量与完整合规通过；四份源码与全部日志、计数、失败原件及空间报告独立核验 PASS。原空间门拒绝、随后 Clippy 的夹具拒绝均保留；修改测试后重新完成整轮，未复用旧源码测试结果。细节见[Shell I/O 组件验收](installed-shell-io-lifecycle-acceptance-20261109.md)。本次未部署、未启用安装版 Shell 或刷新完整 Final/IP；本机原升级和三份冻结提案仍开放。
+
+## 2026-11-09 MCP 未确认副作用与 Harness 挂起恢复通过
+
+`1b6884f` / `d43e27a` 修复工具已产生副作用却丢失/返回无效响应时的错误终态，以及 Harness 把已持久化 Unknown 当普通失败继续调用模型的问题；副作用后的取消和再次取消都保留原 run 待裁决。同号重放、真实 SQLite 重启和 owner 持久裁决证明 marker 恰一次、零额外派发；明确结果与派发前取消仍正常处理。
+
+workspace 为 188 targets、1,346 passed / 0 failed / 22 默认 ignored；fmt/check/test、strict Clippy、质量与完整合规通过。原空间门停止及相同源码续跑分开留证，没有重跑完整测试、清理缓存或降低阈值；七份源码和所有检查原件另行核验 PASS。详见[MCP Unknown 组件验收](installed-mcp-unknown-outcome-acceptance-20261109.md)。这些提交没有部署到本机，不提升完整 Final/M5/IP；原升级未结算，管理员诊断未取得结果，没有重跑旧操作或修改 UAC。
+
+## 2026-11-09 普通 MCP 发现与调用 I/O 通过，受管接入仍开放
+
+`320d0b0` / `a372499` 修复既有 stdio 的阻塞写入、无界帧和 reader 所有权：调用共用 deadline/cancel，发现共用全流程 deadline；发布/终态前显式清理，原 child/worker 未确认结束时保留材料并阻止新 admission。真实有限子进程分别覆盖大输入超时/取消、超长帧、输出预算与后代持管；发现端不发布不确定 metadata，调用端清理不明保留唯一 Unknown。
+
+最终八阶段门全部 exit 0，workspace 为 187 targets、1,337 passed / 0 failed / 22 默认 ignored，调用/发现专项分别 9/5。六份源码、八份日志、计数及资源报告另行核验 PASS；先行空间门拒绝与 65 份缓存摘要保持压缩原件保留，删除 0 文件。精确绑定、采样与尚未验证的副作用/继承管道边界见[MCP I/O 组件验收](installed-mcp-stdio-io-acceptance-20261109.md)。本次没有安装版 managed MCP、该组件部署或完整 Final/IP 通过声明；三份冻结提案继续开放，没有改动系统安全策略。原 UAC 请求已在 10:29:58 启动独立的 `7b13529` 本机窗口，10:34:47 在正式升级原操作未结算时停止；只检查原号，不重跑。详见[原生状态更新](installed-product-remaining-obligations-audit-20261109.md#7-原生窗口取得回执后的状态更新)。
+
+## 2026-11-09 隔离 PTY 的八项 I/O 组合通过，生产接线仍开放
+
+`e9da708` 让现有 `PtyBackend` 实际运行在测试专用 Low AppContainer/Job 中，补上此前两个组件分开取证的接缝。输入超时/取消、持续输出、严格预算、正文 append 拒绝、尾部、截断和 exit 7 均核对准确结果；外层独立检查原 runner/conhost/child 的 token/Job，原进程退出、Job 清空和 ACL/profile 清理全部 PASS。最终二进制显式执行 4 tests、11 个独立实验，包含原文件派生限制和两个原终端场景，不把默认 ignored 计入通过。
+
+完整组件门为 187 targets、1,329 passed / 0 failed / 22 默认 ignored，fmt/check/strict Clippy/结构质量/完整合规均通过；四份源码、六份日志、最终程序和 11 份回执另行核验 PASS。精确摘要、时间及先行原件见[组合验收](installed-isolated-pty-io-composition-acceptance-20261109.md)。生产 PTY、初始化/OS 关闭异常矩阵、三份冻结提案、原生批次和完整 IP01–IP24 继续开放；本次未部署、未更改 UAC、未刷新完整 Final。下文两个独立组件的限制保留各自采样时的事实，后续八项组合结果以本节为准。
+
+## 2026-11-09 普通 PTY 阻塞 I/O 修复完成，安装版接线仍开放
+
+`451f3b4` 修复同步输入阻塞期限、持续输出饿死超时检查及关闭/join 无界等待。读写有界队列独立运行，原清理由监督线程持有；超过 2 秒等待仍未核实时保留 Unknown、占用名额并阻断新程序。新增八项真实 Windows 组件场景与两个单元场景，最终 workspace 为 187 targets、1,329 passed / 0 failed / 21 默认 ignored，fmt/check/strict Clippy/结构质量/完整合规均通过；四份源码与六份日志摘要及八份原现场另行核验 PASS。
+
+旧实现的两个期限失败、先行 VT 断言与其他失败日志保留，最终八项均未触发外层强制 Job 清理。证据和实际采样时间见[PTY I/O 验收](installed-pty-io-lifecycle-acceptance-20261109.md)。这些场景作用于普通 backend，未合并成 Low AppContainer 故障矩阵证明；生产授权、输入/输出与 placement、三份冻结提案、原生批次及完整 IP01–IP24 继续开放。本次未部署、未修改 UAC、未刷新完整 Final。
+
+## 2026-11-09 隔离 PTY 三项机制通过，生产与故障矩阵仍开放
+
+`1207740` 在测试专用入口中证明 Low AppContainer 内的真实 ConPTY、runner/conhost/child/grandchild 的独立 token/Job 核验及原树取消；生产派生限制反例继续由 OS 拒绝。两份先行实验的退出观察清理不明已仅沿原 Job/lease 恢复，零程序重启，原失败记录保持。完整组件检查为 186 targets、1,319 passed / 0 failed / 20 默认 ignored，strict Clippy、结构质量与完整合规均通过。
+
+最终 all-targets 构建与先行显式实验的 fixture 二进制不同；在已提交干净源码上重新绑定最终 fixture 后，仅显式运行三个机制场景，3/3 及各自清理 PASS，并实际设置父进程自建代理/凭据标记核对隔离。不是重复整仓回归，也不把 ignored 默认计为通过。完整证据、两份原件恢复与仍未执行的 I/O 故障矩阵见[本轮验收](installed-isolated-pty-mechanism-acceptance-20261109.md)。本次未部署，未启用生产 PTY、未刷新完整 Final；三份冻结提案、原生窗口和 IP01–IP24 继续开放。
+
+## 2026-11-09 PTY 启动接纳修复通过，原生机制仍待验证
+
+`0e6dccf` 修复普通 PTY driver 先创建程序、后接纳 Started/检查取消的缺口。强化回归用真实 CIM 进程观察复现旧实现三项失败；修复后新四项与原 M2 四项通过。最终 workspace 为 185 targets、1,317 passed / 0 failed / 16 默认 ignored，fmt/check、strict Clippy、结构质量与完整合规通过。原流程在完整测试后因空间门停止的回执保持；93 个闲置主缓存程序逐份摘要保持压缩后，只续跑尚未执行的三项检查，无删除或阈值放宽。细节及原件摘要见[本轮验收](installed-pty-admission-correction-20261109.md)。
+
+原 UAC 仍为同一存活进程，缺少三个窗口回执；本轮没有部署或刷新完整 Final。新增[隔离 PTY 机制设计稿](../architecture/proposals/installed-isolated-pty-mechanism-spike.md)明确只取组件技术证据，未启用生产派生 profile。三份既有冻结提案、引用输入/结果/其他消费者、PTY I/O 故障边界及 IP01–IP24 继续开放，整体目标保持进行。
+
+## 2026-11-09 worker 文本入口类型修复通过，尚未部署
+
+`cff8a29` 修复 Binary manifest 的正文恰好能按 UTF-8 解码时被误投影为文本并完成的缺口。现有文本消费者在读取正文前要求声明为 Utf8；Binary 保留原动作 Unknown，无输出或成功证据，同号核实不重新 dispatch。修复前新增回归实际失败，修复后专项 12 项、workspace 184 targets / 1,313 passed / 0 failed / 16 默认 ignored，以及 fmt/check/strict Clippy/质量/完整合规通过。原流程的空间门停止及剩余检查续跑均保留独立回执；空间回升后维护脚本实际压缩 0 文件。详见[本次组件验收](installed-worker-encoding-correction-20261109.md)。
+
+本次未部署、未刷新完整 Final 或原生验收；原升级仍待原提权批次的真实回执。三份冻结提案、截图/引用输入/PTY 及其他受管消费者和 IP01–IP24 的剩余义务继续开放。
+
+## 2026-11-09 加密工件回执修复通过，安装结果链仍开放
+
+`85afa70` 修复 `ProtectedRuntimeArtifacts` 的返回摘要/长度误用密文文件值：现在与 content_ref 解密得到的原始内容及材料登记一致，历史回执不重写。真实保护存储回归修复前断言失败、修复后通过；完整 workspace 为 183 targets、1,311 passed / 0 failed / 16 默认 ignored，格式/check、strict Clippy、D RuntimeOnly、结构质量与完整合规均 exit 0。原空间停止记录保留，验证只续跑剩余阶段；49 个缓存程序只做字节保持的可逆 NTFS 压缩，无删除或阈值放宽。详见[本次修复验收](installed-artifact-receipt-correction-20261109.md)。
+
+本次不是新的完整 Final 或原生升级；安装仍为 `cf3fbc9`，原三份管理员/原生/产品窗口回执仍缺。新增[桌面结果接线草案](../architecture/proposals/installed-desktop-output-closure.md) 将 helper→Host→core→Web 的原始工件、绑定、保护投影与同号恢复写成可审查范围，仍待明确契约批准；既有受管消费者和桌面授权提案也保持待批。引用输入、真实 PTY 与整体 IP01–IP24 未因该修复关闭。
+
+## 2026-11-09 当前源码完整 Final 通过，整体安装目标仍开放
+
+干净 `shu/closure-inventory@6899f56` 的原 Final 在本地时间 03:14:03–04:11:07 完成，exit 0，结束时工作树干净。内嵌 M5 真正取得 S1–S99 总门 PASS；A/B/C/D 逐名 **47/50/36/73，共 206 项**，C24 当前源码/真实工件、typed 工件、core/M5 生成与仓库回执的独立验证和 compare 全通过。workspace 两段各为 **183 targets、1310 passed / 0 failed / 16 默认 ignored**，不叠加；Python **94 passed / 1 skipped**。原始终态、摘要和空间报告见[核心终验 §7](core-brain-closure-acceptance-report.md#7-纠正-scope-与闭合清单后的完整源码终验2026-11-09)。下文“Final 仍待”等表述保留各先行阶段，后续终态以本节为准。
+
+安装仍为 `cf3fbc9`；原生签名升级仍只等待原 UAC，没有管理员启动/升级回执。受管能力消费者、桌面授权及 helper 输入/二进制工件/PTY 等接线仍有真实缺口，完整 IP01–IP24 未通过。新补的[剩余义务审计](installed-product-remaining-obligations-audit-20261109.md) 逐项保留完成判据、代码前置确认和环境证据；不把源码 Final 或正确的 unavailable 展示当作整个产品完成。本次只记录验收，未改冻结协议、安装程序、服务、UAC 或原 Unknown 请求。文档状态回填后，规范发布回执按原规则独立重新绑定，不重复完整 Final。
+
+## 2026-11-09 工作空间纠正与删除后的审计水位修复，尚未部署
+
+真实安装的项目纠正已 Confirmed；从该来源准备遗忘返回 HTTP 200，但正式业务回执为原 Unknown/plan=null，没有执行删除或换号重试。隔离复现发现正文派生事件加密 scope 回落默认工作空间、共用无正文缓存的保守血缘，以及删去 aggregate 尾部后 replay/rebuild 水位回退三处组合问题。本批限于受验证纠正批次及可证明无正文的内置缓存修复，不放宽跨 owner/scope 拒绝，不改冻结协议或事件图。
+
+边界说明 `84f324d`、实现 `d76b113` 已分开提交；整仓最终质量门实际 exit 0，183 个 Rust 测试目标、1,310 passed / 0 failed / 16 默认 ignored，前端 118/118、strict Clippy、完整合规、原生安装器退出夹具 2/2 与冻结 workspace 门均通过。纠正/真实 core 重启和配置/离线恢复两项原进程测试最终串行 2/2、exit 0。组件正反证据及先前并行 502 的完整记录见[纠正 scope 验收](installed-product-correction-scope-acceptance-20261109.md)。当前安装继续是 `cf3fbc9`；此前 `20261108-5ad46d4` 候选不能覆盖新源码。真实遗忘、备份恢复及完整 IP20/IP24 保持开放，未因组件测试关闭。
+
+后续完整 Python 回归发现 D 波漏登两项新增数据保护测试，原失败日志保留。独立分支 `shu/closure-inventory` 的 `037a9c8` 仅补齐清单，A/B/C/D 为 47/50/36/73 项；完整 Rust 1,310/0/16、完整 Python 94 passed / 1 skipped、格式/编译/结构与完整合规通过。驱动随后因卷剩约 16.1 GiB，在严格 Clippy 前被空间门阻止，不能记为整门通过。Clippy、M5、新源码四波与 Final 仍开放；原 `7b13529` 签名升级批次继续保持原件、等待同一 UAC，无升级回执。细节见上述验收 §5，不能以独立源码分支推进宣称安装 IP 已通过。
+
+后续补证已完成严格 Clippy 和 A/B/C/D RuntimeOnly **47/50/36/73，共 206 项**；正式 C24 六类各两轮均 `Pass (LiveConfigured)`，独立 typed/源码一致性验证通过。当前四波工件已重新 seal/assemble/verify，汇总 digest 为 `sha256:03563ce08d89ea6b7fb99ce70bea8d72b67984fd1ae1c1b36d96af261b4b590b`。只对闲置构建产物做逐文件摘要保持的可逆 NTFS 压缩，无缓存删除或资源阈值放宽；此前空间失败记录保留。当前 core/M5 发布回执与完整 Final 仍须 clean-tree 独立门，安装未因源码补证而升级，IP20/IP24 继续开放。逐项工件及边界见[纠正 scope 验收 §6](installed-product-correction-scope-acceptance-20261109.md#6-当前四波严格-clippy-与真实-c24-补证2026-11-09)。
+
+## 2026-11-08 已安装项目监管与工作空间上下文取得真实证据
+
+旧安装 `cf3fbc9` 的正式项目登记、暂停/恢复、同号重放、陈旧版本/异义拒绝及双请求 CAS 已验证；竞争请求只一个成功，最终监管暂停在版本 3。浏览器绑定测试会话的 workspace 后，一次真实 run 的 `SessionBound`、charter context、实际 `compatible:gpt-6.1-sol` 调用、19 个事件及刷新历史均核实，零工具提议/执行，原三个 run 事件保持。这是部分 IP17/IP19；不提升完整 IP24。合并回执和 12 份工件摘要见[本轮项目与上下文报告](installed-product-workspace-context-acceptance-20261108.md)。
+
+另发现旧安装把未执行路线误显示为执行中，`7863920` 已修正前端按节点证据展示，尚未部署。完整源码质量门 exit 0：Rust 1304 passed / 0 failed / 16 默认 ignored、前端 118/118、strict Clippy、合规与实际 Inno 退出夹具 2/2 均通过；完整 M5 和新源码发布审计尚未重跑。签名升级的提权启动被 Windows 取消，无管理员 PID/原生回执、无升级；旧 `d15323a` 候选与批次不能覆盖本轮新源码。下文保留此前各批历史。
+
+## 2026-11-08 会话表单已修复并通过真实浏览器组件验收，仍待部署
+
+`8ada1f6` 将浏览器不支持的重命名/归档 script dialog 改为页面内表单，固定原会话、版本与命令，409 显式重读，未知结果只核实原操作。真实临时 Host/Web/Core 与浏览器完成九次后端观察，校验、取消、重命名、并发冲突、归档和刷新均通过，零 run、零模型调用。旧安装另有一次真实对话及刷新恢复证据，不与修正版组件结果混用。
+
+完整源码质量门 exit 0：183 个 Rust 测试目标、1304 passed / 0 failed / 16 默认 ignored、strict Clippy、前端 115/115、合规和组件门通过；实际 Inno 退出夹具独立 2/2 通过。首次链接因临时进程占用失败的日志保留。本轮未重跑完整 M5、未升级本机，旧安装仍是 `cf3fbc9`；完整 IP17/IP24 不计通过。最终候选必须绑定新干净源码和独立审计，不能复用 `3b9a1cf` 旧候选。详细证据与限制见[会话操作验收](installed-product-session-actions-acceptance-20261108.md)。下文保留此前各批历史。
+
+## 2026-11-08 文件 worker 已拆除桌面链接，修正版尚未部署
+
+`ec56b71` 新增独立无桌面依赖文件入口及七程序包、签名 manifest 选择、恢复基线与 PE 导入门；历史六程序布局继续只按原验证结果读取。完整 Rust 回归为 183 个测试目标、1304 passed / 0 failed / 16 默认 ignored，Python 95 tests（1 skipped）、strict Clippy、前端 115/115、合规、NTFS 10/10、Inno 退出夹具 2/2 均通过。真实 Low AppContainer 取消/失败/文件替换反例亦通过，但不是安装服务身份验收。
+
+第二次完整 M5 调用最终被 S99 的依赖表格漏行阻断，本批已补齐同一依赖审查；不能称该完整调用 exit 0。原安装请求的 DLL_INIT_FAILED 已正式裁决为 Aborted，历史保留、零重派。当前 OS 独立观察 Host/Web/Brain Running，updater Stopped；仍是旧安装，新签名候选、升级与新文件矩阵尚未执行。详情及准确证据边界见[本轮文件入口验收](installed-product-headless-file-acceptance-20261108.md)。下文是此前各批历史。
+
+## 2026-11-07 已复现安装失败的模块加载根因，修正全量回归通过
+
+23:25 的实际管理员 Prepare-only 比较复现了原阶段 5、第 101 行失败：固定根存在且参数正确，具体错误为 `CommandNotFoundException / CouldNotAutoloadMatchingModule`。PowerShell 7 父进程的模块发现环境影响 Windows PowerShell 子进程，不是目录 DACL 不匹配。源码改为从当前 `$PSHOME` 显式加载内置 Security 模块，保持原 ACL/owner/治理和失败即停；新增不兼容同名模块的实际子进程反例，Windows PowerShell 5.1/PowerShell 7 各 10/10 PASS。23:42 完整源码门 exit 0：182 个 Rust 测试目标、1301 passed / 0 failed / 16 默认 ignored、strict Clippy、前端 115/115、完整合规与原生安装器退出夹具均通过；仍不是修正后签名包安装或 IP 通过。
+
+修正后的原生比较 UAC 已被 Windows 取消，未取得有效 PID 或回执；没有重发实际安装，当前仍零 ForMe 服务。后续固定批次与证据边界见[本轮模块加载验收](installed-product-native-security-module-acceptance-20261107.md)。下列记录是此前各批历史。
+
+## 2026-11-06 21:02 新诊断候选仍未安装，失败已定位至 ACL 读取
+
+实现 `de28e02` 与文档 `07d0bdc` 已提交，完整源码质量门 exit 0（1301 Rust passed / 0 failed / 16 默认 ignored、前端 115/115、strict Clippy、完整合规及原生夹具）。干净 `07d0bdc5cbac64286dbe6c2ec5d2b9f480a43cf9` 的新开发签名候选于 21:02 实际执行一次：权限 helper child exit 1，阶段 5、`service-access.psm1` 第 101 行的 `Get-Acl`、HRESULT -2146233087、分类 13；Inno exit 7。新诊断证明失败发生在原 ProgramRoot 的 ACL 读取，不能据此认定 DACL 不匹配或直接放宽权限。
+
+没有复制 payload、创建新 identity 或登记服务；后续正式信任、认领、模型、文件、停启及升级全部未执行。独立只读 ACL/原 helper 比较和 Prepare-only 完整包夹具又能通过，没有重现真实签名包的错误；完整包夹具强制在 payload 前终止，不是安装或 IP 通过。另有一份生成错误的夹具结果无效，保留其失败。21:11 发起的父进程环境比较随后被 Windows 返回 UAC 取消，没有有效管理员 PID 或实际结果；当前没有运行中的完整安装，零 ForMe 服务，整体目标未完成。精确回执与待验证边界见[本轮验收 §9](installed-product-service-settle-acceptance-20261106.md#9-新诊断候选的实际失败与比较边界)。下文为各批次历史。
+
+## 2026-11-06 19:54 测试重置已执行，重新安装在目录准备阶段失败
+
+服务观察修正 `4c7062f`、离线备份摘要修正 `46c0168` 已分别提交；完整源码门 1301 Rust passed / 0 failed / 16 默认 ignored、前端 115/115、strict Clippy/合规/原生安装器退出夹具及宿主 387/387 均通过。干净 `fac72eb` 已生成安装候选及独立验证的 `-ip14` 签名候选，仅限本地开发验收，`release_ready=false`。
+
+owner 已有测试重置授权及本次 UAC 放行后，固定窗口于 19:54 清除了旧测试实例的四服务、两个固定 ForMe 根和唯一卸载登记；旧账号、keys、脑、配置、workspace、备份和未决 Stop 不备份、不迁移，也没有被伪造为恢复成功。仓库、外部项目及源码验收工件保持。固定新安装器只运行一次，在 `PrepareToInstall / protect empty installation roots` 返回 exit 7，发生于 payload 复制/hostctl prepare/新服务登记之前；后续认领、模型配置、文件、停启备份和升级步骤均未执行。
+
+随后首次目录诊断 UAC 被 Windows 取消，没有执行；20:05 的独立诊断已实际完成：零 ForMe 服务，ProgramRoot 为空且 owner/DACL 逐条符合原策略，DataRoot 不存在，PowerShell 5.1/7 的隔离创建各自验证通过。独立恢复窗口的前两次启动被 Windows 返回 UAC 取消；20:24 的第三次已实际执行，补齐原策略的空 DataRoot 后，安装器仍在同一准备阶段 exit 7，未复制 payload、登记服务或激活任何下游步骤。两个固定根现均为空且受保护，零 ForMe 服务，Product URL 不可用。
+
+20:35 原生 Inno Prepare-only 比较夹具实际启动 64-bit 原 helper，固定根参数匹配、child exit 0，根和服务保持；它没有复现真实包的失败，不能据此断言位数或 ACL 根因。另一份诊断 wrapper 自身失败，保留其无效结果。源码现增加只读数字阶段诊断与 launch/child exit 区分，保持原权限与失败即停语义；新候选尚未安装，完整 IP24 仍未通过。恢复安装不计 clean IP01。完整范围、验证和回执摘要见[本轮验收 §7–8](installed-product-service-settle-acceptance-20261106.md#7-实际窗口安装准备失败与当前现场)。下文 Running/ready/尚未执行均是更早批次的历史观察，不代表当前实例可用。
+
+## 2026-11-06 双向 peer 修复已回归，真实停服/离线验收又发现两处实现缺陷
+
+双向服务进程/token 最小查询权限已按契约 `de830a0`、实现 `8fde42c` 落地；第二个文件 Unknown 也已正式 Cancelled，原事实保留、零重派。干净 `0252270` 的完整 M5、宿主 384/384、closure A 47/47、D RuntimeOnly 71/71 均通过，已生成独立验证的开发签名候选；该候选尚未部署，不能升级为安装版文件链路成功。
+
+当前安装中的真实备份/新路径恢复候选矩阵通过；随后正式 StopCore 留下 RecoveryRequired，而独立 SCM 确认 Brain 已停止。Host/Web 持续运行，旧停止命令不重发，journal 不改写。离线核验实际成功，但同一备份的在线/离线 `DataBackupView.digest` 含义不一致。源码已修正“OS 接受控制后短暂旧状态被过早判失败”和离线摘要错用 manifest 的问题，定向 5+3 项及完整源码质量门通过（182 Rust targets、1301 passed / 0 failed / 16 默认 ignored、strict Clippy、前端 115/115、原生安装器成功/失败夹具与完整合规）。详情与当前证据边界见[服务终态与备份摘要验收](installed-product-service-settle-acceptance-20261106.md)。
+
+普通维护未决事务会占用现有全局互斥，不能通过另起 StartCore 洗掉原失败。本轮沿用 owner 已授权的测试重置方式准备修正版安装、认领/自动启动、审批读写删与正式停服/离线核验/启动窗口；尚未执行该新窗口，不以准备脚本或旧签名包代替原生证据。下列段落保留各批历史观察。
+
+## 2026-11-06 已安装文件验收发现两层连接问题，首层已修复部署
+
+真实审批前参数摘要替换与拒绝写入均保持零副作用；首次正常批准却使 Host 因后续 named-pipe 实例仍使用 FIRST_PIPE_INSTANCE 而退出，主脑保留 Unknown。实现 `e057141` 修复持续 listener 和提前断开/拒绝 peer 的生命周期，完整源码门 1295 passed / 0 failed / 15 默认 ignored、前端 115/115、strict Clippy/合规、永久宿主门 381/381 通过；显式真实 AppContainer 文件组件也完成 Read/Write/Delete 与加密结果封存。
+
+原 Unknown 已由独立原件证据支持的 owner 显式取消收口，历史保留且零重派。本机只更新 Host 后，Host/Web/Brain 稳定运行、配置保持；新正式文件请求仍 Waiting/Unknown，目标未生成，当前正在核对剩余服务身份/transport 或 worker 准入失败。没有重发该 job，也未继续其后的读删；不能由组件成功宣称 IP10/IP24。完整干净源码的开发签名候选已生成，但正常完整升级尚未执行，active release 仍是 d22b6a3。结果与工件边界见[本轮管道与文件验收](installed-product-worker-pipe-acceptance-20261106.md)。下列为各批历史。
+
+## 2026-11-06 Owner 授权测试重置，新版已在本机运行
+
+Owner 明确允许“所有东西都可以重置，不需要留任何东西”后，已停止并删除旧四服务、旧两个固定 ForMe 根和唯一卸载登记；旧账号、keys、脑、配置、备份和未决升级 journal 不备份、不迁移。仓库/外部项目及既有源码验收工件保持。旧升级随测试实例销毁而移除，不补造 Aborted 或恢复成功。
+
+当前候选 `forme-windows-x86_64-20261106-d22b6a3` 的安装器实际 exit 0，六程序摘要逐一匹配 bundle；独立新安装已认领，沿正式 Web API 保存本地既有测试模型后 Brain 自动启动并 ack revision 1，产品状态 ready。真实模型 run Complete，19 个 stream_seq 连续事件包含 SessionBound、context build、ModelCallStarted/Finished、Verification 和 RunComplete；同 key 重提返回原 run 且零新增模型调用。匿名 401、错误 Origin/缺 CSRF 403、零新增 run 的原生反例也已补验；首份 smoke 的 CSRF fixture 头复用错误保留，并以独立补充回执纠正，不重跑模型。
+
+原生服务窗口也已闭合：Brain offline 时 Web 维护可用；Host restart 后 Brain 自动恢复；Web restart 后原 session、owner/store、回答及原 run 的 19 事件保持，三个业务服务 Running。初版脚本遗漏依赖停服后的 Web start，其超时与独立完成回执均保留；未修改产品代码。SCM Running 后首个页面实测 63 ms，不外推 OS 冷启动性能。
+
+源码供应链审计及 artifact verify PASS，receipt `sha256:0865d1aa056b6170a682ae5621b6fbea90a33a78fff56b0245957429c8e8cf03`；不是完整 M5 总门刷新。当前 runtime doctor 仍为 blocking：notification worker 缺绑定，shell/browser/computer/PTY disabled，MCP/App API/plugin 未配置；产品设置受管消费者的既有缺口继续开放。真实隔离 worker、升级恢复、OS 冷启动/注销及完整浏览器/IP 场景继续取证，完整 IP24 与正式发行仍未通过。精确范围、候选和回执见[本机重置与安装记录](installed-product-local-reset-20261106.md)。下列段落为各批次历史。
+
+## 2026-11-06 生产历史收集器接线与本机收尾路线
+
+`315960b` 已将真实只读 `LegacyReviewCollector` 接入 managed Host：从固定受保护目录读取独立签名来源/报告，核对原 journal Planned 时间，并组合档案、management repair/SCM 与持有期原数据检查。缺材料仍 unavailable，错材料拒绝，不生成 origin 或改写旧历史。完整源码门 exit 0（182 Rust targets，1293 passed / 0 failed / 15 默认 ignored，strict Clippy、前端 115/115、结构门与完整合规）；永久宿主门 379 个逐名场景和新增生产组合 12/12 通过；安装器成功/失败退出另行 2/2 通过。详见[本轮组件验收](installed-legacy-review-native-composition-acceptance-20261106.md)。没有刷新 M5/发布回执或 IP01–IP24，也未部署到原安装。
+
+owner 最新要求先处理原机未完成升级，再在本机测试。只读复查为 Host/Web Running（PID 75976/32464），Brain/updater Stopped；未触碰原安装程序、脑、配置、密钥或服务。历史预检仍 Unverifiable，本地五份安装/操作/网页档案虽匹配文档摘要，但没有原数据 origin 或独立历史连续性。精确旧源码的 release 重建成功但与原二进制摘要不一致，未把它当来源证明。下一步准备本机旧测试安装的准确保全/处置方案与当前签名候选；不重发原 Upgrade、不把未知改成成功。具体缺项见[当前证据状态 §6](installed-legacy-recovery-evidence-status-20261106.md#6-本机路线与来源重现尝试)。此前 VM 建议由用户的本机选择取代；下列更早段落保留历史观察，不代表最新施工状态。
+
+## 2026-11-06 原 Host/Web 恢复与 worker 资源守卫
+
+owner 的“继续下一步”覆盖此前列明的两项工作，契约已先以 `0ba3f3e` 落库。原机于 11:38（Asia/Shanghai）成功完成固定 Host SCM 路径表示修正，Host/Web 各限定启动一次；11:59 独立只读复查两者仍 Running（PID 75976/32464），18765 为 Web listener，页面入口 HTTP 200。程序/config 字节保持，Brain/updater 仍 Stopped，原 Upgrade 没有重派。精确脚本、回执摘要及保全边界见[原机恢复结果](installed-original-host-path-restore-20261106-result.md)；不再等待此前这项批准或重复 Apply。
+
+资源守卫实现 `e649b84` 已接上实际 adapter 的 children 排他，AppContainer 同时核验并持有原 sandbox lease writer，整个守卫保持到恢复 callback 返回。缺观察能力、活资源、未 cleanup lease、poisoned 或原件水位不符均拒绝，不以空日志或调用者回执取得恢复资格。完整源码门 exit 0（182 Rust targets、1281 passed / 0 failed / 15 默认 ignored、strict Clippy、前端 115/115 与完整合规），永久宿主门 379/379、最终空间报告 PASS。Linux 交叉检查缺 C 工具链，macOS 未验证；Inno exit fixture 和 IP01–IP24 NOT_RUN。精确日志摘要及限度见[本批验收](installed-worker-resource-guard-acceptance-20261106.md)；该补丁尚未部署到原安装，M5/发布回执未刷新。
+
+完整生产 collector、独立历史来源/构建绑定、worker/lease 历史连续性、精确签名管理修复和原 Upgrade 显式裁决仍开放，见[当前八项材料状态](installed-legacy-recovery-evidence-status-20261106.md)。网页入口恢复不是 BrainReady 或完整 IP PASS。下列段落保留各批次当时的观察；其中“四服务停止”“等待路径批准”等不代表本段之后的现场。
+
+## 2026-11-06 worker 回执只能确认真实 Host 观察
+
+契约 `2e99841`、实现 `eb99013` 修复 `record_receipt` 接受调用者自报终态的问题：现在只读确认原 journal 已持久化的完整同一回执，重读原件并核对内存水位，不隐式观察进程、不封存新结果、不追加事实。真实 Windows Job 活进程反例、逐字段替换、重启 Unknown、清理失败和并发确认均通过；原 Unknown 不被洗成完成。当前 HTTP 未暴露该库入口，不将其描述为既有网络攻击接口。
+
+完整源码门与永久宿主门均 exit 0：182 Rust targets、1269 passed / 0 failed / 15 默认 ignored，strict Clippy、完整合规、前端 115/115、规模棘轮和最终空间报告 PASS。永久宿主门明确 IP01–IP24 NOT_RUN，缺 Inno toolchain 的安装器 exit fixture 也为 NOT_RUN；M5/发布回执未刷新。完整日志摘要见[本批验收记录](installed-worker-receipt-origin-acceptance-20261106.md)。
+
+原安装仍为四服务 Stopped/PID 0，18765 无监听，本轮没有原生变更；路径恢复 Apply 的精确答复仍待取得。实际进程/lease 资源守卫已有[待确认接口提案](../architecture/proposals/installed-worker-native-quiescence.md)，尚未修改 trait 或实施。历史来源、生产 collector、签名管理修复与原生迁移继续开放，整体目标未完成；这批已授权修复与验证已经收口，不重复跑同一整仓门。
+
+## 2026-11-06 原安装恢复依赖与旧 updater 源码核对
+
+八类历史恢复材料的实现/真实观察/缺项已汇总于[当前证据状态](installed-legacy-recovery-evidence-status-20261106.md)。精确 `694b6bb` 源码证明备份和切换先有持久 intent，但 pending Quiescing 期间可能已经 Stop 服务，不能从 journal 水位推出“没有任何副作用”。原候选、旧诊断脚本/回执与管理员历史预检的 Host 摘要对应；原 Inno receipt 没有绑定 Rust 编译来源，不能借此将 `UpdaterCodeAudit` 记为 Verified。
+
+当前四服务 Stopped，进程未提权，本轮没有原生修改；路径恢复 Apply 精确问题待答复。生产 collector、独立历史来源、签名管理修复/实际迁移和联合 IP 仍开放。缺来源不能靠补签或反复源码回归弥补，本记录也不改变既有冻结协议或授权。
+
+## 2026-11-06 worker 原件与内存恢复水位一致性
+
+`bca17da` 先细化原件检查，`f83b63e` 修复恢复观察只信 worker 内存投影的问题：在既有 operations 互斥与原文件锁内有界重读完整 journal，重放真实 hash chain 后核对水位；原件损坏或合法截断使 writer 拒绝后续变更，完整在途 job 只拒绝静止观察。十个原创正反场景已加入永久宿主门。
+
+最终统一源码门 exit 0（182 Rust targets、1262 passed / 0 failed / 15 默认 ignored、strict Clippy、完整合规、前端 115/115），永久宿主门也 exit 0。M5/发布回执和 IP01–IP24 没有由此升级；四个原安装服务仍 Stopped，路径恢复 Apply 的精确确认待答复，原生历史 collector、独立来源与实际恢复继续开放。工件摘要、最终空间报告及 stdout/stderr 日志边界见[本批验收记录](installed-worker-original-journal-acceptance-20261106.md)。
+
+## 2026-11-06 工作空间与项目命令的真实浏览器修正
+
+`088254d` 修正约束准备结果的 nested schema 解析和项目登记/修订/取消成功回执的形状误判，明确目标引用与可执行规则的填写边界。进程测试现经真正的前端客户端消费 Host/Web/core 实际响应，覆盖提交、陈旧版本拒绝及重启保留；最终嵌入资源经浏览器核对约束保存、项目登记/暂停/修订/取消和刷新保留。
+
+统一源码门通过：182 Rust targets、1252 passed / 0 failed / 15 默认 ignored，strict Clippy/完整合规/结构门；前端 115/115。最终资源另经 Gateway all-target 回归 135 passed，数字不重复累加。本轮未修改原安装，四服务仍停止，路径恢复 Apply 精确确认待答复；生产历史 collector、原生恢复与完整 IP 仍开放。细节及工件摘要见[工作空间前端协议验收](installed-product-workspace-wire-acceptance.md)。
+
+## 2026-11-05 原件诊断与原 Host 恢复失败：当前四服务停止
+
+20:54 获批窗口完成 Web/Host 各一次 stop 后，外层快照校验失败。owner 随后批准只读诊断与恢复；诊断实际证明 Rust inspector exit 0、原 journal/程序/配置/ACL 保持。21:23:42 请求原 Host start 一次后失败，Web 未启动；SCM 的原有限恢复策略再启动三次也失败。四服务均 Stopped，Host/updater ExitCode 1、Web/Brain ExitCode 0，网页不可达。未换程序/配置/ACL，未迁移数据或重发原 Upgrade。
+
+21:36 的后续只读诊断已完成：14 项快照检查和五项身份绑定全通过，原件保持。脚本误把登录名当作系统 owner ID 是采样误拒原因，已按摘要锁定的历史正式回执纠正后续校验。Host 错误文件仍是 10 月旧记录；另已确认已安装旧 Host 的严格 SCM 路径谓词与先前获批的同文件分隔符表示不兼容。[有限路径恢复计划](installed-original-host-path-restore-20261105-plan.md)已准备且两版 PowerShell 各 29 项隔离检查通过。管理员只读预检没有实际结果，不计通过；Apply 尚未执行，不把推导当原生恢复成功。
+
+`48211dc` 补齐原数据 child、传输与截止时间的持有期检查，定向 42 项和完整源码门通过（182 Rust targets、1233 passed / 0 failed / 15 默认 ignored、strict Clippy、完整合规）；旧 M5 不自动覆盖本代码。实际结果、原始日志摘要和纯只读后续边界见[本轮记录](installed-source-window-and-data-custody-20261105.md)。下文 Running 均为历史观察；完整 collector、管理修复、迁移与 IP 仍开放。
+
+## 2026-11-05 旧脑首次认领：正式数据激活与 Web 账号衔接
+
+owner 已批准离线数据绑定确认与 runtime ack 分界，契约先以 `d8fdeec`、`968f571` 落库。当前源码接通真实固定候选发现、Store backup/restore、Host/worker 双 durable intent、revision 0 owner/data CAS、离线重验确认、持久 activation 与安装器公钥签名、Web auth schema 10 原账号承诺事务及前端选择入口；schema 1 新脑语义保留。重复请求、选择响应丢失、worker EOF、config CAS 后 activation 前 Host 重启均保留原号和失败现场，不盲重试或变成空脑。
+
+当前源码完整质量门（1230 Rust passed、前端 110/110）、永久宿主 326/326、身份 27/27、配置门，以及 closure A/B/C、D runtime-only 的 47/50/36/71 项逐名场景全部通过，精确结果与分层证据见[本轮报告](installed-bootstrap-data-activation-20261105.md)。M5 与干净源码发布回执最终状态独立记在 [M5 报告 §14](m5-acceptance-report.md#14-旧脑离线激活源码后的重验2026-11-05)。本批没有修改已安装实例、启停服务、接管用户数据或重跑原升级；真实模型配置后自动启动/ack、浏览器/SCM/ACL 联合旧脑接管与完整 IP13/IP24 尚未通过。缺基线历史 Upgrade 的原生 collector、可信历史材料、签名管理 reader 修复及实际迁移继续独立开放。
+
+## 2026-11-05 缺基线历史升级：正式 HTTP/Web 接线与原生只读预检
+
+`ad05bc7` 接通 Configuration 域的五个 Host 路由、真实 owner/session/CSRF/操作摘要重新认证的 Web API 和独立历史恢复面板。Intent 刷新只取原签名报告、结果未知只查原号，JSON 属性重排不改变 Rust/TypeScript 共同 domain digest。统一源码门 1174 Rust passed / 0 failed / 15 默认 ignored、前端 105/105、永久宿主门 272/272 和 closure A/B/C 均 PASS。获准清理无占用旧 dev 缓存并校验保留摘要后，D runtime-only 完整复跑 PASS（exit 0）；不证明新的 C24 live 或 D/Final。当前 M5 尚未重验，不沿用上批 receipt。详见[HTTP/Web 组件报告](installed-legacy-release-http-web-20261105.md)。
+
+本机只读管理员预检也已完成：四服务状态/PID/绑定前后保持，实际固定 Host/updater 摘要匹配此前获批的 `694b6bb` 诊断替换，四服务账户、参数和有限恢复策略与 2026-11-02 档案一致；无产品写入、启停或模型调用。原生 collector、档案本源/连续性、独占数据检查、独立管理 reader 修复和实际迁移仍未闭合；IP14–15/IP24 及整体目标保持开放。精确报告/摘要与边界见[原生预检记录](installed-legacy-release-native-preflight-20261105.md)。下节及更早段落为对应组件时期的历史状态。
+
+## 2026-11-05 缺基线历史升级：Host 隔离审查
+
+此前独立历史恢复只完成私有 journal 及其命名门，本轮补上 Host 的严格验签、持久 owner/config/active release 绑定、真实 worker 静止锁、提交前重查和只读原号/列表查询，同时修正原 takeover 到期、核实不得超出报告期限及 reader/updater 3/3 探测。实现提交为 `8991875`，统一源码门 PASS（1168 Rust passed / 0 failed / 15 默认 ignored）、永久宿主门 266/266 PASS；协议 6 项、相关 legacy 30 项与真实离线能力子进程 1 项另有定向证据，重复执行不相加。适用核心回归与 M5 的确切状态见[本轮组件报告](installed-legacy-release-review-20261105.md)。
+
+生产没有挂载真实原生 collector 与独立信任配置，正式历史审查 HTTP/Web、签名管理 reader 修复和实际本机迁移仍未闭合。八项文件/签名的隔离反例不证明真实 SCM、历史材料或本机数据通过；本轮未替换安装程序、迁移现场 journal、启停服务或重跑原 Upgrade，IP14–15/IP24 及整体目标保持开放。
+
+## 2026-11-04 旧脑首次认领：持久状态组件
+
+已批准的候选协议继续落地为 claim journal v2：保留 v1 字节/hash 前缀、禁止版本降级、固定候选/epoch/owner/worker/receipt binding、区分 Committed 与 Activated、未激活数据重启转 RecoveryRequired，并提供内部 service/setup 绑定的只读查询。22 项 bootstrap 场景通过，其中 10 项新增 journal 场景已加入永久宿主命名门。详细全量验证状态见[组件验收](installed-bootstrap-legacy-claim-journal-20261104.md)。
+
+这不是完整 IP13：实际固定路径发现/只读解密、数据 worker intent 与复制恢复、Web setup/账号事务和 active data/config 激活仍待接入。候选和准备/激活回执目前是隔离 fixture，不能用来宣称真实旧脑已接管。本批没有修改已安装实例、启停服务或重跑原升级；缺基线旧升级的独立历史审查已另获协议细化与隔离实现批准，实际本机迁移仍不在范围内。
 
 ## 2026-11-03 升级中断裁决：实现与隔离验证
 
@@ -445,3 +806,18 @@ owner 已告知登录并配置。本次从干净 `main@d00b232` 继续检查，�
 execution 直接复用已有 `ed25519-dalek =2.2.0`（关闭 default features，仅 std）与 `getrandom =0.4.3`；新增 Windows-only `windows-service =0.8.1` 使用公开 SCM API，以及精确 pin 的 `win-custody =0.1.1` 使用公开 Job Object/launch API。没有新增内部 crate/依赖边或内核，锁文件、`compliance/borrowing-records.json` 和来源/许可清单同步更新。测试签名密钥是仓库自建的确定性 fixture，不是发布密钥。
 
 本批不会读取或迁移本机 `.forme` 里的真实脑/模型配置，不注册系统服务，不更改系统账号/防火墙/开机项。测试数据只在临时目录创建和清理；密钥、bootstrap proof 和账号口令不进入提交。
+
+## 2026-11-09 集成与现场启动修复
+
+分支整合和本机测试安装恢复已实际推进。36f8662 已通过完整工作区检查，并经正式签名开发包升级；当前 product/core Ready、配置 3/ack 3，既有身份和任务事件保留。详见[原生回执与边界](installed-startup-reconciliation-20261109.md)。三项消费者/桌面协议已获 owner 批准，继续实施；不得继续标作“等待协议确认”，也不得标作已完成。
+
+随后 `4dc1550` 完成受管设置 v3 和 publisher 材料装配，`7e4b7ce` 接通 Host 桌面授权、主脑恢复及 Web 会话选择，`84e0406` 完成[独立桌面开关与原保存回执核验](installed-computer-settings-20261109.md)。最后一批完整源码回归为 190 suites、1,394 passed / 0 failed / 22 ignored，前端 126 tests、4 个真实产品配置进程场景及 required checks 均 PASS。`9dc0481` 已冻结截图交换实施细节；截图原件传输/保护/预览与受管 MCP/插件/渠道实际消费者继续推进。以上后续源码尚未替换现场安装，不据此新增 IP 通过结论。
+
+
+## 截图输出协议增量（2026-11-09）
+
+`aca7837` 已加入独立 schema 2 的原 job/permit/grant/session 输出绑定及有界传输元数据，保持旧 schema 1。完整源码门和独立原件核验 PASS：191 个 Rust targets，1,401 passed / 0 failed / 22 默认 ignored，见[协议组件验证](installed-desktop-output-protocol-20261109.md)。这批只验证元数据；PNG 实际接收、Host 加密封存、原生 helper、core 材料登记与 Web 预览仍继续实施，不更新完整 IP 或部署结论。
+
+## 截图结果 Host 接收与封存（2026-11-09）
+
+原 job 的有界暂存、完整 PNG/CRC 校验、授权锁下封存、schema 2 descriptor 与零重派重放已通过组件门及独立核验。191 个 Rust targets，1,418 passed / 0 failed / 22 默认 ignored；七项检查均通过，固定 target 实际分配约 51.0 GiB。详见[Host 组件验证](installed-desktop-output-host-20261109.md)。原生 helper 输出仍缺省关闭；core 登记、浏览器预览与实际安装验收继续实施，没有更新完整 IP 或现场安装。

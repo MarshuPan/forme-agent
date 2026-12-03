@@ -240,6 +240,8 @@ mutation 在单写者/CAS 内核对当前 project digest 与 supervision version
 
 原子写入对这批封闭的失效/重评/无正文回执事实，须解除自动聚合前驱产生的正文派生依赖；显式因果与证据依赖保留，反馈观察/记忆/新候选/冲突事实仍依赖可删除正文。该例外只在受限本地纠正事务内按已验证事件类型应用，不是通用的血缘删除 API，不能给任意事件或文本贴“审计”标签以保留内容。
 
+该封闭批次的正文派生事件使用来源已验证的工作空间作为加密 scope，不因共用 memory/cognition aggregate 而落入默认工作空间。内置 session/transcript 缓存若仅包含固定空结构及 run/stream watermark，且该 stream 的完整事件类型与 schema 历史证明缓存从未承载会话正文或状态字段，才不建立正文派生依赖；现有缓存有正文、历史曾承载正文、额外字段、陌生事件/schema 或证明不完整时继续采用保守依赖。该类无正文 aggregate 的重放与投影重建从同一事件快照保留完整审计水位，包括正文已销毁但审计行仍保留的尾部；不能把序号重置为零、复用旧序号或使随后写入发生缓存断层。重建提交同时重查可读事件集合、无正文审计水位及 upcaster 的 CAS，不能用已删除正文重造投影。这个判定不排除任何正文事件，不改写历史密文，也不放宽生命周期的跨 owner/scope 拒绝。
+
 页面先让 owner 审阅原对象、影响范围和纠正文本，再显式提交。处理中/未确认时固定原 key/body，注销清草稿；刷新后从认证的主脑只读回执恢复原操作，不能从浏览器持久层重建事实。原文/纠正内容只按已有授权正文规则读取。新候选仍需正式 governor 的证据、冲突和谨慎不对称检查；确认 owner 反馈不伪造多时点的结果证据。纠正不删除历史，永久遗忘继续走 §5.6.2。
 
 验收覆盖候选与稳定对象、原派生链立即失效、纠正后候选未提升、文本注入仅为数据、跨 owner/伪造来源/陈旧页面/固定层拒绝、CAS 与事务中故障零半提交、同号重启核实/异义冲突、加密落盘/真实生命周期清理，以及 ForMe Web 控制面→Runtime Ingress→core 和浏览器交互；未取到对应层级证据不得声称完整 IP20/IP24 通过。
@@ -263,6 +265,8 @@ mutation 在单写者/CAS 内核对当前 project digest 与 supervision version
 首笔受管能力编辑按 prd/25 §11.7 接入 skills：与模型/工作空间/角色共用一个保存表单、配置版本和原操作号；启用和 owner 明确信任分别选择，默认不可信/禁用。列表正文只存在受认证页面内存，不进入 localStorage、URL、console 或浏览器恢复队列。编辑与移除只改变待保存草稿；保存结果不明时锁定整份原 body，显式核实同一操作，不能只重发技能子集。刷新以 Host 当前 revision 为准，已保存/待重启/核心已确认分开；原 scope 与版本可见。未接入的 MCP/plugin/package、消息渠道或隔离 backend 不提供假启用开关，本笔不关闭这些剩余设计。
 
 系统维护仅为已获得 PRD25 §4.4.1 真实 candidate 的原中断操作提供“终止本次升级，保留原版本”。确认明确区分原升级 Aborted 与独立恢复 Committed；不称“升级完成”。提交包含原 candidate/CAS 和新恢复号，结果不明保留原 body/key，只查询原恢复操作；Intent 提供显式“核实原裁决”，重新认证并使用当前 revision，页面加载不自动提交。刷新/重新登录从只读恢复列表找回原 intent，不能丢失后另造 key；Aborted 是已终止而非成功，也不再占普通维护的未决状态。缺基线、晚阶段或实际状态不符时显示不能裁决，不提供强制成功按钮。恢复成功后也不自动启动脑或重试升级，按真实产品状态呈现。
+
+缺基线历史安装的独立审查沿 PRD25 §4.4.2 与[精确协议](../architecture/proposals/installed-legacy-release-recovery-review.md#6-精确协议独立审查与决定)，不能复用普通 candidate 暗改来源。页面只读展示 Verified/Rejected/Unverifiable、安全 issue ref 与原操作；只有 Host 已验证的签名报告才允许 owner 申请历史决定，且需操作绑定重新认证。collector、管理 reader 修复或材料不足时保持不可执行；页面不上传材料/路径/公钥、不提供强制通过、默认勾选或自动 apply/verify。此 UI 不表示本机迁移已获批准。
 
 ### 5.8 断线、长任务与错误
 
@@ -321,3 +325,19 @@ Ready/Degraded/Maintenance/RecoveryRequired 路径均可实际操作；IP17–23
 唯一批准的源码复用范围为 [frontend-reuse-policy](../compliance/frontend-reuse-policy.md) 的逐文件前端白名单，保留 MIT/第三方 notices；本模块的 API/reducer/业务/安全 fixture 原创。当前没有导入任何 upstream 源码，不在实际依赖清单虚报已使用。
 
 React/TypeScript/Vite 及 renderer/component/icon 等实际依赖实施时锁版本并审计，外部图片/字体/品牌资源也需授权。禁止把 research/upstreams 加为 alias/import，禁止大范围排除 copy detector；合规与 UI bundle dependency graph 均为发布阻断门。
+
+## 12. 已批准的受管能力包 Web 接入
+
+2026-11-09 owner 批准的受管消费者提案在现有 `/api/v1/brain` adapter 下增加六条精确映射：GET `ecosystem/snapshot?scope=<product-id>`；POST `ecosystem/publishers`、`ecosystem/admissions`、`ecosystem/plans`、`ecosystem/changes`、`ecosystem/distributions/prepare`，分别映射原 `/v1/ecosystem/*`。无其他 query、尾段、方法或通配代理。配置公钥另走 PRD25 的 Host 设置 v3，不接受 catalog 供给公钥。
+
+浏览器 body 复用现有 Gateway 请求的 schema_version/run/grant/previous/expected、run/catalog_run/package、operation/package/release、run/plan/approval/reason、plan/target_peer/authority_epoch 字段。所有 body 为 closed，schema_version 恰为 1，原内层 DTO 静态验证保持。changes 的 approval 仅含 schema_version/approval/plan_digest/nonce/expires_at，principal 由认证会话补入；plan digest 必须等于批准 digest，nonce 必须等于原请求 Idempotency-Key。其他带 run 的变更也将 Idempotency-Key 绑定 run，零用户自报 owner/principal。计划版本、期限、一次性 nonce、签名与 CAS 仍由原 M5 authority 验证；Web 不保存第二套包状态。
+
+正式批准应展示准备步骤取得的确切 plan、版本、影响范围及期限；响应不明按原 run/nonce 与 snapshot 核对，不自动生成新的提交。未认证/CSRF、伪造 principal、改 plan、错误版本和越界路由均在 Core 调用前拒绝。受管功能还须通过真实签名准入、贡献可见/禁用、重启保持以及负例零安装才可关闭对应验收。
+
+## 13. 桌面操作的会话选择
+
+按[桌面授权实施契约](../architecture/installed-desktop-authority-contract.md)接入四类 typed 路由。页面从原 pending 与 Host opaque 目录展示动作和会话；重新认证提交 consent，原号明确 Committed 后才开放原 grant-once 操作。响应未知只查原 operation。不可由浏览器填入 OS 标识、principal、grant 或 worker nonce；不将桌面选择视为动作已完成。
+
+## 14. 工具截图产物
+
+原 Screenshot 的 v2 有界输出、Host AEAD/descriptor、core 幂等保护登记及认证工具产物目录按[截图结果实施契约](../architecture/installed-desktop-output-contract.md)执行。旧桌面/worker/上传协议保持；未完成正式消费者和原生验证前不得报告截图可用或 IP 通过。

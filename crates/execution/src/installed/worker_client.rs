@@ -19,19 +19,16 @@ use zeroize::Zeroizing;
 
 use super::reject_linked_ancestors;
 
+mod channel;
+mod contract;
+mod input;
+mod mcp_source;
+pub use contract::WorkerBrokerTransport;
+
 const MAX_BODY_BYTES: usize = 4 * 1024 * 1024;
 const MAX_WIRE_BYTES: usize = 4 * 1024 * 1024;
 const MAX_HEADERS: usize = 16 * 1024;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
-
-/// The only operations a core driver may ask the AgentExecution broker to do.
-pub trait WorkerBrokerTransport: Send + Sync {
-    fn dispatch(&self, request: p::WorkerDispatchRequest) -> p::Result<p::WorkerObservation>;
-    fn probe(&self, job_id: &str) -> p::Result<p::WorkerObservation>;
-    fn cancel(&self, job_id: &str) -> p::Result<p::WorkerCancelReceipt>;
-    fn result_manifest(&self, job_id: &str) -> p::Result<p::WorkerResultManifest>;
-    fn read_result(&self, request: p::WorkerResultRead) -> p::Result<p::WorkerResultChunk>;
-}
 
 /// Loopback HTTP client for the AgentExecution domain.
 ///
@@ -181,7 +178,7 @@ impl WorkerBrokerClient {
         Ok(response_body.to_vec())
     }
 
-    fn json<T: Serialize>(
+    pub(super) fn json<T: Serialize>(
         &self,
         method: &str,
         path: &str,
@@ -198,6 +195,106 @@ impl WorkerBrokerClient {
 }
 
 impl WorkerBrokerTransport for WorkerBrokerClient {
+    fn dispatch_channel(
+        &self,
+        input: p::ManagedChannelDeliveryInputV1,
+    ) -> p::Result<p::WorkerObservation> {
+        channel::dispatch(self, input)
+    }
+    fn desktop_output(&self, job_id: &str) -> p::Result<p::DesktopOutputDescriptor> {
+        p::validate_product_id(job_id)?;
+        let body = self.request(
+            "GET",
+            &format!("/v1/agent/workers/{job_id}/desktop-output"),
+            b"",
+            Operation::Desktop,
+        )?;
+        let response: p::DesktopOutputDescriptor = decode(&body, Operation::Desktop)?;
+        response.binding.validate()?;
+        if response.schema_version != p::DESKTOP_OUTPUT_SCHEMA_VERSION
+            || response.binding.job_id != job_id
+        {
+            return Err(Operation::Desktop.transport_error());
+        }
+        Ok(response)
+    }
+    fn desktop_pending_consent(&self, pending_ref: &str) -> p::Result<p::DesktopConsentView> {
+        p::validate_product_id(pending_ref)?;
+        let bytes = self.json(
+            "GET",
+            &format!("/v1/agent/workers/desktop/consents/{pending_ref}"),
+            None::<&()>,
+            Operation::Desktop,
+        )?;
+        let response: p::DesktopConsentView = decode(&bytes, Operation::Desktop)?;
+        if response.schema_version != p::SchemaVersion(1)
+            || response.pending_ref != pending_ref
+            || response.consent_ref != p::desktop_consent_ref(pending_ref)?
+            || response.revision == 0
+        {
+            return Err(Operation::Desktop.transport_error());
+        }
+        Ok(response)
+    }
+    fn register_desktop_pending(
+        &self,
+        request: p::DesktopPendingAction,
+    ) -> p::Result<p::DesktopPendingAction> {
+        request.validate()?;
+        let bytes = self.json(
+            "POST",
+            "/v1/agent/workers/desktop/pending",
+            Some(&request),
+            Operation::Desktop,
+        )?;
+        let response: p::DesktopPendingAction = decode(&bytes, Operation::Desktop)?;
+        if response != request {
+            return Err(Operation::Desktop.transport_error());
+        }
+        Ok(response)
+    }
+    fn acquire_desktop_grant(
+        &self,
+        request: p::DesktopGrantRequest,
+    ) -> p::Result<p::DesktopGrantView> {
+        request.validate_at(now_ms())?;
+        let bytes = self.json(
+            "POST",
+            "/v1/agent/workers/desktop/grants",
+            Some(&request),
+            Operation::Desktop,
+        )?;
+        let response: p::DesktopGrantView = decode(&bytes, Operation::Desktop)?;
+        if response.schema_version != p::SchemaVersion(1)
+            || response.operation_id != request.operation_id
+            || response.revision == 0
+        {
+            return Err(Operation::Desktop.transport_error());
+        }
+        response
+            .binding
+            .validate_for(&request.job, &request.permit, now_ms())?;
+        Ok(response)
+    }
+    fn desktop_grant(&self, operation_id: &str) -> p::Result<p::DesktopGrantView> {
+        p::validate_product_id(operation_id)?;
+        let bytes = self.json(
+            "GET",
+            &format!("/v1/agent/workers/desktop/grants/{operation_id}"),
+            None::<&()>,
+            Operation::Desktop,
+        )?;
+        let response: p::DesktopGrantView = decode(&bytes, Operation::Desktop)?;
+        if response.schema_version != p::SchemaVersion(1)
+            || response.operation_id != operation_id
+            || response.revision == 0
+        {
+            return Err(Operation::Desktop.transport_error());
+        }
+        response.binding.validate()?;
+        Ok(response)
+    }
+
     fn dispatch(&self, request: p::WorkerDispatchRequest) -> p::Result<p::WorkerObservation> {
         request.validate_at(now_ms())?;
         let job_id = request.job.job_id.clone();
@@ -304,10 +401,16 @@ impl WorkerBrokerTransport for WorkerBrokerClient {
         }
         Ok(chunk)
     }
+
+    fn read_input(&self, request: p::WorkerInputReadRequest) -> p::Result<p::WorkerInputChunk> {
+        input::read(self, request)
+    }
 }
 
 #[derive(Clone, Copy)]
-enum Operation {
+pub(super) enum Operation {
+    McpSource,
+    Desktop,
     Dispatch,
     Probe,
     Cancel,
@@ -318,6 +421,10 @@ enum Operation {
 impl Operation {
     fn transport_error(self) -> p::Error {
         match self {
+            Self::McpSource => p::Error("managed MCP current source is unavailable".into()),
+            Self::Desktop => p::Error(
+                "desktop operation outcome is unknown; query the original operation".into(),
+            ),
             Self::Dispatch => p::Error(
                 "agent execution dispatch outcome is unknown; probe the original job".into(),
             ),
@@ -366,7 +473,7 @@ fn validate_job_id(job_id: &str) -> p::Result<()> {
     p::validate_product_id(job_id).map_err(|_| p::Error("agent execution job id is invalid".into()))
 }
 
-fn read_credential(path: &Path) -> p::Result<Zeroizing<String>> {
+pub(super) fn read_credential(path: &Path) -> p::Result<Zeroizing<String>> {
     if !path.is_absolute() {
         return Err(p::Error(
             "agent execution credential path must be absolute".into(),

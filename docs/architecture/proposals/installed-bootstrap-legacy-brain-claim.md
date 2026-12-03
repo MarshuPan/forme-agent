@@ -56,6 +56,8 @@ Owner 来源必须显式标记为 `GeneratedForNewBrain` 或 `VerifiedFromCandid
 - `BootstrapCandidateSelectionV2`：`session, candidate_ref, expected_candidate_digest`。
 - `BootstrapClaimRequestV2`：`session, candidate_ref, expected_candidate_digest, account_commitment`。
 - `BootstrapClaimCommitV2`：claim receipt、其中的 owner/candidate binding 和迁移结果的安全摘要；不包含 active data binding。
+- `BootstrapDataBindingConfirmationV2`：同一原 operation 的 revision 0 config CAS 与目标离线重验结果，不是 runtime ack。
+- `SignedBootstrapClaimActivationV2`：既有 bootstrap signer 对原 receipt 与 activation 的 domain digest 签名；Web 必须匹配原暂存账号承诺。
 
 setup session 持久化 `candidate_ref, candidate_kind, candidate_digest, verification_epoch, owner_source, owner_ref, owner_binding_digest`。选择后必须重新取得同一候选的只读验证；候选 digest、owner/store/schema、安装身份或锁状态有任何变化，返回 conflict/recovery required，零账号、数据或 active binding 写入。
 
@@ -79,10 +81,12 @@ setup session 持久化 `candidate_ref, candidate_kind, candidate_digest, verifi
 状态只允许沿以下顺序前进：
 
 ```text
-Observed -> Validated -> Selected -> DataPrepared -> Committed -> Activated
-             |             |            |             |
-          Rejected      Conflict    RecoveryRequired  Aborted
+Observed -> Selected -> DataPrepared -> Committed -> Activated
+               |
+            Aborted (only before any data side effect)
 ```
+
+`Validated`/`Rejected`/`Unverifiable` 描述 catalog 的候选核验结果，不是 `BootstrapClaimPhaseV2` 的额外阶段。冲突拒绝不推进认领状态。`Selected` 只有在尚无数据副作用、未决 worker intent 或未知结果时才可 Aborted；数据准备或提交后中断转 `RecoveryRequired`，不能从 `Committed` 终止为 Aborted。是否存在准备事实不能单独证明此前没有数据副作用，正式 broker 还必须联合核对原数据 worker intent/receipt。
 
 `Committed` 不是“数据已切换”；在 `Activated` 前 Web 仍显示初始化维护态，不能启动 Brain。`ClaimActivatedV2` 还必须绑定已提交 claim receipt digest 与 active data binding digest。`DataPrepared` 后任何写入结果不明、目标摘要缺失、worker 失联或服务重启都保持 `RecoveryRequired`，只允许原 operation 的只读核实/owner 裁决，禁止换候选、换 OwnerId、重发复制或盲目删除目标。
 
@@ -106,7 +110,7 @@ Observed -> Validated -> Selected -> DataPrepared -> Committed -> Activated
 - `ExistingBrain` 与 `VerifiedBackup` 均恢复到新的、空的、安装派生目标；不在原源上原地改写，不覆盖 active brain，不删除原件。
 - 数据 worker 先建立受保护 intent，再执行有界复制/恢复，完成后重新计算目标 manifest、store identity、owner、schema、key/projection/replay 摘要；worker 自报或退出码不能单独形成 `ClaimDataPrepared`。
 - 目标已经存在、源摘要漂移、源重新被占用、错误 key/owner、明文保护状态、磁盘空间或 schema 不兼容，均为拒绝或恢复状态，不降级为 `NewBrainTarget`。
-- `ClaimActivatedV2` 需要同一 Host product transaction 完成 active data/config CAS、旧 authority fence 和配置/ack 核对，并绑定已提交 claim receipt digest 与 active data binding digest。只读验证、`ClaimDataPrepared` 或 `ClaimCommittedV2` 不能声称已完成接管。
+- `ClaimActivatedV2` 需要同一 Host product transaction 完成 active data/config CAS、旧 authority fence 与 `BootstrapDataBindingConfirmationV2` 离线重验，并绑定已提交 claim receipt digest 与 active data binding digest。首次绑定固定 revision 0、保持 configured=false，不启动 Brain、不生成 runtime ack；Web 只在原承诺匹配且签名 activation 核验后提交账号。模型配置后沿既有自动启动路径取得非零 revision 的真实 `ProductConfigAcknowledgement`，此后才是 BrainReady。完整 additive 字段、签名域与原号恢复见[数据激活与运行确认分界](installed-bootstrap-data-activation-composition.md)。只读验证、`ClaimDataPrepared` 或 `ClaimCommittedV2` 不能声称已完成接管。
 - 首次 claim 完成后，普通 bootstrap 端点失效；已认领 installation 不能用另一候选暗换 owner。后续接管必须走显式、独立的 owner-approved restore/re-adoption 流程。
 
 ## 6. 失败、未知与重启恢复
@@ -131,3 +135,19 @@ Observed -> Validated -> Selected -> DataPrepared -> Committed -> Activated
 隔离测试必须覆盖：新脑旧路径兼容、三类候选发现、错误 owner/key、历史明文、损坏 manifest/schema、数据库占用、candidate digest TOCTOU、并发 setup、断电于每个 journal 阶段、响应丢失后的原号恢复、旧 reader 对 v2 拒绝、已认领拒绝和“零空脑替代”。测试 fixture 自建，不包含真实账号、key、用户正文或私人路径。
 
 本提案实现完成只表示协议、DTO、journal 和隔离测试闭合；不表示当前本机旧安装已被接管，不授权迁移本机旧 journal/脑数据、替换程序、启停服务或把 IP13/IP24 标为通过。真实 IP13 仍须从正式安装包、真实权限、真实锁、真实 key resolver、原生服务和浏览器联合验收。
+
+## 8. 固定候选布局与只读检查的实施细化
+
+本节细化已批准的固定路径发现，不改变第 3 节的 DTO、认领状态或数据切换授权。Host 只启动当前安装派生的固定 `forme-hostctl`，通过受监管、有期限的私有 pipe 检查；实际数据验证继续由 Gateway → Harness → Store 的既有离线边界负责。Host 与 Web 均不打开脑数据库。
+
+`historical_brain_directory` 与 `verified_backup_directory` 分别是安装器指定的源根。每个根最多四个直接子目录，不递归发现候选、不接受文件名过滤或浏览器路径。每个子目录使用固定布局：`core.json` 是已有 managed core config 的只读 storage projection，`forme.db`、`forme.content-keys`、`artifacts` 分别是库、key resolver 和产物根；备份候选另固定使用 `backup.db` 及其既有 backup manifest。storage projection 中的路径必须逐项等于这些固定路径；不根据 config 跳出候选目录。未知条目、链接、硬链接、过多候选、错误 owner/key/schema、缺件或占用不能被静默跳过并报告为空新脑。
+
+候选引用由 installation、kind 和直接子目录名产生不可反推路径的摘要引用。只读 worker 接收既有 `BootstrapCandidateCatalogRequestV2`；Host 从原 claim journal 分配单调 verification epoch，以固定命令参数传入，浏览器不能选择 epoch。结果仍是既有 `BootstrapCandidateCatalogV2`。检查期间保留源数据库独占 guard 和源配置/keys 的原生文件 custody；成功结果必须通过实际解密、完整性、连续性及 projection replay。源配置只提供待验证 owner，只有其与库 authority/密文认证一致后才输出 `VerifiedFromCandidate`。
+
+目录缺失/为空可表示没有该类候选；发现但无法验证的源必须返回独立的 rejected/unverifiable 候选，且不附带未核实的 owner。schema 1 的新脑通路保持兼容，不据此解释为旧脑迁移成功。读取候选、记录 inventory 或选择候选都不复制数据、不创建账号、不切换配置、不启动 Brain，也不产生 `ClaimDataPrepared`/`ClaimActivatedV2`。
+
+只读发现使用 `OfflineBrainSource::open_existing`，不在源上创建缺失的 access-lock 文件；已存在的 fence 仍需核对无别名并由 Store 持有原锁。只有 owner digest、却没有任何可实际认证的受保护内容时，无法证明旧身份，返回 unverifiable；不能把“没有密文可解”当作解密验证成功。
+
+## 9. 初始化确认与账号提交的衔接
+
+owner 已批准[数据激活与运行确认分界](installed-bootstrap-data-activation-composition.md)的完整字段与事务顺序。本文 §4 的配置/ack 核对在首次初始化中指 Host 的离线 `BootstrapDataBindingConfirmationV2`，不是必须先启动 Brain 才能生成的 runtime ack。claim receipt 历史字节/期限不改；已激活后的原号重取只能完成原暂存账号事务，不延长发现、选择、数据写入或另一账号的权限。prepared/commit/config CAS/离线确认/activation/账号提交各阶段中断均保留原 operation，不能自动重派副作用。

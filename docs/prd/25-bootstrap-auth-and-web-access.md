@@ -33,6 +33,8 @@
 | `ClaimTransaction` | `operation_id, install_ref, claim_digest, stage, reserved_owner_ref, account_ref, expected_revision`。跨 broker/Web 认领事务可恢复，原证明只用其摘要。 |
 | `BootstrapCandidateCatalogV2` | `schema_version:2, verification_epoch, candidates[]`；候选仅含 opaque ref/kind/status/digest/owner source/安全 owner ref/binding digest/issue ref，不含路径、原文、key 或凭据。历史候选的 owner ref 必须由 Host 验证产生，不能只保留 digest。 |
 | `BootstrapCandidateSelectionV2` | `session, candidate_ref, expected_candidate_digest`；Host 重新读取固定候选并核对 digest/epoch/owner/store/schema/锁，不能由浏览器提交路径或 owner。 |
+| `BootstrapDataBindingConfirmationV2` | revision 0 首次绑定后的离线确认；精确字段/签名域与事务顺序见[已批准的衔接协议](../architecture/proposals/installed-bootstrap-data-activation-composition.md)。它不等于 runtime ack。 |
+| `SignedBootstrapClaimActivationV2` | 同一原 receipt + activation + 64-byte signature；仅信任安装器预置 bootstrap 公钥，必须匹配原账号承诺。 |
 | `BootstrapClaimRequestV2` | `session, candidate_ref, expected_candidate_digest, account_commitment`；candidate kind、OwnerId 和数据 binding 来自 Host 已验证选择，不接受调用者自报。 |
 | `BootstrapClaimDataPreparedV2` | Host/固定 worker 复核后的 candidate ref/digest/verification epoch、目标 binding、worker receipt 和已知迁移终态；不接受浏览器构造，不表示激活。 |
 | `BootstrapClaimCommitV2` | `claim receipt, owner binding, candidate digest, migration outcome`；`Committed` 与 `Activated` 分开，前者不能表示数据已切换。 |
@@ -137,6 +139,12 @@ Start/Restart 先验证当前绑定配置，StageSignedRelease 只有独立 rele
 
 首次恢复已落 intent 后断线/重启，重复原 POST 只查；查询不提交或结束恢复。仅用户显式 verify 原号/原 request_digest/当前 revision 才能继续只读核实并记 receipt，失败保留 intent。不存在/错 owner/未知 schema/不同 digest/CAS 均拒绝；配置 token 不得接触通用管理/worker 路由。普通维护 body 仍不接受恢复参数，UI 不用新增入口执行任意 stage/retry/shell。
 
+### 4.4.2 独立历史审查与恢复
+
+按[历史审查协议 §6–9](../architecture/proposals/installed-legacy-release-recovery-review.md#6-精确协议独立审查与决定) 接入独立 `legacy-release-recovery` Configuration 域及对应公开产品路由。读取要求真实 owner session，写操作要求 Origin/CSRF、同 operation 的 idempotency key 和摘要绑定的一次性口令重新认证；owner 始终由服务端重建。公开请求只提交报告 ref/digest，不上传证据、程序、路径、公钥或“已验证”状态。
+
+报告、原历史决定、普通恢复与普通维护不能互换。Verified 报告才允许申请决定，Host 仍必须执行前重查；未知或丢响应只查原号。持久 intent 的结束只能显式 verify 原 request digest/当前 revision，不能用重新登录或新 key 绕过互斥。collector/reader 修复未就绪时显示真实 unavailable/unverifiable，不产生假可执行入口。本轮协议与隔离授权不包含本机程序/journal 迁移。
+
 ## 5. 行为、状态与并发
 
 ### 5.1 认领与口令恢复
@@ -149,7 +157,7 @@ Start/Restart 先验证当前绑定配置，StageSignedRelease 只有独立 rele
 
 首次认领候选固定沿 [首次认领旧脑与备份候选协议](../architecture/proposals/installed-bootstrap-legacy-brain-claim.md)：`NewBrainTarget` 继续使用 schema 1 兼容路径；`ExistingBrain` 与 `VerifiedBackup` 必须使用 schema 2 catalog/selection/claim。候选发现只能来自安装器 manifest、Host 配置和固定受保护布局，浏览器不能提交路径、URL、owner、key 或“已验证”布尔值。历史明文、错误 key/owner、未知 schema、损坏、链接/别名或独占锁不明的候选只能显示为 rejected/unverifiable，不能为了完成初始化而回退为空新脑。
 
-候选选择先记录 candidate ref/kind/digest、verification epoch、owner source/ref 和 owner binding；数据接管再在新的空目标上执行有界复制/恢复，保留原件。产品 claim journal v2 依次区分 `CandidateInventoryObserved`、`CandidateSelectedV2`、`ClaimDataPrepared`、`ClaimCommittedV2`、`ClaimActivatedV2` 和 `ClaimAbortedV2`；旧 v1 journal 字节/hash 保留，旧 reader/writer 在首个 v2 fact 后必须拒绝。`ClaimCommittedV2` 不等于 active data 已切换，只有 Host 完成 active data/config CAS、旧 authority fence、ack 和 post-switch probe，并以独立 activation DTO 绑定原 receipt 后才可 `Activated`。准备阶段之后的未知副作用、进程重启和响应丢失只允许核实原 operation/receipt，不能换候选、换 owner、重派或启动 Brain。
+候选选择先记录 candidate ref/kind/digest、verification epoch、owner source/ref 和 owner binding；数据接管再在新的空目标上执行有界复制/恢复，保留原件。产品 claim journal v2 依次区分 `CandidateInventoryObserved`、`CandidateSelectedV2`、`ClaimDataPrepared`、`ClaimCommittedV2`、`ClaimActivatedV2` 和 `ClaimAbortedV2`；旧 v1 journal 字节/hash 保留，旧 reader/writer 在首个 v2 fact 后必须拒绝。`ClaimCommittedV2` 不等于 active data 已切换，只有 Host 完成 revision 0 active data/config CAS、旧 authority fence 与 `BootstrapDataBindingConfirmationV2` 离线重验，并以独立 activation DTO 绑定原 receipt 后才可 `Activated`。此时保持 configured=false、Brain 停止且无 runtime ack；Web 验证 `SignedBootstrapClaimActivationV2` 和原暂存账号承诺后才原子提交可用账号。模型配置后真实自动启动并产生既有非零 revision runtime ack。具体字段、签名/期限与恢复顺序以[已批准的衔接协议](../architecture/proposals/installed-bootstrap-data-activation-composition.md)为准。准备阶段之后的未知副作用、进程重启和响应丢失只允许核实原 operation/receipt，不能换候选、换 owner、重派或启动 Brain。
 
 `BootstrapClaimViewV2` 必须遵守固定字段矩阵：`Observed` 不带任何 candidate/receipt/activation/issue；`Selected` 与 `DataPrepared` 只带完整 candidate ref/digest/epoch；`Committed` 另带已绑定 receipt；`Activated` 另带与 receipt 绑定的 activation 和 active data binding；`Aborted` 带完整 candidate 与 issue；`RecoveryRequired` 带完整 candidate、issue，并可保留已经可信提交的 receipt，但永远不能带 activation 或 active binding。candidate 三字段和 activation/active 两字段均要求成组出现或成组为空，receipt 的 install/operation/candidate 绑定必须一致。
 
@@ -403,3 +411,16 @@ listener digest 绑定实际加载的 bind、精确 Host 和 TLS 开关/配置�
 Host 核对已认领 owner、当前配置 revision 和安装身份后，使用当前安装固定的 `forme-hostctl maintenance-verify-backup --installation-manifest <安装派生路径>`，经有界 stdin/stdout pipe 传递该请求；程序、参数、配置和数据根不能由浏览器选择。worker 从受保护的安装清单、template 与 storage-only 配置派生唯一 vault 和 `brain/data-operations/<source>`。它通过现有 `OfflineCoreMaintenance`/`OfflineBrainMaintenance` 获得备份的 exclusive access fence，验证 owner、原 key、完整性、事件连续性和 replay；不建立 ProductionRuntime、不加载模型/worker/代理、不启动 core、不写脑事件、不恢复或切换数据。已知 runtime-only 配置只能被明确忽略，未知字段仍拒绝。锁冲突、错误 key、链接、保护不可证、坏备份或过期 revision 均拒绝，不新建空脑。
 
 返回 `ProductBackupVerificationResponse{schema_version:1,request_digest,config_revision,verification}`，`verification` 沿用不含路径、key 或正文的 `DataBackupView`，不携带 restoration。Host/Web 同时核对请求摘要、对象与 revision，失败不转为 verified；worker 的完整交换、成功退出及回收共用最多 8 秒期限，frame 上限沿现有维护 pipe，外层 Configuration transport 保留 10 秒期限。Host 在核对与核验期间持有既有配置锁；未决生命周期事务阻断查询，不另建事实源。页面在线核验仍走正式 core；离线时显式选择本路径，仅显示核验结果和边界，不解锁备份创建、遗忘、导入、恢复或切换。此只读查询可重新检查，但不被包装成任何 mutation 的重试或批准。它不改变现有 brain/maintenance trait、EventKind 或私有配置历史字节。
+
+### 11.14 已批准的受管设置 v3
+
+2026-11-09 owner 明确批准三项协议补充并实施。配置 v3 的字段、版本、摘要、事务、边界与拒绝表以[受管设置契约](../architecture/installed-managed-settings-contract.md)为规范性补充；旧协议保持兼容。桌面授权与截图结果按已批准提案先补齐正式契约，再实施。批准状态不代替组件或安装验收。
+
+## 12. 桌面选择的认证边界
+
+[桌面授权实施契约](../architecture/installed-desktop-authority-contract.md)固定 owner consent/revoke 的近期重新认证与原 operation 摘要绑定。session 目录只读，不启动 helper。配置启用、产品登录和 SuperAdmin 都不替代原动作审批与 exact desktop consent；AgentExecution grant 接口不向 Web configuration 凭据开放。
+
+
+## 13. 受管 MCP 程序注册
+
+[程序注册实施契约](../architecture/installed-managed-mcp-programs-contract.md)固定独立 owner 重新认证、不可变程序来源、原件身份/摘要、Host 单写者与撤销恢复。注册只接入固定来源，不启动进程；发现与工具调用仍走原 Harness 和独立 worker。原三项方案与发现动作的批准继续有效。

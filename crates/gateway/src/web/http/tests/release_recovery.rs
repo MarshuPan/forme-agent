@@ -1,5 +1,6 @@
 //! Real public HTTP/authentication boundaries without installed service claims.
 use super::*;
+mod legacy;
 mod transport;
 
 fn recovery() -> Value {
@@ -130,52 +131,4 @@ fn release_recovery_verification_is_separate_closed_owner_action_and_plain_maint
         .status,
         400
     );
-}
-
-#[test]
-fn legacy_recovery_http_accepts_only_opaque_evidence_digest() {
-    let f = Fixture::new(true);
-    let body = json!({
-        "schema_version": 1,
-        "review_id": "review:http",
-        "original_operation_id": "upgrade:original",
-        "idempotency_key": "key:legacy-http",
-        "expected_revision": 28,
-        "evidence_digest": p::sha256_content_digest(b"evidence"),
-        "requested_deadline": now() + 60_000,
-        "password": PASSWORD
-    });
-    let path = "/api/v1/product/legacy-release-recovery";
-    assert_eq!(f.request("POST", path, &[], &body.to_string()).status, 403);
-    let (cookie, csrf) = f.login();
-    let headers = [
-        ("Origin", f.origin()),
-        ("Cookie", cookie),
-        ("X-Forme-Csrf", csrf),
-        ("Idempotency-Key", "review:http".into()),
-    ];
-    let no_csrf = [headers[0].clone(), headers[1].clone(), headers[3].clone()];
-    assert_eq!(
-        f.request("POST", path, &no_csrf, &body.to_string()).status,
-        403
-    );
-    let mut forged = body.clone();
-    forged["evidence"] = json!({"status":"verified"});
-    assert_eq!(
-        f.request("POST", path, &headers, &forged.to_string())
-            .status,
-        400
-    );
-    assert_eq!(
-        f.request("POST", path, &headers, &body.to_string()).status,
-        503
-    );
-    for path in [
-        "/api/v1/product/legacy-release-recovery/reviews",
-        "/api/v1/product/legacy-release-recovery/evidence/upgrade:original",
-        "/api/v1/product/legacy-release-recovery/operations/review:http",
-    ] {
-        assert_eq!(f.request("GET", path, &[], "").status, 401);
-        assert_eq!(f.request("GET", path, &headers, "").status, 503);
-    }
 }

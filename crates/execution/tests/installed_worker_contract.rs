@@ -1,3 +1,5 @@
+#[path = "installed_worker_contract/desktop_authorization.rs"]
+mod desktop_authorization;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -8,8 +10,12 @@ use forme_execution::installed::{
     NativeServiceManager, ProductHostBroker, WorkerExecutorHost, WorkerIsolation,
 };
 use forme_protocol as p;
+#[path = "installed_worker_contract/receipt_cases.rs"]
+mod receipt_cases;
 #[path = "installed_worker_contract/recovery_cases.rs"]
 mod recovery_cases;
+#[path = "installed_worker_contract/resource_cases.rs"]
+mod resource_cases;
 
 const HOST_TOKEN: &str = "worker-contract-host-token-abcdefghijklmnopqrstuvwxyz";
 const AGENT_TOKEN: &str = "worker-contract-agent-token-abcdefghijklmnopqrstuvwxyz";
@@ -72,6 +78,11 @@ struct FakeIsolation {
 }
 
 impl WorkerIsolation for FakeIsolation {
+    fn with_quiescent_resources(&self, action: &mut dyn FnMut() -> p::Result<()>) -> p::Result<()> {
+        // This fixture only counts calls and owns no actual child resources.
+        action()
+    }
+
     fn admit(&self, _job: &p::WorkerJob, _permit: &p::WorkerPermit) -> p::Result<()> {
         self.admitted.fetch_add(1, Ordering::SeqCst);
         Ok(())
@@ -299,6 +310,7 @@ fn desktop_execution(
             issued_at: 1,
             expires_at: 900,
         }),
+        input_grants: Vec::new(),
     }
 }
 
@@ -599,29 +611,22 @@ fn worker_admission_is_idempotent_and_restart_marks_exact_job_unknown() {
 fn worker_receipt_and_cancel_are_bound_to_the_original_job() {
     let temp = Temp::new();
     let (_broker, _maintenance, agent) = auths(&temp);
-    let isolation = FakeIsolation::default();
+    let isolation = receipt_cases::ObservedIsolation::default();
     let host = host(&temp, isolation.clone());
     let (job, permit) = make_job(100);
     host.dispatch(&agent, job.clone(), permit, 10).unwrap();
-    let receipt = p::WorkerReceipt {
-        schema_version: p::SchemaVersion(1),
-        receipt_ref: "receipt:completed".into(),
-        job_id: job.job_id.clone(),
-        plan_digest: job.plan_digest.clone(),
-        authority_epoch: job.authority_epoch,
-        nonce: job.nonce.clone(),
-        observed_outcome: p::WorkerOutcome::Completed,
-        safe_result_ref: Some("result:completed".into()),
-        ground_truth_refs: vec!["ground-truth:1".into()],
-        started_at: 10,
-        finished_at: Some(20),
-    };
+    let receipt = isolation.receipt(&job);
+    assert!(host.record_receipt(&agent, receipt.clone(), 20).is_err());
+    assert_eq!(
+        host.probe(&agent, &job.job_id, 20).unwrap().state,
+        p::WorkerState::Completed
+    );
     assert_eq!(
         host.record_receipt(&agent, receipt, 20).unwrap().state,
         p::WorkerState::Completed
     );
     assert!(host.cancel(&agent, &job.job_id, 21).is_err());
-    assert_eq!(isolation.cancelled.load(Ordering::SeqCst), 0);
+    assert_eq!(isolation.platform.cancelled.load(Ordering::SeqCst), 0);
 }
 
 #[test]
@@ -786,6 +791,18 @@ fn desktop_helper_dispatch_is_exact_and_terminal_receipt_is_idempotent() {
     .unwrap();
     let (mut job, mut permit) = make_job(1_000);
     let execution = desktop_execution(&mut job, &mut permit);
+    assert!(host
+        .dispatch_with_execution(
+            &agent,
+            job.clone(),
+            permit.clone(),
+            Some(execution.clone()),
+            10
+        )
+        .is_err());
+    assert_eq!(helper.observations.load(Ordering::SeqCst), 0);
+    let (host, execution) =
+        desktop_authorization::authorize(&temp, host, &agent, &job, &permit, execution);
     let first = host
         .dispatch_with_execution(
             &agent,
@@ -854,6 +871,18 @@ fn desktop_helper_loss_after_start_is_unknown_and_never_retried() {
             10
         )
         .is_err());
+    assert_eq!(helper.observations.load(Ordering::SeqCst), 0);
+    let (host, execution) =
+        desktop_authorization::authorize(&temp, host, &agent, &job, &permit, execution);
+    assert!(host
+        .dispatch_with_execution(
+            &agent,
+            job.clone(),
+            permit.clone(),
+            Some(execution.clone()),
+            10
+        )
+        .is_err());
     let unknown = host.probe(&agent, &job.job_id, 11).unwrap();
     assert_eq!(unknown.state, p::WorkerState::Unknown);
     assert_eq!(unknown.outcome, Some(p::WorkerOutcome::Unknown));
@@ -888,15 +917,17 @@ fn desktop_grant_expiry_and_capability_mismatch_are_rejected_before_helper_call(
     .unwrap();
 
     let (mut job, mut permit) = make_job(1_000);
-    let mut expired = desktop_execution(&mut job, &mut permit);
+    let execution = desktop_execution(&mut job, &mut permit);
+    let (host, execution) =
+        desktop_authorization::authorize(&temp, host, &agent, &job, &permit, execution);
+    let mut expired = execution.clone();
     expired.desktop_session.as_mut().unwrap().expires_at = 9;
     assert!(host
         .dispatch_with_execution(&agent, job.clone(), permit.clone(), Some(expired), 10)
         .is_err());
     assert_eq!(helper.observations.load(Ordering::SeqCst), 0);
 
-    let (mut job, mut permit) = make_job(1_000);
-    let mut wrong_capability = desktop_execution(&mut job, &mut permit);
+    let mut wrong_capability = execution;
     wrong_capability
         .desktop_session
         .as_mut()

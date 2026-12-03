@@ -11,6 +11,27 @@ pub(super) fn route(
     if !request.path.starts_with("/v1/agent/workers/") {
         return None;
     }
+    if request.method == "POST" && request.path == "/v1/agent/workers/channel/dispatch" {
+        return Some(
+            serde_json::from_slice(&request.body)
+                .map_err(|_| p::Error("channel dispatch input is invalid".into()))
+                .and_then(|input| worker.dispatch_channel(auth, input, now))
+                .and_then(|observation| {
+                    serde_json::to_vec(&observation)
+                        .map_err(|_| p::Error("channel observation encoding failed".into()))
+                }),
+        );
+    }
+    if request.method == "GET" && request.path.ends_with("/desktop-output") {
+        return Some(
+            worker_id(&request.path, "/v1/agent/workers/", "/desktop-output")
+                .and_then(|job_id| worker.desktop_output(auth, job_id, now))
+                .and_then(|descriptor| {
+                    serde_json::to_vec(&descriptor)
+                        .map_err(|_| p::Error("desktop descriptor encoding failed".into()))
+                }),
+        );
+    }
     if request.method == "GET" && request.path.ends_with("/result") {
         return Some(
             worker_id(&request.path, "/v1/agent/workers/", "/result")
@@ -23,7 +44,29 @@ pub(super) fn route(
                 .and_then(|job_id| read(worker, auth, job_id, &request.body, now)),
         );
     }
+    if request.method == "POST" && request.path.ends_with("/input") {
+        return Some(
+            worker_id(&request.path, "/v1/agent/workers/", "/input")
+                .and_then(|job_id| read_input(worker, auth, job_id, &request.body, now)),
+        );
+    }
     None
+}
+
+fn read_input(
+    worker: &dyn IsolatedExecutorHost,
+    auth: &HostAuth,
+    job_id: &str,
+    body: &[u8],
+    now: p::Timestamp,
+) -> p::Result<Vec<u8>> {
+    let request: p::WorkerInputReadRequest = serde_json::from_slice(body)
+        .map_err(|_| p::Error("worker input read body is invalid".into()))?;
+    if request.grant.job_id != job_id {
+        return Err(p::Error("worker input read job binding is invalid".into()));
+    }
+    let chunk = worker.read_input(auth, request, now)?;
+    serde_json::to_vec(&chunk).map_err(|_| p::Error("worker input chunk response failed".into()))
 }
 
 pub(super) fn manifest(

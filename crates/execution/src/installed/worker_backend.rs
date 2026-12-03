@@ -19,7 +19,15 @@ use crate::{
     ActionBackend, ActionResult, BackendKind, CancelToken, EventSink, ExecutionPlan, OutputBudget,
 };
 
-use super::{ManagedWorkerBinding, WorkerBrokerTransport};
+use super::{ManagedMcpDiscoveryConsumer, ManagedWorkerBinding, WorkerBrokerTransport};
+
+mod binding;
+use binding::*;
+mod channel;
+mod desktop;
+mod discovery;
+mod discovery_recovery;
+mod output;
 
 const POLL_INTERVAL: Duration = Duration::from_millis(25);
 const RESULT_ASSEMBLY_TIMEOUT: Duration = Duration::from_secs(30);
@@ -29,6 +37,8 @@ const MAX_RESULT_CHUNKS: usize = 4096;
 struct WorkerAttempt {
     job: p::WorkerJob,
     permit: p::WorkerPermit,
+    dispatch_attempted: bool,
+    desktop: Option<desktop::DesktopAttempt>,
 }
 
 /// `ActionBackend` implementation for an installed, isolated worker.
@@ -41,6 +51,10 @@ pub struct WorkerActionBackend {
     budget: OutputBudget,
     timeout: p::DurationMs,
     attempts: Mutex<BTreeMap<p::ActionId, WorkerAttempt>>,
+    artifacts: Option<Arc<dyn crate::ArtifactStore>>,
+    channel: Option<channel::ChannelConsumer>,
+    discovery_consumer: Option<Arc<dyn ManagedMcpDiscoveryConsumer>>,
+    discovery_dispatch: Option<discovery_recovery::Recorder>,
 }
 
 impl WorkerActionBackend {
@@ -77,6 +91,10 @@ impl WorkerActionBackend {
             budget,
             timeout,
             attempts: Mutex::new(BTreeMap::new()),
+            artifacts: None,
+            channel: None,
+            discovery_consumer: None,
+            discovery_dispatch: None,
         })
     }
 
@@ -96,34 +114,14 @@ impl WorkerActionBackend {
             binding.connect()?,
             owner,
             binding.authority_epoch,
-            binding.sandbox_profile_ref.clone(),
+            if kind == BackendKind::Mcp {
+                p::MANAGED_MCP_PROGRAM_PROFILE.into()
+            } else {
+                binding.sandbox_profile_ref.clone()
+            },
             budget,
             timeout,
         )
-    }
-
-    fn attempt(&self, plan: &ExecutionPlan, now: p::Timestamp) -> p::Result<(WorkerAttempt, bool)> {
-        let mut attempts = self
-            .attempts
-            .lock()
-            .map_err(|_| p::Error("worker action attempt state is unavailable".into()))?;
-        if let Some(existing) = attempts.get(&plan.intent.intent_id) {
-            if existing.job.plan_digest != plan.digest {
-                return Err(p::Error(
-                    "action already has a worker job for another plan".into(),
-                ));
-            }
-            return Ok((existing.clone(), false));
-        }
-        let attempt = build_attempt(
-            plan,
-            self.owner.clone(),
-            self.authority_epoch,
-            self.sandbox_profile_ref.clone(),
-            now,
-        )?;
-        attempts.insert(plan.intent.intent_id.clone(), attempt.clone());
-        Ok((attempt, true))
     }
 
     fn settle(
@@ -200,29 +198,55 @@ impl WorkerActionBackend {
         if validate_manifest(&manifest, attempt, plan, observation).is_err() {
             return unknown_result(plan, sink, &self.budget, &attempt.job.job_id);
         }
+        if output::is_screenshot(plan) {
+            return self.complete_image(
+                plan,
+                attempt,
+                observation,
+                &manifest,
+                sink,
+                result_started,
+            );
+        }
         if !matches!(
             manifest.status,
             p::WorkerResultStatus::Available | p::WorkerResultStatus::Empty
-        ) {
+        ) || manifest.encoding != p::WorkerResultEncoding::Utf8
+        {
             return unknown_result(plan, sink, &self.budget, &attempt.job.job_id);
         }
         let bytes = match self.read_result(&manifest, result_started) {
             Ok(bytes) => bytes,
             Err(_) => return unknown_result(plan, sink, &self.budget, &attempt.job.job_id),
         };
+        if observation.outcome == Some(p::WorkerOutcome::Completed)
+            && self.verify_channel_result(plan, attempt, &bytes).is_err()
+        {
+            return unknown_result(plan, sink, &self.budget, &attempt.job.job_id);
+        }
+        if matches!(plan.intent.parameters, p::ActionParameters::McpDiscovery(_))
+            && observation.outcome == Some(p::WorkerOutcome::Completed)
+        {
+            return self.complete_discovery(plan, attempt, observation, &manifest, &bytes, sink);
+        }
         let mut output = BoundedOutput::new(self.budget.clone());
         if output.push(&bytes, plan, sink).is_err() {
             return unknown_result(plan, sink, &self.budget, &attempt.job.job_id);
         }
         match observation.outcome {
             Some(p::WorkerOutcome::Completed) => {
+                emit_managed_call(plan, sink, None)?;
                 let receipt = external_receipt(plan, &manifest, p::EffectStatus::Committed);
                 complete_external(plan, sink, &output, receipt)
             }
             Some(p::WorkerOutcome::Failed) => {
+                emit_managed_call(plan, sink, Some("server_error"))?;
                 Err(failed(plan, sink, "managed worker reported failure"))
             }
-            Some(p::WorkerOutcome::Cancelled) => cancelled(plan, sink, &output),
+            Some(p::WorkerOutcome::Cancelled) => {
+                emit_managed_call(plan, sink, None)?;
+                cancelled(plan, sink, &output)
+            }
             Some(p::WorkerOutcome::Unknown) | None => {
                 unknown_result(plan, sink, &self.budget, &attempt.job.job_id)
             }
@@ -285,7 +309,9 @@ impl WorkerActionBackend {
             None if manifest.bytes == 0 => {}
             _ => return Err(p::Error("worker result digest is invalid".into())),
         }
-        if std::str::from_utf8(&bytes).is_err() {
+        if manifest.encoding == p::WorkerResultEncoding::Utf8
+            && std::str::from_utf8(&bytes).is_err()
+        {
             return Err(p::Error("worker UTF-8 result is invalid".into()));
         }
         Ok(bytes)
@@ -304,6 +330,8 @@ impl ActionBackend for WorkerActionBackend {
             ));
         }
         let mut plan = plan_with(intent, self.budget.clone(), self.timeout)?;
+        self.require_output_consumer(&plan)?;
+        self.check_channel_plan(&plan)?;
         if is_file_mutation(intent) {
             // A Host overlay is a commit boundary, not a post-completion
             // FileRollback snapshot that this adapter could restore.
@@ -328,20 +356,25 @@ impl ActionBackend for WorkerActionBackend {
                 "worker execution limits or rollback differ from the planned backend".into(),
             ));
         }
+        self.require_output_consumer(&plan)?;
         let empty = BoundedOutput::new(self.budget.clone());
-        let (attempt, fresh) = self.attempt(&plan, now_ms())?;
+        let (attempt, fresh) = self.claim_dispatch(&plan, now_ms())?;
         if fresh && token.is_cancelled() {
             return cancelled(&plan, sink, &empty);
         }
         let observation = if fresh {
-            emit_started(&plan, sink)?;
             let request = p::WorkerDispatchRequest {
                 schema_version: p::SchemaVersion(1),
                 job: attempt.job.clone(),
                 permit: attempt.permit.clone(),
                 execution: Some(execution_spec(&plan)),
             };
-            match self.transport.dispatch(request) {
+            self.record_discovery_dispatch(&request)?;
+            emit_started(&plan, sink)?;
+            if token.is_cancelled() {
+                return cancelled(&plan, sink, &empty);
+            }
+            match self.dispatch_request(&plan, request) {
                 Ok(observation) if validate_observation(&observation, &attempt.job).is_ok() => {
                     observation
                 }
@@ -356,7 +389,10 @@ impl ActionBackend for WorkerActionBackend {
             }
         };
         match self.settle(&attempt, observation, &token) {
-            Settlement::Cancelled => cancelled(&plan, sink, &empty),
+            Settlement::Cancelled => {
+                emit_managed_call(&plan, sink, None)?;
+                cancelled(&plan, sink, &empty)
+            }
             Settlement::Unknown => unknown_result(&plan, sink, &self.budget, &attempt.job.job_id),
             Settlement::Terminal(observation) => {
                 self.result_for(&plan, &attempt, &observation, sink)
@@ -395,161 +431,4 @@ fn is_file_mutation(intent: &p::ActionIntent) -> bool {
             ..
         }
     )
-}
-
-fn build_attempt(
-    plan: &ExecutionPlan,
-    owner: p::VerifiedPrincipal,
-    authority_epoch: p::AuthorityEpoch,
-    sandbox_profile_ref: String,
-    issued_at: p::Timestamp,
-) -> p::Result<WorkerAttempt> {
-    let suffix = plan.digest.0.clone();
-    let deadline = issued_at
-        .checked_add(
-            i64::try_from(plan.timeout.0)
-                .map_err(|_| p::Error("worker timeout is too large".into()))?,
-        )
-        .ok_or_else(|| p::Error("worker deadline overflows".into()))?;
-    let job_id = format!("worker-job:{suffix}");
-    let permit_ref = format!("worker-permit:{suffix}");
-    let nonce = p::Nonce(format!("worker-nonce:{suffix}"));
-    let job = p::WorkerJob {
-        schema_version: p::SchemaVersion(1),
-        job_id: job_id.clone(),
-        owner_ref: owner.clone(),
-        action_ref: plan.intent.intent_id.clone(),
-        affected_resources: plan.affected_resources.clone(),
-        execution_plan_ref: format!("execution-plan:{suffix}"),
-        plan_digest: plan.digest.clone(),
-        authority_epoch,
-        permit_ref: permit_ref.clone(),
-        sandbox_profile_ref: sandbox_profile_ref.clone(),
-        workspace_scope: plan.scope.clone(),
-        deadline,
-        nonce: nonce.clone(),
-        cancel_ref: format!("worker-cancel:{suffix}"),
-    };
-    let permit = p::WorkerPermit {
-        schema_version: p::SchemaVersion(1),
-        permit_ref,
-        job_id,
-        owner_ref: owner,
-        action_ref: plan.intent.intent_id.clone(),
-        affected_resources: plan.affected_resources.clone(),
-        plan_digest: plan.digest.clone(),
-        authority_epoch,
-        workspace_scope: plan.scope.clone(),
-        sandbox_profile_ref,
-        deadline,
-        nonce,
-        issued_at,
-    };
-    permit.validate_for(&job, issued_at)?;
-    Ok(WorkerAttempt { job, permit })
-}
-
-fn execution_spec(plan: &ExecutionPlan) -> p::WorkerExecutionSpec {
-    p::WorkerExecutionSpec {
-        schema_version: p::SchemaVersion(1),
-        plan_digest: plan.digest.clone(),
-        intent: plan.intent.clone(),
-        backend: plan.backend,
-        scope: plan.scope.clone(),
-        affected_resources: plan.affected_resources.clone(),
-        normalized_action_digest: plan.normalized_action_digest.clone(),
-        timeout: plan.timeout,
-        output_budget_bytes: plan.budget.max_bytes,
-        desktop_session: plan.desktop_session.clone(),
-    }
-}
-
-fn validate_observation(observation: &p::WorkerObservation, job: &p::WorkerJob) -> p::Result<()> {
-    observation.validate()?;
-    if observation.job_id != job.job_id
-        || observation.plan_digest != job.plan_digest
-        || observation.authority_epoch != job.authority_epoch
-        || observation.nonce != job.nonce
-    {
-        return Err(p::Error(
-            "worker observation is not bound to the job".into(),
-        ));
-    }
-    Ok(())
-}
-
-fn validate_manifest(
-    manifest: &p::WorkerResultManifest,
-    attempt: &WorkerAttempt,
-    plan: &ExecutionPlan,
-    observation: &p::WorkerObservation,
-) -> p::Result<()> {
-    manifest.validate()?;
-    manifest
-        .binding
-        .validate_for(&attempt.job, &attempt.permit)?;
-    if manifest.binding.normalized_action_digest.as_ref() != Some(&plan.normalized_action_digest)
-        || manifest.binding.output_budget_bytes != plan.budget.max_bytes
-        || manifest.binding.permit_digest != p::canonical_digest(&attempt.permit)?
-        || manifest.binding.receipt_ref != observation.receipt_ref
-        || observation.receipt_ref.is_none()
-        || manifest.result_ref != observation.safe_result_ref
-        || manifest.outcome != observation.outcome
-    {
-        return Err(p::Error(
-            "worker result is not bound to the terminal job".into(),
-        ));
-    }
-    Ok(())
-}
-
-fn external_receipt(
-    plan: &ExecutionPlan,
-    manifest: &p::WorkerResultManifest,
-    effect: p::EffectStatus,
-) -> p::ExternalActionReceipt {
-    p::ExternalActionReceipt {
-        schema_version: p::SchemaVersion(1),
-        action: plan.intent.intent_id.clone(),
-        content_ref: manifest.result_ref.clone().map(p::ContentRef),
-        content_digest: manifest.content_digest.clone(),
-        trust: p::TrustTier::Untrusted,
-        effect,
-        probe_hint: Some(p::ProbeHintRef(format!(
-            "worker:{}",
-            manifest.binding.job_id
-        ))),
-    }
-}
-
-fn unknown_result(
-    plan: &ExecutionPlan,
-    sink: &EventSink,
-    budget: &OutputBudget,
-    job_id: &str,
-) -> p::Result<ActionResult> {
-    outcome_unknown(
-        plan,
-        sink,
-        &BoundedOutput::new(budget.clone()),
-        p::ProbeHintRef(format!("worker:{job_id}")),
-    )
-}
-
-fn is_terminal(state: p::WorkerState) -> bool {
-    matches!(
-        state,
-        p::WorkerState::Completed
-            | p::WorkerState::Failed
-            | p::WorkerState::Cancelled
-            | p::WorkerState::Unknown
-    )
-}
-
-fn now_ms() -> p::Timestamp {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .ok()
-        .and_then(|duration| i64::try_from(duration.as_millis()).ok())
-        .unwrap_or(i64::MAX)
 }

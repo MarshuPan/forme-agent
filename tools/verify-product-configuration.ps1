@@ -13,8 +13,8 @@ try {
         $code = $LASTEXITCODE
     } finally { $ErrorActionPreference = $previous }
     $output | ForEach-Object { Write-Host $_ }
-    if ($code -ne 0 -or @($output | Where-Object { $_ -match '^test result: ok\. 81 passed; 0 failed; 0 ignored;' }).Count -ne 1) {
-        throw 'Product configuration state/activation/maintenance/skills/network/settings/worker/startup tests did not execute exactly 81 cases'
+    if ($code -ne 0 -or @($output | Where-Object { $_ -match '^test result: ok\. 89 passed; 0 failed; 0 ignored;' }).Count -ne 1) {
+        throw 'Product configuration state/activation/maintenance/skills/network/settings/worker/startup/bootstrap tests did not execute exactly 89 cases'
     }
     Assert-FormeBuildSpace $repoRoot
     & cargo test --locked -p forme-execution --test installed_network_fence
@@ -26,7 +26,7 @@ try {
     & cargo test --locked -p forme-harness --test installed_managed_skills
     if ($LASTEXITCODE -ne 0) { throw 'Managed skill runtime evidence failed' }
     Assert-FormeBuildSpace $repoRoot
-    & cargo build --locked -p forme-execution --bin forme-hostd --bin forme-executord -p forme-cli --bin forme-hostctl -p forme-gateway --bin forme-webd --bin forme-gatewayd
+    & cargo build --locked -p forme-execution --bin forme-hostd --bin forme-executord --bin forme-file-worker --bin forme-pty-worker -p forme-cli --bin forme-hostctl -p forme-gateway --bin forme-webd --bin forme-gatewayd
     if ($LASTEXITCODE -ne 0) { throw 'Managed product binaries failed to build' }
     # These fixtures deliberately use --development-config and disposable
     # paths. Do not skip real process coverage just because SCM is uninstalled.

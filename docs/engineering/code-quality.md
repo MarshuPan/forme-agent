@@ -97,10 +97,22 @@
 
 统一入口 `pwsh -File tools/verify-code-quality.ps1` 同时执行上述 Rust 门、结构检查器回归、`npm ci --prefix frontend --ignore-scripts`、`npm audit --prefix frontend --audit-level=moderate`、前端 strict TypeScript/行为测试、`tools/build-web.mjs --check` 和 bundle 完整性/保留边界回归。前端构建只在开发/CI 运行 Node；安装后由 `forme-webd` 提供编译嵌入的固定资源，不需要用户安装 Node。修改前端源码后先执行 `node tools/build-web.mjs`，提交生成的精确资源表、manifest、依赖清单与许可证；陈旧/额外资源必须阻断。托管 CI 仅可显式允许缺少本地研究语料，不放宽其他检查。
 
+### 7.1 嵌套验收的共享检查归属
+
+M0–M3 与 M5 的历史场景和 golden 保留；嵌套运行时，fmt、workspace check/test、strict Clippy、Python discover 和完整合规由同一轮的顶层门统一执行，避免同一源码重复跑完整工作区。M3 默认负责其共享检查，M5 负责其自身整门的共享检查；独立运行 M0/M1/M2 继续沿原链取得所需检查。
+
+M0/M1/M2 的内部组合参数 `-DeferSharedChecks` 只将共享检查交给父门，所有命名场景、真实 golden 和独立工件核对继续执行。该模式明确输出共享检查尚未执行，不能输出该里程碑的完整验收 PASS。M3 仅在 `-RegressionOnly -DeferSharedChecks` 组合下接受同样委托；单独传 defer 必须在执行前拒绝。顶层 M5 不提供跳过共享检查的参数，任一共享检查失败均不得输出最终 PASS。
+
+该组合只在一次实际运行中去重，不使用环境变量、旧回执或其他源码的结果跳过验证；不减少 S1–S99、C/IP、默认 workspace 测试或负向断言。门的编排测试须覆盖默认独立路径、委托传播、局部结果标识、实际共享执行次数及失败阻断，不能只检查脚本文字包含了命令。
+
 已有大模块按风险分批拆分：先 gateway transport/控制面，再 harness orchestration/production，再 store 按事务领域拆。每批保持行为不变并独立提交，避免在安装/认证实现中夹带整库重写。规模基线仅表示已知债务，不表示这些文件已通过可维护性验收。
 
 安装代码也纳入结构门：`packaging/` 的 PowerShell module、安装入口与 Inno 脚本按同一规模规则检查。Windows 统一门额外构建当前 hostctl 并运行真实临时 NTFS 权限/继承/替换与拒绝场景；它不注册服务、不使用真实 owner 数据，不能替代管理员安装和服务 token 验收。
 
 本机有已审查的 Inno 编译器时，统一门另传 `-WindowsInstallerToolchain <absolute-toolchain-json>`，运行实际安装 helper 的低权限原生成功/失败夹具，证明 post-install 失败返回非零。它不安装 ForMe、不注册服务、不请求 UAC；未提供工具链时明确记为 `NOT_RUN`，不能用结构断言替代这份原生证据。
 
-当前公开维护债务约 63 个文件。已完成的第一批是 `harness/src/brain_orchestration.rs`：路线状态机仍留在原模块，节点构造/输出归并/验证/签名转换已移到 `brain_orchestration/support.rs`，保留原有 API、事件和恢复语义，并移除已偿还的规模豁免。下一批优先级固定为：`harness/src/lib.rs` 的入口/控制域、`harness/src/production.rs` 的 composition/服务域、`store/src/sqlite.rs` 的事务/投影域；每次只处理一个事务边界。`memory`、`protocol` 等承重协议文件除非有明确收益，不做机械按行切割。
+当前公开维护债务约 63 个文件。已完成的第一批是 `harness/src/brain_orchestration.rs`：路线状态机仍留在原模块，节点构造/输出归并/验证/签名转换已移到 `brain_orchestration/support.rs`，保留原有 API、事件和恢复语义，并移除已偿还的规模豁免。
+
+2026-11-09 的 `5000ac0` 完成 `harness/src/lib.rs` 入口域的一个独立边界：准入、持久化命令去重、运行派发和两个 ingress adapter 移入 `run_ingress.rs`。根文件从 5,630 行缩至 5,282 行，新生产模块 362 行；方法体除内部可见性外保持一致，trait 实现体不变。新增集成场景使用真实 SQLite 与 ProductionRuntime、受控 HTTP 模型，验证混入异源 authority 时整次提交无事件/模型调用、重启后旧 authority 失效、同命令重放无新增效果及冲突语义拒绝。工作区 184 个测试目标共 1,312 passed、0 failed、16 默认 ignored；fmt、workspace check、strict Clippy、质量与合规通过。原检查回执在完整测试后因空间门以 1 退出，保留原件；无损压缩空闲构建缓存后，仅续跑尚未执行的 Clippy/质量/合规，续跑回执为 0，均核对同一组源码摘要。证据位于本工作树 `target/closure-inventory-evidence/run-ingress-*`，空间报告为 `run-ingress-refactor-build-resources.json`。这只是维护拆分，未刷新完整 Final，也未取得新的原生安装/IP 验收。
+
+下一批优先级仍为：`harness/src/lib.rs` 剩余控制域、`harness/src/production.rs` 的 composition/服务域、`store/src/sqlite.rs` 的事务/投影域；每次只处理一个事务边界。Harness 根文件仍超限，63 项现有规模债务及基线保持，不宣称整个控制域已完成拆分。`memory`、`protocol` 等承重协议文件除非有明确收益，不做机械按行切割。

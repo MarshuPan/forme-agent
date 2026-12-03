@@ -1,47 +1,28 @@
-//! Independent adjudication for legacy upgrades without a recovery baseline.
+//! Independent historical recovery decisions for journals without a baseline.
 //!
-//! This lane only records an owner decision in the product journal.  It never
-//! performs installation, service, data, worker, or brain operations.
+//! This module only records and replays product-management facts. Evidence is
+//! collected and authenticated by the Host; replay never opens files, starts
+//! services, or calls a worker or model.
 use super::*;
+
 #[cfg(test)]
 mod tests;
 
-// The trusted Host evidence collector and its routes are intentionally outside
-// this protocol-only increment; keep the journal seam ready without exposing a
-// Web/Apply path that could accept browser-supplied evidence.
-#[allow(dead_code)]
 impl ProductJournal {
-    pub(crate) fn legacy_recovery_reviews(
+    pub(crate) fn check_legacy_review(
         &self,
-        owner: &p::OwnerPrincipalRef,
-    ) -> p::Result<p::LegacyReleaseRecoveryReviewList> {
+        review: &p::SignedLegacyReleaseReview,
+        now: p::Timestamp,
+    ) -> p::Result<()> {
+        review.validate()?;
         let writer = self.writer.lock().map_err(|_| storage_error())?;
         if writer.poisoned {
             return Err(storage_error());
         }
-        let mut reviews: Vec<_> = writer
-            .projection
-            .legacy_reviews
-            .values()
-            .filter(|review| review.request.owner == *owner)
-            .cloned()
-            .collect();
-        reviews.sort_by_key(|review| std::cmp::Reverse(review.revision));
-        reviews.truncate(25);
-        let list = p::LegacyReleaseRecoveryReviewList {
-            schema_version: p::SchemaVersion(1),
-            product_revision: writer.projection.sequence,
-            owner: owner.clone(),
-            reviews,
-        };
-        list.validate()?;
-        Ok(list)
+        validate_review_source(&writer.projection, &review.review.binding, None, now, true)
     }
 
-    pub(crate) fn legacy_recovery_review_operation(
-        &self,
-        id: &str,
-    ) -> p::Result<p::LegacyReleaseRecoveryReviewView> {
+    pub(crate) fn saved_legacy_review(&self, id: &str) -> p::Result<p::SignedLegacyReleaseReview> {
         let writer = self.writer.lock().map_err(|_| storage_error())?;
         if writer.poisoned {
             return Err(storage_error());
@@ -50,16 +31,85 @@ impl ProductJournal {
             .projection
             .legacy_reviews
             .get(id)
-            .cloned()
+            .map(|state| state.review.clone())
             .ok_or_else(invalid_journal)
     }
 
-    /// Same key and identical content is a pure query.  A key or id reused
-    /// with any changed binding is a conflict and never appends a fact.
-    pub(crate) fn find_legacy_recovery_review(
+    /// Read the exact report already bound to an interrupted decision. This
+    /// cannot authorize a new decision or advance the existing one.
+    pub(crate) fn pending_legacy_review(
         &self,
-        request: &p::LegacyReleaseRecoveryReviewRequest,
-    ) -> p::Result<Option<p::LegacyReleaseRecoveryReviewView>> {
+        original_id: &str,
+        now: p::Timestamp,
+    ) -> p::Result<Option<p::SignedLegacyReleaseReview>> {
+        let writer = self.writer.lock().map_err(|_| storage_error())?;
+        if writer.poisoned {
+            return Err(storage_error());
+        }
+        let projection = &writer.projection;
+        let Some(state) = projection.legacy_reviews.values().find(|state| {
+            state.view.stage == p::LegacyReleaseRecoveryStage::Intent
+                && state.review.review.binding.original_operation_id == original_id
+        }) else {
+            return Ok(None);
+        };
+        if projection.sequence != state.intent_revision || now < state.intent_at {
+            return Err(invalid_journal());
+        }
+        validate_review_binding(projection, &state.view.request, &state.review, now, false)?;
+        Ok(Some(state.review.clone()))
+    }
+
+    pub(crate) fn legacy_recoveries(
+        &self,
+        owner: &p::OwnerPrincipalRef,
+    ) -> p::Result<p::LegacyReleaseRecoveryList> {
+        let writer = self.writer.lock().map_err(|_| storage_error())?;
+        if writer.poisoned {
+            return Err(storage_error());
+        }
+        let mut operations: Vec<_> = writer
+            .projection
+            .legacy_reviews
+            .values()
+            .filter(|state| state.view.request.owner == *owner)
+            .map(|state| state.view.clone())
+            .collect();
+        operations.sort_by_key(|view| std::cmp::Reverse(view.revision));
+        operations.truncate(25);
+        let list = p::LegacyReleaseRecoveryList {
+            schema_version: p::SchemaVersion(1),
+            product_revision: writer.projection.sequence,
+            owner: owner.clone(),
+            operations,
+        };
+        list.validate()?;
+        Ok(list)
+    }
+
+    pub(crate) fn legacy_recovery_operation(
+        &self,
+        id: &str,
+    ) -> p::Result<p::LegacyReleaseRecoveryView> {
+        p::validate_product_id(id)?;
+        let writer = self.writer.lock().map_err(|_| storage_error())?;
+        if writer.poisoned {
+            return Err(storage_error());
+        }
+        writer
+            .projection
+            .legacy_reviews
+            .get(id)
+            .map(|state| state.view.clone())
+            .ok_or_else(invalid_journal)
+    }
+
+    /// Same key and request are a read-only idempotent lookup. Any changed
+    /// binding, including a cross-domain collision, fails closed.
+    pub(crate) fn find_legacy_recovery(
+        &self,
+        request: &p::LegacyReleaseRecoveryRequest,
+    ) -> p::Result<Option<p::LegacyReleaseRecoveryView>> {
         request.validate()?;
         let writer = self.writer.lock().map_err(|_| storage_error())?;
         if writer.poisoned {
@@ -67,18 +117,20 @@ impl ProductJournal {
         }
         let projection = &writer.projection;
         if let Some(id) = projection.legacy_review_keys.get(&request.idempotency_key) {
-            let view = projection
+            let state = projection
                 .legacy_reviews
                 .get(id)
                 .ok_or_else(invalid_journal)?;
-            if view.request_digest != request.digest()? || id != &request.review_id {
+            if id != &request.operation_id || state.view.request_digest != request.digest()? {
                 return Err(invalid_journal());
             }
-            return Ok(Some(view.clone()));
+            return Ok(Some(state.view.clone()));
         }
-        if projection.legacy_reviews.contains_key(&request.review_id)
-            || projection.operations.contains_key(&request.review_id)
-            || projection.recoveries.contains_key(&request.review_id)
+        if projection
+            .legacy_reviews
+            .contains_key(&request.operation_id)
+            || projection.operations.contains_key(&request.operation_id)
+            || projection.recoveries.contains_key(&request.operation_id)
             || projection.commands.contains_key(&request.idempotency_key)
             || projection
                 .recovery_keys
@@ -89,12 +141,23 @@ impl ProductJournal {
         Ok(None)
     }
 
-    pub(crate) fn begin_legacy_recovery_review(
+    pub(crate) fn begin_legacy_recovery(
         &self,
-        request: p::LegacyReleaseRecoveryReviewRequest,
+        request: p::LegacyReleaseRecoveryRequest,
+        review: p::SignedLegacyReleaseReview,
         at: p::Timestamp,
     ) -> p::Result<()> {
         request.validate()?;
+        review.validate()?;
+        let review_digest = review.review_digest()?;
+        if review_digest != request.review_digest
+            || review.review.status != p::LegacyReleaseReviewStatus::Verified
+            || review.review.binding.review_id != request.review_id
+            || review.review.binding.owner != request.owner
+        {
+            return Err(invalid_journal());
+        }
+
         let request_digest = request.digest()?;
         let mut writer = self.writer.lock().map_err(|_| storage_error())?;
         if writer.poisoned {
@@ -105,12 +168,15 @@ impl ProductJournal {
             .legacy_review_keys
             .get(&request.idempotency_key)
         {
-            let view = writer
+            let state = writer
                 .projection
                 .legacy_reviews
                 .get(id)
                 .ok_or_else(invalid_journal)?;
-            if id == &request.review_id && view.request_digest == request_digest {
+            if id == &request.operation_id
+                && state.view.request_digest == request_digest
+                && state.review.digest()? == review.digest()?
+            {
                 return Ok(());
             }
             return Err(invalid_journal());
@@ -118,15 +184,15 @@ impl ProductJournal {
         if writer
             .projection
             .legacy_reviews
-            .contains_key(&request.review_id)
+            .contains_key(&request.operation_id)
             || writer
                 .projection
                 .operations
-                .contains_key(&request.review_id)
+                .contains_key(&request.operation_id)
             || writer
                 .projection
                 .recoveries
-                .contains_key(&request.review_id)
+                .contains_key(&request.operation_id)
             || writer
                 .projection
                 .commands
@@ -141,52 +207,55 @@ impl ProductJournal {
         write_fact(
             &mut writer,
             request.expected_revision,
-            JournalFact::LegacyRecoveryReviewIntent {
+            JournalFact::LegacyReleaseRecoveryIntent {
                 request: Box::new(request),
+                review: Box::new(review),
                 actor: p::MaintenanceActorClass::OwnerReauthenticated,
                 at,
             },
         )
     }
 
-    pub(crate) fn commit_legacy_recovery_review(
+    pub(crate) fn commit_legacy_recovery(
         &self,
-        verification: p::LegacyReleaseRecoveryReviewVerification,
-        expected_evidence: p::SchemaDigest,
+        verification: p::LegacyReleaseRecoveryVerification,
+        final_observation_digest: p::SchemaDigest,
         at: p::Timestamp,
     ) -> p::Result<()> {
         verification.validate()?;
-        p::validate_product_digest(&expected_evidence)?;
+        p::validate_product_digest(&final_observation_digest)?;
         let mut writer = self.writer.lock().map_err(|_| storage_error())?;
         if writer.poisoned {
             return Err(storage_error());
         }
-        let view = writer
+        let state = writer
             .projection
             .legacy_reviews
-            .get(&verification.review_id)
+            .get(&verification.operation_id)
             .ok_or_else(invalid_journal)?;
-        if view.request_digest != verification.request_digest
-            || view.request.owner != verification.owner
+        if state.view.request_digest != verification.request_digest
+            || state.view.request.owner != verification.owner
+            || state.intent_revision != verification.expected_revision
         {
             return Err(invalid_journal());
         }
-        if view.stage == p::LegacyReleaseRecoveryReviewStage::Committed {
-            if view.request.evidence_digest != expected_evidence
-                || verification.expected_revision
-                    != view.request.expected_revision.saturating_add(1)
+        if state.view.stage == p::LegacyReleaseRecoveryStage::Committed {
+            if state.final_observation_digest.as_ref() == Some(&final_observation_digest)
+                && state.intent_revision == verification.expected_revision
             {
-                return Err(invalid_journal());
+                return Ok(());
             }
-            return Ok(());
+            return Err(invalid_journal());
         }
+        let review_digest = state.view.review_digest.clone();
         write_fact(
             &mut writer,
             verification.expected_revision,
-            JournalFact::LegacyRecoveryReviewCommitted {
-                review_id: verification.review_id,
+            JournalFact::LegacyReleaseRecoveryCommitted {
+                operation_id: verification.operation_id,
                 request_digest: verification.request_digest,
-                expected_evidence,
+                review_digest,
+                final_observation_digest,
                 authorization_deadline: verification.requested_deadline,
                 actor: p::MaintenanceActorClass::OwnerReauthenticated,
                 at,
@@ -197,38 +266,68 @@ impl ProductJournal {
 
 fn validate_review_binding(
     projection: &Projection,
-    request: &p::LegacyReleaseRecoveryReviewRequest,
+    request: &p::LegacyReleaseRecoveryRequest,
+    review: &p::SignedLegacyReleaseReview,
+    at: p::Timestamp,
     require_current_checkpoint: bool,
 ) -> p::Result<()> {
     request.validate()?;
-    let evidence = &request.evidence;
-    if require_current_checkpoint
-        && (evidence.current_journal_sequence != projection.sequence
-            || evidence.current_journal_head != projection.head()?
-            || evidence.current_journal_history_digest != projection.history_digest()?)
+    review.validate()?;
+    if review.review.status != p::LegacyReleaseReviewStatus::Verified
+        || review.review.binding.review_id != request.review_id
+        || review.review.binding.owner != request.owner
+        || review.review.digest()? != request.review_digest
+        || review.review.binding.expires_at <= at
+        || request.requested_deadline > review.review.binding.expires_at
     {
         return Err(invalid_journal());
     }
-    if projection.install_id.as_deref() != Some(evidence.installation_id.as_str()) {
+    validate_review_source(
+        projection,
+        &review.review.binding,
+        Some(&request.operation_id),
+        at,
+        require_current_checkpoint,
+    )
+}
+
+pub(super) fn validate_review_source(
+    projection: &Projection,
+    binding: &p::LegacyReleaseReviewBinding,
+    recovery_id: Option<&str>,
+    at: p::Timestamp,
+    require_current_checkpoint: bool,
+) -> p::Result<()> {
+    if at < 0 || at >= binding.expires_at {
+        return Err(invalid_journal());
+    }
+    if require_current_checkpoint
+        && (binding.journal_seq != projection.sequence
+            || binding.journal_head != projection.head()?)
+    {
+        return Err(invalid_journal());
+    }
+    if projection.install_id.as_deref() != Some(&binding.install_ref) {
         return Err(invalid_journal());
     }
     let state = projection
         .operations
-        .get(&evidence.original_operation_id)
+        .get(&binding.original_operation_id)
         .ok_or_else(invalid_journal)?;
     let takeover = state
         .release_takeover
         .as_ref()
         .ok_or_else(invalid_journal)?;
     let release = &takeover.release;
-    if takeover.owner != evidence.owner
-        || release.install_ref != evidence.installation_id
-        || release.operation_id != evidence.original_operation_id
-        || release.command_digest != evidence.original_command_digest
-        || release.original_release_ref != evidence.original_release_ref
-        || release.original_release_digest != evidence.original_release_digest
-        || state.view.command_digest != evidence.original_command_digest
-        || state.view.original_release_ref != evidence.original_release_ref
+    if at < takeover.deadline
+        || takeover.owner != binding.owner
+        || release.install_ref != binding.install_ref
+        || release.operation_id != binding.original_operation_id
+        || release.command_digest != binding.original_command_digest
+        || release.original_release_ref != binding.original_release_ref
+        || release.original_release_digest != binding.original_release_digest
+        || state.view.command_digest != binding.original_command_digest
+        || state.view.original_release_ref != binding.original_release_ref
         || state.release_images_claimed
         || state.release_checking.is_some()
         || state.release_recovery_baseline.is_some()
@@ -238,24 +337,32 @@ fn validate_review_binding(
             p::MaintenanceStage::Validated | p::MaintenanceStage::RecoveryRequired
         )
         || projection.active_release.as_ref().is_none_or(|active| {
-            active.release_id != evidence.original_release_ref
-                || active.release_digest != evidence.original_release_digest
+            active.release_id != binding.original_release_ref
+                || active.release_digest != binding.original_release_digest
         })
+        || binding.config_revision != takeover.expected_config_revision
+        || binding.config_digest != takeover.expected_config_digest
+        || projection
+            .installation_verification
+            .as_ref()
+            .is_none_or(|(installation_digest, _)| {
+                installation_digest != &takeover.installation_digest
+            })
     {
         return Err(invalid_journal());
     }
     if projection
         .operations
         .iter()
-        .any(|(id, other)| id != &evidence.original_operation_id && !other.view.stage.is_terminal())
-    {
-        return Err(invalid_journal());
-    }
-    if evidence.historical_data_identity != evidence.current_data_identity
-        || evidence.historical_worker_digest != evidence.current_worker_digest
-        || evidence.historical_service_digest != evidence.current_service_digest
-        || evidence.historical_config_digest != evidence.current_config_digest
-        || evidence.historical_program_digest != evidence.current_program_digest
+        .any(|(id, other)| id != &binding.original_operation_id && !other.view.stage.is_terminal())
+        || projection
+            .recoveries
+            .values()
+            .any(|recovery| recovery.stage == p::ProductReleaseRecoveryStage::Intent)
+        || projection.legacy_reviews.values().any(|existing| {
+            existing.view.stage == p::LegacyReleaseRecoveryStage::Intent
+                && Some(existing.view.request.operation_id.as_str()) != recovery_id
+        })
     {
         return Err(invalid_journal());
     }
@@ -264,24 +371,23 @@ fn validate_review_binding(
 
 pub(super) fn fold(projection: &mut Projection, fact: &JournalFact, seq: u64) -> p::Result<()> {
     match fact {
-        JournalFact::LegacyRecoveryReviewIntent { request, actor, at } => {
-            validate_review_binding(projection, request, true)?;
+        JournalFact::LegacyReleaseRecoveryIntent {
+            request,
+            review,
+            actor,
+            at,
+        } => {
+            validate_review_binding(projection, request, review, *at, true)?;
             if *actor != p::MaintenanceActorClass::OwnerReauthenticated
                 || *at < 0
-                || *at >= request.requested_deadline
-                || request.requested_deadline.saturating_sub(*at) > 120_000
                 || request.expected_revision != projection.sequence
+                || *at >= request.requested_deadline
+                || request.requested_deadline - *at > 120_000
                 || projection
                     .legacy_reviews
-                    .values()
-                    .any(|review| review.stage == p::LegacyReleaseRecoveryReviewStage::Intent)
-                || projection
-                    .recoveries
-                    .values()
-                    .any(|review| review.stage == p::ProductReleaseRecoveryStage::Intent)
-                || projection.legacy_reviews.contains_key(&request.review_id)
-                || projection.operations.contains_key(&request.review_id)
-                || projection.recoveries.contains_key(&request.review_id)
+                    .contains_key(&request.operation_id)
+                || projection.operations.contains_key(&request.operation_id)
+                || projection.recoveries.contains_key(&request.operation_id)
                 || projection.commands.contains_key(&request.idempotency_key)
                 || projection
                     .recovery_keys
@@ -292,48 +398,61 @@ pub(super) fn fold(projection: &mut Projection, fact: &JournalFact, seq: u64) ->
             {
                 return Err(invalid_journal());
             }
-            let view = p::LegacyReleaseRecoveryReviewView {
+            let view = p::LegacyReleaseRecoveryView {
                 schema_version: p::SchemaVersion(1),
                 request: *request.clone(),
                 request_digest: request.digest()?,
                 revision: seq,
-                stage: p::LegacyReleaseRecoveryReviewStage::Intent,
+                stage: p::LegacyReleaseRecoveryStage::Intent,
+                review_digest: review.review_digest()?,
                 receipt_digest: None,
             };
             view.validate()?;
-            projection
-                .legacy_review_keys
-                .insert(request.idempotency_key.clone(), request.review_id.clone());
-            projection
-                .legacy_reviews
-                .insert(request.review_id.clone(), view);
+            projection.legacy_review_keys.insert(
+                request.idempotency_key.clone(),
+                request.operation_id.clone(),
+            );
+            projection.legacy_reviews.insert(
+                request.operation_id.clone(),
+                LegacyReviewState {
+                    view,
+                    review: *review.clone(),
+                    intent_revision: seq,
+                    intent_at: *at,
+                    final_observation_digest: None,
+                },
+            );
         }
-        JournalFact::LegacyRecoveryReviewCommitted {
-            review_id,
+        JournalFact::LegacyReleaseRecoveryCommitted {
+            operation_id,
             request_digest,
-            expected_evidence,
+            review_digest,
+            final_observation_digest,
             authorization_deadline,
             actor,
             at,
         } => {
-            let view = projection
+            p::validate_product_digest(final_observation_digest)?;
+            let state = projection
                 .legacy_reviews
-                .get(review_id)
-                .cloned()
+                .get(operation_id)
                 .ok_or_else(invalid_journal)?;
-            if view.stage != p::LegacyReleaseRecoveryReviewStage::Intent
-                || view.request_digest != *request_digest
-                || view.request.evidence_digest != *expected_evidence
+            if state.view.stage != p::LegacyReleaseRecoveryStage::Intent
+                || state.view.request_digest != *request_digest
+                || state.view.review_digest != *review_digest
+                || state.review.review_digest()? != *review_digest
                 || *actor != p::MaintenanceActorClass::OwnerReauthenticated
                 || *at < 0
+                || *at < state.intent_at
                 || *at >= *authorization_deadline
+                || *authorization_deadline > state.review.review.binding.expires_at
                 || authorization_deadline.saturating_sub(*at) > 120_000
-                || projection.sequence != view.revision
+                || projection.sequence != state.view.revision
             {
                 return Err(invalid_journal());
             }
-            validate_review_binding(projection, &view.request, false)?;
-            let original_id = view.request.evidence.original_operation_id.clone();
+            validate_review_binding(projection, &state.view.request, &state.review, *at, false)?;
+            let original_id = state.review.review.binding.original_operation_id.clone();
             let receipt = p::canonical_digest(&("forme-legacy-release-recovery-receipt-v1", fact))?;
             let original = projection
                 .operations
@@ -343,14 +462,15 @@ pub(super) fn fold(projection: &mut Projection, fact: &JournalFact, seq: u64) ->
             original.view.pending_stage = None;
             original.view.revision = seq;
             original.view.receipts.push(receipt.0.clone());
-            let view = projection
+            let state = projection
                 .legacy_reviews
-                .get_mut(review_id)
+                .get_mut(operation_id)
                 .ok_or_else(invalid_journal)?;
-            view.stage = p::LegacyReleaseRecoveryReviewStage::Committed;
-            view.revision = seq;
-            view.receipt_digest = Some(receipt);
-            view.validate()?;
+            state.view.stage = p::LegacyReleaseRecoveryStage::Committed;
+            state.view.revision = seq;
+            state.view.receipt_digest = Some(receipt);
+            state.final_observation_digest = Some(final_observation_digest.clone());
+            state.view.validate()?;
         }
         _ => return Err(invalid_journal()),
     }

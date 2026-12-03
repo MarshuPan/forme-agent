@@ -14,10 +14,14 @@ static ENV_LOCK: Mutex<()> = Mutex::new(());
 
 #[path = "server_lifecycle_tests/installed_backup_verification.rs"]
 mod installed_backup_verification;
+#[path = "server_lifecycle_tests/installed_bootstrap.rs"]
+mod installed_bootstrap;
 #[path = "server_lifecycle_tests/installed_release.rs"]
 mod installed_release;
 #[path = "server_lifecycle_tests/installed_restore.rs"]
 mod installed_restore;
+#[path = "server_lifecycle_tests/managed_discovery.rs"]
+mod managed_discovery;
 #[path = "server_lifecycle_tests/web_workbench.rs"]
 mod web_workbench;
 
@@ -179,6 +183,7 @@ impl Fixture {
             web_session_fence_path: None,
             token: LocalBearerSecret::new(TOKEN.into()).unwrap(),
             token_path: None,
+            channel_ingress: None,
         }
     }
 
@@ -392,6 +397,7 @@ async fn cancelled_request_keeps_its_blocking_admission_until_the_operation_fini
         .unwrap(),
         release_health: None,
         configuration_revision: None,
+        channel_ingress: None,
     });
     let (release, wait) = mpsc::channel();
     let (entered, entry) = tokio::sync::oneshot::channel();
@@ -716,3 +722,6 @@ async fn shutdown_stops_background_claims_and_leaves_later_intentions_pending() 
         .iter()
         .any(|e| e.kind == p::EventKind::RunComplete));
 }
+
+#[path = "server_lifecycle_tests/channels.rs"]
+mod channels;

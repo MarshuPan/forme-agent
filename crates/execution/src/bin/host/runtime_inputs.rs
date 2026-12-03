@@ -33,7 +33,13 @@ pub(super) fn reject_path(path: &Path) -> p::Result<()> {
 }
 
 pub(crate) struct WorkerHostContext<'a> {
+    #[cfg(windows)]
+    pub managed_mcp: Option<Arc<forme_execution::installed::InstalledManagedMcpPrograms>>,
+    #[cfg(windows)]
+    pub channel_configuration:
+        Option<Arc<std::sync::Mutex<forme_execution::installed::ProductConfigStore>>>,
     pub managed_service_bound: bool,
+    pub desktop_authority: Option<Arc<forme_execution::installed::InstalledDesktopAuthority>>,
     pub protected_paths: &'a [PathBuf],
     pub active_release: Option<&'a forme_execution::installed::VerifiedStagedRelease>,
     pub initial_release_root: Option<&'a Path>,
@@ -62,21 +68,41 @@ pub(crate) fn load_worker_host(
         )?;
         #[cfg(windows)]
         if context.managed_service_bound {
-            let helper_image = match context.active_release {
-                Some(release) => {
-                    release.recheck()?;
-                    Some(release.content_root().join("bin/forme-executord.exe"))
+            let mut host = match context.active_release {
+                Some(release) => config
+                    .open_managed_windows_host_with_verified_desktop_helper(digest, release)?,
+                None => {
+                    let helper = context
+                        .initial_release_root
+                        .map(|root| root.join("bin/forme-executord.exe"));
+                    config
+                        .open_managed_windows_host_with_desktop_helper(digest, helper.as_deref())?
                 }
-                None => context
-                    .initial_release_root
-                    .map(|root| root.join("bin/forme-executord.exe")),
             };
-            return Ok(Arc::new(
-                config.open_managed_windows_host_with_desktop_helper(
-                    digest,
-                    helper_image.as_deref(),
-                )?,
-            ));
+            if let Some(authority) = context.desktop_authority {
+                host = host.with_installed_desktop_authority(authority);
+            }
+            if let Some(programs) = context.managed_mcp {
+                host = host.with_managed_mcp_programs(programs, config.runtime_root.join("mcp"))?;
+            }
+            if let Some(configuration) = context.channel_configuration {
+                if let Some(profile) = config.launch_profiles.iter().find(|p| {
+                    p.sandbox_profile_ref == forme_execution::installed::INSTALLED_FILE_PROFILE
+                        && p.program.file_name().and_then(|n| n.to_str())
+                            == Some("forme-file-worker.exe")
+                }) {
+                    let channels = forme_execution::installed::InstalledChannelDelivery::new(
+                        configuration,
+                        &host_journal.with_extension("channel-delivery"),
+                    )?;
+                    host = host.with_channel_delivery(
+                        channels,
+                        config.runtime_root.join("channels"),
+                        profile.program.clone(),
+                    )?;
+                }
+            }
+            return Ok(Arc::new(host));
         }
         #[cfg(target_os = "linux")]
         if context.managed_service_bound {
@@ -142,10 +168,29 @@ pub(crate) fn load_bootstrap_authority(
         .agent_execution()
         .map(|value| p::canonical_digest(&value))
         .transpose()?;
-    BootstrapAuthority::open(config, maintenance, agent.as_ref())
-        .map(Arc::new)
-        .map(Some)
-        .map_err(|e| p::Error(e.to_string()))
+    let has_sources =
+        config.historical_brain_directory.is_some() || config.verified_backup_directory.is_some();
+    let mut authority = BootstrapAuthority::open(config, maintenance, agent.as_ref())
+        .map_err(|e| p::Error(e.to_string()))?;
+    if has_sources {
+        let manifest_path = path
+            .parent()
+            .ok_or_else(|| p::Error("setup layout is invalid".into()))?
+            .join("installation.json");
+        let mut custody = forme_execution::installed::bootstrap::BootstrapSourceCustody::default();
+        let manifest: p::InstallationManifest =
+            serde_json::from_slice(&custody.read(&manifest_path, 256 * 1024)?)
+                .map_err(|_| p::Error("setup installation is invalid".into()))?;
+        if manifest.paths.config.join("installation.json") != manifest_path
+            || manifest.paths.config.join("bootstrap.json") != path
+        {
+            return Err(p::Error("setup layout is invalid".into()));
+        }
+        authority = authority
+            .with_installed_candidates(manifest)
+            .map_err(|e| p::Error(e.to_string()))?;
+    }
+    Ok(Some(Arc::new(authority)))
 }
 
 pub(crate) fn required_path(key: &str) -> p::Result<PathBuf> {
@@ -305,5 +350,57 @@ pub(crate) fn target_from_environment() -> p::Result<p::ProductTarget> {
         "ubuntu_2404_arm64" => Ok(p::ProductTarget::Ubuntu2404Arm64),
         "rocky9_x86_64" => Ok(p::ProductTarget::Rocky9X86_64),
         _ => Err(p::Error("FORME_PRODUCT_TARGET is unsupported".into())),
+    }
+}
+
+/// The owner may be claimed after Host startup. Journal opening is deferred by
+/// InstalledDesktopAuthority until an authenticated request sees that owner.
+pub(crate) fn load_desktop_authority(
+    journal: &Path,
+    installation: &str,
+    configuration: Option<Arc<std::sync::Mutex<forme_execution::installed::ProductConfigStore>>>,
+    worker_config: Option<&Path>,
+    managed: bool,
+    release: Option<&forme_execution::installed::VerifiedStagedRelease>,
+    initial_root: Option<&Path>,
+) -> p::Result<Option<Arc<forme_execution::installed::InstalledDesktopAuthority>>> {
+    #[cfg(windows)]
+    {
+        use forme_execution::installed::{InstalledDesktopAuthority, WindowsDesktopSessionCatalog};
+        if !managed {
+            return Ok(None);
+        }
+        let (Some(configuration), Some(worker_config)) = (configuration, worker_config) else {
+            return Ok(None);
+        };
+        let worker = WorkerRuntimeConfig::load(worker_config)?;
+        let catalog = match release {
+            Some(release) => WindowsDesktopSessionCatalog::from_verified_release(release)?,
+            None => WindowsDesktopSessionCatalog::new(
+                initial_root
+                    .ok_or_else(|| p::Error("installed desktop helper root is unavailable".into()))?
+                    .join("bin/forme-executord.exe"),
+            )?,
+        };
+        Ok(Some(Arc::new(InstalledDesktopAuthority::new(
+            journal.with_extension("desktop.jsonl"),
+            installation.into(),
+            worker.authority_epoch,
+            configuration,
+            Arc::new(catalog),
+        )?)))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (
+            journal,
+            installation,
+            configuration,
+            worker_config,
+            managed,
+            release,
+            initial_root,
+        );
+        Ok(None)
     }
 }
