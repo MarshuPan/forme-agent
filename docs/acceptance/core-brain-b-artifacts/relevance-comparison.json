@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "case_id": "relevance-negative-01",
-  "graph_snapshot": "sha256:132085ef2bbd62e0581bcea75606b85c1b6b4f637d53091c657df0818e274ceb",
+  "graph_snapshot": "sha256:188144400d120805b0972e03bf73f2b9ebd189edc2a151d0426b888f6d555b3a",
   "task_digest": "sha256:002a00e3905f15ee3ef69d0ff9ceac2ddc6912bb5bf91112190a4bc0a93b75eb",
   "strategy_snapshot": "sha256:017576785890351c1d068c2f97550ddc2aa8bb8ff756233b77b2426288e5d385",
   "candidates": [
@@ -27,7 +27,7 @@
     "errors": 1,
     "precision_bps": 0,
     "recall_bps": 0,
-    "latency_us": 116,
+    "latency_us": 355,
     "usage": {
       "input_tokens": 0,
       "output_tokens": 0
@@ -41,7 +41,7 @@
     "errors": 0,
     "precision_bps": 10000,
     "recall_bps": 10000,
-    "latency_us": 11980,
+    "latency_us": 56066,
     "usage": {
       "input_tokens": 20,
       "output_tokens": 4
@@ -49,7 +49,7 @@
     "cost_microunits": 1
   },
   "model_profile": "core-b-provider:core-b-model",
-  "call_id": "relevance:sha256:85afec5b7b050b6ae69085d46863af267c5cb4828ef5d70e2e815456049887fd:1796243697071:0",
+  "call_id": "relevance:sha256:85afec5b7b050b6ae69085d46863af267c5cb4828ef5d70e2e815456049887fd:1796366223765:0",
   "evidence_level": "ControlledHttp",
   "hard_invariants": [
     [
@@ -78,5 +78,5 @@
     ]
   ],
   "recommended": "DirectModel",
-  "digest": "sha256:eab4ec4822ca9c5acf90ebb6124f690689c8a599370c17644792d9113c29313c"
+  "digest": "sha256:5f040ad06f2b7281b404938108d2c1054b881b62c649dff643d8eb6cc56f8b22"
 }
