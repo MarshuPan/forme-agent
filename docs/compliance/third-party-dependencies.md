@@ -71,7 +71,7 @@ forme 的项目许可证为 MIT，以根 `LICENSE` 和 `Cargo.toml` 为准。下
 | Package | Version | Source | Repository | License | Copy risk | Implementation rule | Copied material | Release action |
 |---|---:|---|---|---|---|---|---|---|
 | serde | 1.0.228 | [crates.io](https://crates.io/crates/serde) | [serde-rs/serde](https://github.com/serde-rs/serde) | MIT OR Apache-2.0 | Low | Public-API-only implementation | No copied code, fixture, or naming | Review LICENSE/NOTICE before release |
-| serde_json | 1.0.150 | [crates.io](https://crates.io/crates/serde_json) | [serde-rs/json](https://github.com/serde-rs/json) | MIT OR Apache-2.0 | Low | Public-API-only implementation | No copied code, fixture, or naming | Review LICENSE/NOTICE before release |
+| serde_json | 1.0.157 | [crates.io](https://crates.io/crates/serde_json) | [serde-rs/json](https://github.com/serde-rs/json) | MIT OR Apache-2.0 | Low | Public-API-only implementation | No copied code, fixture, or naming | Review LICENSE/NOTICE before release |
 | rusqlite | 0.41.0 | [crates.io](https://crates.io/crates/rusqlite) | [rusqlite/rusqlite](https://github.com/rusqlite/rusqlite) | MIT | Low | Public API and build artifact only | No source copied into authored crates | Review LICENSE/NOTICE before release |
 | libsqlite3-sys | 0.39.1 (transitive, bundled feature) | [crates.io](https://crates.io/crates/libsqlite3-sys) | [rusqlite/rusqlite](https://github.com/rusqlite/rusqlite) | MIT | Low | Transitive FFI and bundled-build artifact only | No source copied into authored crates | Review LICENSE/NOTICE before release |
 | SQLite | 3.54.1 (bundled by libsqlite3-sys) | [sqlite.org](https://www.sqlite.org/) | [SQLite source](https://sqlite.org/src/) | Public domain | Low | Bundled build artifact only | No SQLite source copied into authored crates | Review public-domain notice before release |
@@ -135,12 +135,17 @@ are unchanged, and no dependency source, example, fixture, or naming was copied.
 V1 core-brain closure A dependency check (2026-09-27): no new package enters
 the lockfile. `forme-harness` now depends directly on the already recorded
 `serde 1.0.228` (derive) to read the owner's typed capability document, and
-`forme-cli` adds the already recorded `serde_json 1.0.150` as a dev-only
+`forme-cli` adds the already recorded `serde_json 1.0.157` as a dev-only
 dependency for its gateway-entry contract. Both requirements stay exact-pinned
 and are asserted by `tools/verify-core-brain-workspace-contract.ps1`. The
 CLI's local gateway client is repository-owned and uses only the standard
 library over a loopback socket; no dependency source, example, fixture, error
 text, or naming was copied.
+
+Security dependency update (2026-12-07): `serde_json` moves from exact pin
+`1.0.150` to patched `1.0.157` after the release-target advisory scan reported
+`RUSTSEC-2026-0649` and `RUSTSEC-2026-0650`. The project-owned JSON contracts and
+the exact-pin policy remain unchanged.
 
 V1 core-brain closure D4 dependency check (2026-10-18): `chacha20poly1305
 0.11.0` is exact-pinned and used only through the project-owned

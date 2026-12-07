@@ -35,7 +35,7 @@
 
 - `EventKind::ALL.len() = 99`：前 97 项与 M5 exact prefix 同序同名，仅末尾 `WorkspaceCharterChanged`、`DataLifecycleApplied`。
 - `SessionBound.composition_manifest` 为 serde optional additive 字段（`architecture/03` §2.1.1、`architecture/09` §2.4 已先行更新）；`None` 序列化省略，历史 payload 字节不变（`session_bound_composition_manifest_is_optional_additive_and_byte_stable`）。
-- 18 crates 与内部依赖边不变；新增依赖仅为已登记且精确锁定的包：harness `serde =1.0.228`、cli（dev）`serde_json =1.0.150`（`tools/verify-core-brain-workspace-contract.ps1`）。
+- 18 crates 与内部依赖边不变；新增依赖仅为已登记且精确锁定的包：harness `serde =1.0.228`、cli（dev）`serde_json =1.0.157`（`tools/verify-core-brain-workspace-contract.ps1`）。
 - 冻结 trait 签名未改；`RunGateway` 仅增加带默认实现的 `runtime_manifest_digest`；`ReactiveHarness::from_environment*` 继续委托同一 builder。
 
 ## 4. 回归与工程门
