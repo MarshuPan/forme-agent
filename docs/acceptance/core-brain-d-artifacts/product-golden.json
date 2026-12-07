@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "kind": "forme-core-brain-d",
-  "source_commit": "12b345d0170d69269137ba750ee44089992385f9",
+  "source_commit": "4d5831bb691774e24560aef33a992b07606d1892",
   "grade": "LiveConfigured",
   "taxonomy_digest": "sha256:653675e926e44858cbe7a8ece29173a17a1ac1a7e2b0db961a3a2f0cd9249cbc",
   "configuration_digest": "sha256:0fc4bb433aec8d5e8d85d2da0fe5483fb7ac5663b862bb9be638425e6616ee8d",
@@ -34077,5 +34077,5 @@
       ]
     }
   ],
-  "digest": "sha256:52f0fcc5c9d669b3d367b806d94cb83f58d71294fec8eee7df0f61fa1bef95ca"
+  "digest": "sha256:11f13edf4679320f53f15058ba381a05f1fcf10ba79c6effe101f7433f9febac"
 }
