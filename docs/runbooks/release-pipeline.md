@@ -82,6 +82,21 @@ node tools/release-pipeline.mjs `
 
 ## 产品闭合汇总
 
+### 已安装实例的候选入库
+
+已有 Windows 安装实例使用受管 Host/updater 路径。功能更新后的候选先由 release profile 完成当前源码 schema 兼容性检查，再由管理员入口核对安装身份、独立 trust、manifest、签名、闭合集内容和现有 inbox。该入口默认只读，`-Import` 才会在固定 `release-inbox/<release_id>` 下以同父目录临时目录复制并原子发布。它不提交 `StageSignedRelease`、不切换服务，也不生成 backup reference。
+
+```powershell
+$candidate = 'C:\code\forme\target\product-bundles\<attempt>\pipeline-receipt.json'
+$digest = '<release manifest digest from signing-receipt.json>'
+pwsh -NoProfile -NonInteractive -File tools/windows/release-inbox.ps1 -Candidate $candidate -ReleaseDigest $digest
+pwsh -NoProfile -NonInteractive -File tools/windows/release-inbox.ps1 -Candidate $candidate -ReleaseDigest $digest -Import
+```
+
+第二条命令只在只读结果为 `READY`、Owner maintenance snapshot 无待决操作、candidate 和 digest 仍完全一致时从管理员/UAC 会话执行。输出保存为现场 evidence 后，再用已登录 Owner 工作台提交同一 `release_id`、`release_digest` 和 operation id 的 `StageSignedRelease`。`Upgrade` 的 backup reference 由 updater 在排空和实际数据检查后生成并写入原 operation receipt。失败、未知结果或中断目录必须沿原 operation 查询，不能删除 staging、切换旧 release 或盲目重试。
+
+release profile 会在编译前从当前源码读取配置写入版本和 SQLite 数据写入版本，并要求外部 compatibility 文件的 `write_version` 与两者一致且读取范围覆盖当前版本。fast profile 和通用签名器测试可以使用独立的协议夹具，不代表安装升级兼容性。
+
 功能更新后的快速候选和当前阶段验收可以由同一个编排入口收口。它复用现有打包入口，并把当前树、构建资源、M5、core/C24、候选包和安装后 L3 回执汇总到一个机器可读文件：
 
 ```powershell
