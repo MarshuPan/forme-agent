@@ -135,7 +135,7 @@ are unchanged, and no dependency source, example, fixture, or naming was copied.
 V1 core-brain closure A dependency check (2026-09-27): no new package enters
 the lockfile. `forme-harness` now depends directly on the already recorded
 `serde 1.0.228` (derive) to read the owner's typed capability document, and
-`forme-cli` adds the already recorded `serde_json 1.0.157` as a dev-only
+`forme-cli` adds the already recorded `serde_json 1.0.157` as a normal
 dependency for its gateway-entry contract. Both requirements stay exact-pinned
 and are asserted by `tools/verify-core-brain-workspace-contract.ps1`. The
 CLI's local gateway client is repository-owned and uses only the standard
