@@ -172,7 +172,9 @@ class ProductClosureTests(unittest.TestCase):
         return receipt
 
     @staticmethod
-    def _write_installed_evidence(path: Path, candidate: dict, head: str) -> dict:
+    def _write_installed_evidence(
+        path: Path, candidate: dict, head: str, max_stage: str | None = None
+    ) -> dict:
         installation_id = "installation:test"
         release_id = candidate["release_id"]
         release_digest = candidate["release_digest"]
@@ -199,12 +201,19 @@ class ProductClosureTests(unittest.TestCase):
         binding["binding_digest"] = closure._installation_binding_digest(binding)
         value["installation_binding"] = binding
         evidence_root = path.parent / "evidence"
-        for name, ip_ids in closure.EXPECTED_IPS.items():
+        stage_names = list(closure.EXPECTED_IPS)
+        if max_stage is not None:
+            stage_names = stage_names[: stage_names.index(max_stage) + 1]
+        for name in stage_names:
+            ip_ids = closure.EXPECTED_IPS[name]
             evidence_files = []
             for ip_id in sorted(ip_ids):
                 evidence_path = evidence_root / f"{ip_id}.json"
                 evidence_path.parent.mkdir(parents=True, exist_ok=True)
-                evidence_path.write_text(json.dumps({"ip_id": ip_id, "status": "PASS"}), encoding="utf-8")
+                evidence_path.write_text(json.dumps({
+                    "ip_id": ip_id, "status": "PASS",
+                    "probe": {"fixture_event": f"observed-{ip_id}", "observed_count": 1},
+                }), encoding="utf-8")
                 contents = evidence_path.read_bytes()
                 evidence_files.append(
                     {
@@ -577,6 +586,100 @@ class ProductClosureTests(unittest.TestCase):
             installed, detail = closure.inspect_installed_evidence(path, "a" * 40, candidate)
             self.assertIsNone(installed)
             self.assertIn("path", detail)
+
+    def test_installed_evidence_rejects_empty_and_reused_files(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            candidate_path = root / "candidate" / "pipeline-receipt.json"
+            self._write_formal_candidate(candidate_path, "a" * 40)
+            candidate = closure.inspect_candidate(candidate_path, "a" * 40)
+            path = root / "installed.json"
+            value = self._write_installed_evidence(path, candidate, "a" * 40)
+
+            evidence = value["stages"]["P1"]["evidence_files"][0]
+            (path.parent / evidence["path"]).write_bytes(b"")
+            evidence["bytes"] = 0
+            evidence["sha256"] = "sha256:" + hashlib.sha256(b"").hexdigest()
+            value["receipt_digest"] = closure._installed_evidence_digest(value)
+            path.write_text(json.dumps(value), encoding="utf-8")
+            installed, detail = closure.inspect_installed_evidence(path, "a" * 40, candidate)
+            self.assertIsNone(installed)
+            self.assertIn("empty", detail)
+
+            value = self._write_installed_evidence(path, candidate, "a" * 40)
+            first = value["stages"]["P1"]["evidence_files"][0]
+            second = value["stages"]["P1"]["evidence_files"][1]
+            second["path"] = first["path"]
+            second["bytes"] = first["bytes"]
+            second["sha256"] = first["sha256"]
+            value["receipt_digest"] = closure._installed_evidence_digest(value)
+            path.write_text(json.dumps(value), encoding="utf-8")
+            installed, detail = closure.inspect_installed_evidence(path, "a" * 40, candidate)
+            self.assertIsNone(installed)
+            self.assertIn("reused", detail)
+
+            # A distinct filename in a different stage also cannot recycle IP01.
+            value = self._write_installed_evidence(path, candidate, "a" * 40)
+            first = value["stages"]["P1"]["evidence_files"][0]
+            second = value["stages"]["P2"]["evidence_files"][0]
+            (root / second["path"]).write_bytes((root / first["path"]).read_bytes())
+            second.update(bytes=first["bytes"], sha256=first["sha256"])
+            value["receipt_digest"] = closure._installed_evidence_digest(value)
+            path.write_text(json.dumps(value), encoding="utf-8")
+            installed, detail = closure.inspect_installed_evidence(path, "a" * 40, candidate)
+            self.assertIsNone(installed)
+            self.assertIn("reused", detail)
+
+    def test_installed_evidence_accepts_only_a_contiguous_stage_prefix(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            candidate_path = root / "candidate" / "pipeline-receipt.json"
+            self._write_formal_candidate(candidate_path, "a" * 40)
+            candidate = closure.inspect_candidate(candidate_path, "a" * 40)
+            path = root / "installed.json"
+            value = self._write_installed_evidence(path, candidate, "a" * 40, max_stage="P1")
+            installed, detail = closure.inspect_installed_evidence(path, "a" * 40, candidate)
+            self.assertIsNotNone(installed)
+            self.assertIn("passed", detail)
+
+            stages, _ = closure.build_stages(resource_ok=True, m5_ok=True, core_ok=True,
+                                             candidate=candidate, installed=installed)
+            self.assertEqual([stages[name]["status"] for name in closure.EXPECTED_IPS],
+                             ["PASS", "BLOCKED", "BLOCKED", "NOT_RUN"])
+
+            value = self._write_installed_evidence(path, candidate, "a" * 40, max_stage="P2")
+            del value["stages"]["P1"]
+            value["receipt_digest"] = closure._installed_evidence_digest(value)
+            path.write_text(json.dumps(value), encoding="utf-8")
+            installed, detail = closure.inspect_installed_evidence(path, "a" * 40, candidate)
+            self.assertIsNone(installed)
+            self.assertIn("contiguous", detail)
+
+    def test_installed_evidence_rejects_ip_content_binding_mismatch(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            candidate_path = root / "candidate" / "pipeline-receipt.json"
+            self._write_formal_candidate(candidate_path, "a" * 40)
+            candidate = closure.inspect_candidate(candidate_path, "a" * 40)
+            path = root / "installed.json"
+            value = self._write_installed_evidence(path, candidate, "a" * 40, max_stage="P1")
+            evidence = value["stages"]["P1"]["evidence_files"][0]
+            evidence_path = path.parent / evidence["path"]
+            for change, expected in [
+                ({"ip_id": "IP99", "status": "PASS"}, "ip_id"),
+                ({"ip_id": "IP01", "status": "FAIL", "probe": "SCM"}, "status"),
+                ({"ip_id": "IP01", "status": "PASS", "release_id": "wrong", "probe": "SCM"}, "release_id"),
+                ({"ip_id": "IP01", "status": "PASS"}, "no observation"),
+            ]:
+                with self.subTest(change=change):
+                    contents = json.dumps(change).encode()
+                    evidence_path.write_bytes(contents)
+                    evidence.update(bytes=len(contents), sha256="sha256:" + hashlib.sha256(contents).hexdigest())
+                    value["receipt_digest"] = closure._installed_evidence_digest(value)
+                    path.write_text(json.dumps(value), encoding="utf-8")
+                    installed, detail = closure.inspect_installed_evidence(path, "a" * 40, candidate)
+                    self.assertIsNone(installed)
+                    self.assertIn(expected, detail)
 
     def test_missing_l3_evidence_blocks_p1_to_p3_and_leaves_p4_unrun(self):
         stages, required = closure.build_stages(
