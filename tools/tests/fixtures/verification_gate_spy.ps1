@@ -39,6 +39,19 @@ function global:py { $null = Add-FormeGateSpyCall -Program 'py' -Arguments @($ar
 function global:bash { $null = Add-FormeGateSpyCall -Program 'bash' -Arguments @($args) }
 function global:git { $null = Add-FormeGateSpyCall -Program 'git' -Arguments @($args) }
 
+function global:Resolve-Path {
+    param([string]$Path)
+    $candidate = [System.IO.Path]::GetFullPath($Path)
+    $debugTarget = Join-Path $global:FormeGateSpyRoot 'target\debug'
+    $binaries = @('forme-m5-executord.exe', 'forme-m5-registryd.exe')
+    if ([System.IO.Path]::GetDirectoryName($candidate) -ceq $debugTarget -and
+        $binaries -ccontains [System.IO.Path]::GetFileName($candidate)) {
+        # The Cargo spy records builds without putting binaries in the checkout.
+        return [pscustomobject]@{ Path = $candidate }
+    }
+    Microsoft.PowerShell.Management\Resolve-Path -Path $Path
+}
+
 function global:powershell {
     $gateArguments = @($args | ForEach-Object { [string]$_ })
     $null = Add-FormeGateSpyCall -Program 'powershell' -Arguments $gateArguments

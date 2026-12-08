@@ -514,11 +514,18 @@ def run(args: argparse.Namespace) -> Path:
         installed, installed_detail = inspect_installed_evidence(
             args.installed_evidence.resolve(), state["head"], candidate
         )
+    passed_l3 = [
+        name for name in EXPECTED_IPS
+        if installed and installed["stages"].get(name, {}).get("status") == STATUS_PASS
+    ]
+    full_l3 = len(passed_l3) == len(EXPECTED_IPS)
     checks.append(
         {
             "check_id": "installed_product_l3",
-            "outcome": STATUS_PASS if installed is not None else STATUS_BLOCKED,
-            "blocking": installed is None,
+            "outcome": STATUS_PASS if full_l3 else STATUS_BLOCKED,
+            "blocking": not full_l3,
+            "validated_stages": passed_l3,
+            "receipt_digest": installed["receipt_digest"] if installed else None,
             "command": str(args.installed_evidence) if args.installed_evidence else "--installed-evidence <L3-receipt>",
             "log": None,
             "detail": installed_detail,

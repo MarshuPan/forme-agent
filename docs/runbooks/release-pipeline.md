@@ -82,6 +82,27 @@ node tools/release-pipeline.mjs `
 
 ## 产品闭合汇总
 
+### 已安装实例的候选入库
+
+已有 Windows 安装实例使用受管 Host/updater 路径。功能更新后的候选先由 release profile 完成当前源码 schema 兼容性检查，再由管理员入口核对安装身份、独立 trust、manifest、签名、闭合集内容和现有 inbox。该入口默认只读，`-Import` 才会在固定 `release-inbox/<release_id>` 下以同父目录临时目录复制并原子发布。它不提交 `StageSignedRelease`、不切换服务，也不生成 backup reference。
+
+```powershell
+$candidate = 'C:\code\forme\target\product-bundles\<attempt>\pipeline-receipt.json'
+$digest = '<release manifest digest from signing-receipt.json>'
+pwsh -NoProfile -NonInteractive -File tools/windows/release-inbox.ps1 -Candidate $candidate -ReleaseDigest $digest
+pwsh -NoProfile -NonInteractive -File tools/windows/release-inbox.ps1 -Candidate $candidate -ReleaseDigest $digest -Import
+```
+
+只读结果为 `READY`、Owner 维护快照无待决操作、候选与摘要仍相符时，从管理员会话执行第二条命令并保存回执。在已登录的 Owner 工作台提交 `StageSignedRelease`，填写入库的 `release_id` 和 `release_digest`，记录该操作的 ID。暂存达到 `committed` 且 `pending_stage` 为空后，刷新维护状态，提交 `Upgrade`。升级使用同一候选和摘要、新的备份引用及本次密码重认证。Updater 排空并检查实际数据后按此引用创建和核验备份。保存升级操作 ID、备份引用和实际备份摘要。结果未知时使用「核实原操作」查询相应操作 ID。
+
+### 更新验收回执后的正式打包顺序
+
+1. 在已提交的源码上运行 A–D 的场景采集和真实 C24。保留 runner 原样输出的源码标识、试验数据和摘要。逐波生成 manifest，执行 `py -3 tools/core_brain_evidence.py --assemble --require-pass` 和 `--verify --require-pass`，然后提交验证通过的证据和本轮文档。
+2. 在干净树上用 `py -3 tools/core_brain_release_audit.py --output <新的-core-目录>` 生成审计，通过同一工具的 `--verify` 后更新、提交仓库 core 回执。接着用 `py -3 tools/m5_release_audit.py --output <新的-m5-目录>` 生成并验证 M5 审计，再提交仓库 M5 回执。M5 会读取已提交的 core 回执。
+3. 使用最后一个干净提交运行正式打包入口。该入口会运行 `verify-m5.ps1` 和导出本次 M5 工件。以这份候选执行设备预检、导入和安装后验收。P0 汇总使用最终提交上实际生成并核对的 core 审计及其完整提交号。
+
+release profile 会在编译前从当前源码读取配置写入版本和 SQLite 数据写入版本，并要求外部 compatibility 文件的 `write_version` 与两者一致且读取范围覆盖当前版本。fast profile 和通用签名器测试可以使用独立的协议夹具，不代表安装升级兼容性。
+
 功能更新后的快速候选和当前阶段验收可以由同一个编排入口收口。它复用现有打包入口，并把当前树、构建资源、M5、core/C24、候选包和安装后 L3 回执汇总到一个机器可读文件：
 
 ```powershell

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "source_digest": "4d2f554bcc258cafbc891a7aeef3d456af52363f4f9de65a4b1b54e10324a14e",
+  "source_digest": "1990b096d7096e8c65354527c0426e9f993b33c9e867f4bf81b376cd2f72cbce",
   "sources": [
     {
       "path": "frontend/index.html",
@@ -20,11 +20,11 @@
     },
     {
       "path": "frontend/src/App.tsx",
-      "sha256": "a19398a1ce155550c309a880187edd2889e4ca3faa0a94a1ab8a7ee22ad72806"
+      "sha256": "1f755ae4897456e22458aaf8711db5587f733d7f8b5558fd0eb2a39cd806319d"
     },
     {
       "path": "frontend/src/api/client.ts",
-      "sha256": "6ad48469d70d68e732da38a37d1d1ce3cb28363c768eaf3cf5cf1fbe63d202c8"
+      "sha256": "b5231c75deedad30681240a97a87d572d67e975d92b969ebad81843f1b5df76c"
     },
     {
       "path": "frontend/src/api/request-timeout.ts",
@@ -412,7 +412,7 @@
     },
     {
       "path": "frontend/src/types.ts",
-      "sha256": "996b5c07e9c681d0ca07230b86a382dfb61b05f375dbc43a700077ff648f0170"
+      "sha256": "7b9853d8ce8f2f5d599c080363b425fd35dce3d647a81ed5d8c5ac4fbda98984"
     },
     {
       "path": "frontend/src/use-conversation-history.ts",
@@ -441,14 +441,14 @@
   ],
   "files": [
     {
-      "path": "assets/index-C6Ar7zBX.js",
-      "sha256": "6a9d6490d11841e9cc99ee004be62e3d5c60a9c4172832c70f5544b4aa2565a3",
-      "bytes": 466854
-    },
-    {
       "path": "assets/index-CA0Leau_.css",
       "sha256": "11c394db9f3adc3ec8bd215a67af5c70f97df9f48c9f6dcb267c4167f7484d77",
       "bytes": 21817
+    },
+    {
+      "path": "assets/index-Dyth_pYU.js",
+      "sha256": "e1b94a26bac457773e21c0f349e0cb18e287738a6164efc9be3284b405585068",
+      "bytes": 467072
     },
     {
       "path": "dependencies.json",
@@ -462,7 +462,7 @@
     },
     {
       "path": "index.html",
-      "sha256": "357d1d0fb22e14d6be7e62c6469c1ce92296bea4883594e78b12ee35115e630a",
+      "sha256": "7c2c1c087b902fdc99092bdbb7a97991cfa9e3283645a9769f37b9ecd8e79cec",
       "bytes": 641
     },
     {

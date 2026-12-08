@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { buildPlan, cargoBinaryDirectory, cleanEnvironment, parseArguments, runPipeline, verifySignedRelease } from '../release-pipeline.mjs';
+import { buildPlan, cargoBinaryDirectory, cleanEnvironment, parseArguments, runPipeline, verifyReleaseCompatibility, verifySignedRelease } from '../release-pipeline.mjs';
 import { productBinaries } from '../product-binaries.mjs';
 
 test('fast profile has a compact web, binary and bundle plan', () => {
@@ -42,6 +42,32 @@ test('release arguments fail closed for missing trust and unsafe combinations', 
   assert.throws(() => parseArguments(['--release-id', 'a', '--release-id', 'b']), /duplicate/);
   assert.throws(() => parseArguments(['--target', 'ubuntu2404-x86_64', '--release-id', 'a', '--certificate-thumbprint', '0123456789abcdef0123456789abcdef01234567']), /only valid for Windows/);
   assert.throws(() => parseArguments(['--profile', 'release', '--target', 'ubuntu2404-x86_64', ...base.slice(2), '--certificate-thumbprint', '0123456789abcdef0123456789abcdef01234567']), /currently supports windows/);
+});
+
+test('release compatibility must match the current configuration and data write schemas', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'forme-compatibility-test-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const compatibility = {
+    schema_version: 1,
+    config_range: { schema_version: 1, read_min: 1, read_max: 1, write_version: 1 },
+    data_range: { schema_version: 1, read_min: 1, read_max: 10, write_version: 1 },
+    minimum_upgrader: 1,
+  };
+  const path = join(directory, 'compatibility.json');
+  await writeFile(path, JSON.stringify(compatibility));
+  await assert.rejects(verifyReleaseCompatibility(path), /current schema 10/);
+  compatibility.data_range.write_version = 10;
+  compatibility.config_range.read_max = 2;
+  compatibility.config_range.write_version = 2;
+  await writeFile(path, JSON.stringify(compatibility));
+  await assert.rejects(verifyReleaseCompatibility(path), /current schema 1/);
+  compatibility.config_range.read_max = 1;
+  compatibility.config_range.write_version = 1;
+  await writeFile(path, JSON.stringify(compatibility));
+  assert.deepEqual(await verifyReleaseCompatibility(path), {
+    configuration_schema_version: 1,
+    data_schema_version: 10,
+  });
 });
 
 test('fast profile optionally builds a native package without making it release-ready', () => {

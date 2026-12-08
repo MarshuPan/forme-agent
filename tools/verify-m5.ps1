@@ -1,3 +1,4 @@
+[CmdletBinding()]
 param([string]$ReleaseAuditOutput)
 
 $ErrorActionPreference = "Stop"
@@ -66,7 +67,8 @@ try {
         "Bypass",
         "-File",
         (Join-Path $PSScriptRoot "verify-m3.ps1"),
-        "-RegressionOnly"
+        "-RegressionOnly",
+        "-DeferSharedChecks"
     )
 
     $m4Targets = @(

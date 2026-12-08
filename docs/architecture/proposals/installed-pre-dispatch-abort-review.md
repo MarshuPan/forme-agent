@@ -42,5 +42,3 @@ Host 在原 product journal 的唯一写者临界区中再次重查全部条件�
 ## 5. 当前现场判断
 
 已取得的只读证据支持“尚未观察到该 operation 的 updater dispatch claim”，但尚未取得活动 Host 的独占 journal replay，也没有冻结本提案的协议对象。因此当前仍是 `Unverifiable / recovery_required`；本文件不是本机执行授权。
-
-\n

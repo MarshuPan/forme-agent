@@ -2,6 +2,17 @@
 
 本记录承接 requirements/17–18、architecture/10、prd/24–26。它只记录新的产品化施工与证据，不改写 M0–M5、C1–C24 的历史验收；宿主组件测试不等于 IP01–IP24 或安装包验收。
 
+## 2026-12-07 当前源码闭合刷新（`7dcfe0490204ce1e1cba9d66b133d060bdb8a100`）
+
+本轮只在当前分支重建与核对证据，没有把旧提交的回执提升为当前产品通过。
+
+- 当前 checkout 通过 `py -3 tools/build_resources.py check`，剩余空间约 58.4 GiB。
+- 当前源码的 M5 release audit 已重新生成并通过，回执摘要为 `sha256:d5b0ecdfa00adb77a5c42089a337814c10320a8a9368dc9ae18ff9d24cec981f`。依赖漏洞、NOTICE、18-crate 图、99 EventKind 前缀和 S1–S99 相关检查均按当前树重新核对。
+- A、B、C 三波在当前提交逐名重跑并通过，D 的实现运行门也逐名通过。当前四波 runtime receipt、manifest 和闭合清单已重建到 `docs/acceptance/core-brain-*-artifacts/`，闭合清单保持 `Unverifiable`。
+- 当前提交的 C24 live runner 工件明确记录 `Unavailable`，独立验证没有把它提升为 `LiveConfigured`。真实受管 profile 已在管理员只读诊断中确认存在，profile 为 `primary / compatible / gpt-6.1-sol`，credential 文件存在且长度为 67 字节。当前命令 shell 没有提升权限，不能读取该文件运行真实 C24。
+- 当前设备只读状态仍是既有固定安装。`forme-host`、`forme-web` 为 Running，`forme-brain`、`forme-release-updater` 为 Stopped。首装预检保持 `BLOCKED_EXISTING_FIXED_INSTALLATION`，本轮没有执行安装器、升级、服务切换、卸载或数据写入。
+- P1–P4 和 IP01–IP24 仍保持未闭合。继续步骤是由管理员 PowerShell 运行本机临时 C24 脚本并完成 UAC，随后重建 LiveConfigured D、Core/M5 receipt、当前源码候选和安装后 L3 回执。UAC 提升连续两次返回“用户取消”，没有绕过 ACL 或复用隐藏权限。
+
 ## 2026-11-30 Windows x64 安装包交付收尾
 
 本轮按 owner 确定的交付边界完成 Windows x64 安装包、文件摘要和 Authenticode 签名交付。真实安装、UAC、SCM 服务、普通用户桌面、重启和升级运行由 owner 按安装包自行验收，不再作为本轮安装包交付的前置条件。

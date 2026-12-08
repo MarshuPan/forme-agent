@@ -86,7 +86,7 @@ forme 的项目许可证为 MIT，以根 `LICENSE` 和 `Cargo.toml` 为准。下
 | Package | Version | Source | Repository | License | Copy risk | Implementation rule | Copied material | Release action |
 |---|---:|---|---|---|---|---|---|---|
 | serde | 1.0.228 | [crates.io](https://crates.io/crates/serde) | [serde-rs/serde](https://github.com/serde-rs/serde) | MIT OR Apache-2.0 | Low | Public-API-only implementation | No copied code, fixture, or naming | Review LICENSE/NOTICE before release |
-| serde_json | 1.0.150 | [crates.io](https://crates.io/crates/serde_json) | [serde-rs/json](https://github.com/serde-rs/json) | MIT OR Apache-2.0 | Low | Public-API-only implementation | No copied code, fixture, or naming | Review LICENSE/NOTICE before release |
+| serde_json | 1.0.157 | [crates.io](https://crates.io/crates/serde_json) | [serde-rs/json](https://github.com/serde-rs/json) | MIT OR Apache-2.0 | Low | Public-API-only implementation | No copied code, fixture, or naming | Review LICENSE/NOTICE before release |
 | rusqlite | 0.41.1 | [crates.io](https://crates.io/crates/rusqlite) | [rusqlite/rusqlite](https://github.com/rusqlite/rusqlite) | MIT | Low | Public API and build artifact only | No source copied into authored crates | Review LICENSE/NOTICE before release |
 | libsqlite3-sys | 0.39.1 (transitive, bundled feature) | [crates.io](https://crates.io/crates/libsqlite3-sys) | [rusqlite/rusqlite](https://github.com/rusqlite/rusqlite) | MIT | Low | Transitive FFI and bundled-build artifact only | No source copied into authored crates | Patched bundled SQLite for RUSTSEC-2026-0459; review LICENSE/NOTICE before release |
 | SQLite | 3.54.1 (bundled by libsqlite3-sys) | [sqlite.org](https://www.sqlite.org/) | [SQLite source](https://sqlite.org/src/) | Public domain | Low | Bundled build artifact only | No SQLite source copied into authored crates | Review public-domain notice before release |
@@ -112,7 +112,7 @@ forme 的项目许可证为 MIT，以根 `LICENSE` 和 `Cargo.toml` 为准。下
 | rustls | 0.23.46 | [crates.io](https://crates.io/crates/rustls) | [rustls/rustls](https://github.com/rustls/rustls) | Apache-2.0 OR ISC OR MIT | Low | Public TLS 1.3 client/server APIs only behind project-owned remote transport traits | No copied code, examples, fixtures, errors, protocol names, or naming | Review enabled provider, LICENSE, NOTICE, and reachable advisories before release |
 | rustls-pki-types | 1.15.0 | [crates.io](https://crates.io/crates/rustls-pki-types) | [rustls/pki-types](https://github.com/rustls/pki-types) | MIT OR Apache-2.0 | Low | Public certificate and private-key wrapper types only at local identity-loading boundaries | No copied code, examples, fixtures, errors, or naming | Review LICENSE/NOTICE before release |
 | rcgen | 0.14.8 | [crates.io](https://crates.io/crates/rcgen) | [rustls/rcgen](https://github.com/rustls/rcgen) | MIT OR Apache-2.0 | Low | Dev-only public certificate generation API for repository-owned loopback test identities | No copied code, examples, fixtures, certificate material, errors, or naming | Review LICENSE/NOTICE; never ship generated test private keys |
-| ed25519-dalek | 2.2.0 | [crates.io](https://crates.io/crates/ed25519-dalek) | [dalek-cryptography/curve25519-dalek](https://github.com/dalek-cryptography/curve25519-dalek) | BSD-3-Clause | Low | Public Ed25519 verification API only behind the project-owned publisher keyring, admission verifier, and pinned installed-product release verifier | No copied code, examples, fixtures, errors, vectors, or naming | Preserve BSD notice and review locked transitive notices before release |
+| ed25519-dalek | 3.0.0 | [crates.io](https://crates.io/crates/ed25519-dalek) | [dalek-cryptography/curve25519-dalek](https://github.com/dalek-cryptography/curve25519-dalek) | BSD-3-Clause | Low | Public Ed25519 verification API only behind the project-owned publisher keyring, admission verifier, and pinned installed-product release verifier | No copied code, examples, fixtures, errors, vectors, or naming | Preserve BSD notice and review locked transitive notices before release |
 | windows-service | 0.8.1 | [crates.io](https://crates.io/crates/windows-service) | [mullvad/windows-service-rs](https://github.com/mullvad/windows-service-rs) | MIT OR Apache-2.0 | Low | Windows-only public typed SCM APIs for the three builtin product services | No copied source, examples, fixtures, errors, or naming | Review locked transitive licenses, notices, and reachable advisories before release |
 | win-custody | 0.1.1 | [crates.io](https://crates.io/crates/win-custody) | [115dkk/Win-Custody.rs](https://github.com/115dkk/Win-Custody.rs) | MIT OR Apache-2.0 | Low | Windows-only public Job Object and launch APIs behind the project-owned worker isolation adapter; process-tree custody is not a complete sandbox | No copied source, examples, fixtures, errors, or naming | Exact pin; review locked transitive licenses, notices, and reachable advisories before release |
 | winapi-util | 0.1.11 | [crates.io](https://crates.io/crates/winapi-util/0.1.11) | [BurntSushi/winapi-util](https://github.com/BurntSushi/winapi-util) | Unlicense OR MIT | Low | Windows-only safe opened-file information API for the standalone file worker's hard-link custody check | No copied source, examples, fixtures, errors, or naming | Exact pin; verify the locked checksum, licenses, runtime PE imports and installed service execution separately before release |
@@ -153,12 +153,17 @@ are unchanged, and no dependency source, example, fixture, or naming was copied.
 V1 core-brain closure A dependency check (2026-09-27): no new package enters
 the lockfile. `forme-harness` now depends directly on the already recorded
 `serde 1.0.228` (derive) to read the owner's typed capability document, and
-`forme-cli` adds the already recorded `serde_json 1.0.150` as a dev-only
+`forme-cli` adds the already recorded `serde_json 1.0.157` as a normal
 dependency for its gateway-entry contract. Both requirements stay exact-pinned
 and are asserted by `tools/verify-core-brain-workspace-contract.ps1`. The
 CLI's local gateway client is repository-owned and uses only the standard
 library over a loopback socket; no dependency source, example, fixture, error
 text, or naming was copied.
+
+Security dependency update (2026-12-07): `serde_json` moves from exact pin
+`1.0.150` to patched `1.0.157` after the release-target advisory scan reported
+`RUSTSEC-2026-0649` and `RUSTSEC-2026-0650`. The project-owned JSON contracts and
+the exact-pin policy remain unchanged.
 
 V1 core-brain closure D4 dependency check (2026-10-18): `chacha20poly1305
 0.11.0` is exact-pinned and used only through the project-owned

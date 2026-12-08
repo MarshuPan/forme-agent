@@ -34,8 +34,6 @@ pub(super) struct VerificationBody {
     password: SensitivePassword,
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 pub(super) async fn candidate(
     State(state): State<Arc<WebState>>,
     headers: HeaderMap,

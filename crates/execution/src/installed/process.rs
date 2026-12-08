@@ -67,7 +67,7 @@ impl WorkerLaunchSpec {
                     "installed PTY profile must use the fixed PTY runner".into(),
                 ));
             }
-            if self.args.is_empty() || self.args.len() % 2 != 0 {
+            if self.args.is_empty() || !self.args.len().is_multiple_of(2) {
                 return Err(p::Error(
                     "installed PTY profile allowlist arguments are invalid".into(),
                 ));

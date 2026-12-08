@@ -4,7 +4,7 @@
 // a private key into the output directory.
 import { createHash } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
-import { lstat, mkdir, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -101,6 +101,46 @@ export function buildPlan(config) {
   if (config.toolchain) steps.push('native-package');
   if (config.profile === 'release') steps.push('signed-release', 'verify-signed-release', 'authenticode');
   return steps;
+}
+
+async function sourceSchemaVersion(root, relativePath, name, pattern) {
+  const source = await readFile(join(root, relativePath), 'utf8');
+  const matches = [...source.matchAll(pattern)];
+  if (matches.length !== 1) throw invalid(`Could not determine ${name} from the current source tree`);
+  const version = Number(matches[0][1]);
+  if (!Number.isSafeInteger(version) || version < 1) throw invalid(`Current ${name} is invalid`);
+  return version;
+}
+
+export async function verifyReleaseCompatibility(compatibilityFile, root = repository) {
+  let compatibility;
+  try {
+    compatibility = JSON.parse(await readFile(compatibilityFile, 'utf8'));
+  } catch {
+    throw invalid('Release compatibility input is unreadable');
+  }
+  const configVersion = await sourceSchemaVersion(
+    root,
+    'crates/protocol/src/product_config.rs',
+    'configuration schema version',
+    /const\s+PRODUCT_CONFIG_SCHEMA_VERSION\s*:\s*SchemaVersion\s*=\s*SchemaVersion\((\d+)\)\s*;/g,
+  );
+  const dataVersion = await sourceSchemaVersion(
+    root,
+    'crates/store/src/sqlite.rs',
+    'data schema version',
+    /const\s+DATABASE_SCHEMA_VERSION\s*:\s*i64\s*=\s*(\d+)\s*;/g,
+  );
+  for (const [label, range, current] of [
+    ['configuration', compatibility?.config_range, configVersion],
+    ['data', compatibility?.data_range, dataVersion],
+  ]) {
+    const writeVersion = range?.write_version;
+    if (writeVersion !== current || range?.read_min > current || range?.read_max < current) {
+      throw invalid(`Release ${label} compatibility does not cover current schema ${current}`);
+    }
+  }
+  return { configuration_schema_version: configVersion, data_schema_version: dataVersion };
 }
 
 export function cleanEnvironment(environment = process.env) {
@@ -227,6 +267,7 @@ export async function runPipeline(config, root = repository) {
     };
     receipt.steps.push(await runCommand(config.refreshWeb ? 'build-web' : 'check-web', process.execPath, [join(root, 'tools/build-web.mjs'), ...(config.refreshWeb ? [] : ['--check'])], root, logPath));
     await requireStableSource();
+    if (config.profile === 'release') await verifyReleaseCompatibility(config.compatibilityFile, root);
     const rustArgs = ['build', '--release', '--locked', '--workspace', '--bins', '--message-format=json-render-diagnostics', '--target-dir', join(root, 'target')];
     if (config.rustTarget) rustArgs.push('--target', config.rustTarget);
     const artifacts = [];

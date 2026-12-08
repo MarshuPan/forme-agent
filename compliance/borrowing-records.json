@@ -164,7 +164,7 @@
       "allowed_sha256": []
     },
     {
-      "source": "ed25519-dalek 2.2.0 public crate API",
+      "source": "ed25519-dalek 3.0.0 public crate API",
       "license": "BSD-3-Clause",
       "copy_risk": "low",
       "implementation_rule": "Use only the public Ed25519 verification API behind project-owned publisher, admission, and pinned installed-product release contracts; do not copy source, examples, fixtures, errors, test vectors, or naming.",
