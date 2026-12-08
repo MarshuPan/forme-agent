@@ -149,10 +149,10 @@ core release receipt 为 `sha256:ad82603edab268efef0bf7b712738ae11201b60a1c57c01
 
 当前源码 `b0cb6029d213f549f2bb3ec0ca6e2000e28dc455` 的 D runtime-only 逐名场景通过，C24 live runner 因本机缺少 `FORME_MODEL_*` 配置返回 `Unavailable/Unverifiable`，退出码 2。当前 D 工件已替换为该源码的 unavailable receipt，避免继续引用旧 source 的产品 golden。core release audit 和产品 P0 因此保持阻断，历史 LiveConfigured 回执不参与当前验收。
 
-## 8. 2026-12-07 当前源码输入的 D/C24 重验
+## 12. D/C24 真实模型重验（2026-12-07，历史：`c4cff85a`）
 
-本轮在 `shu/product-closure-20261207` 验收工作树中保留历史 D receipt，并把新的真实 C24 三文件工件写入当前 D 目录。真实 runner 输出目录为 `target/product-closure-current/c24-live-c4cff85a-dab9ee6a`，其 `source_commit` 为 `c4cff85a1f74c199a8e118492b024f46ee7d4227`，`grade=LiveConfigured`，产品工件 digest 为 `sha256:80b86ff3148cc1a6e203f609e877b952f77850c351acf310a99f1950878eabab`。
+`shu/product-closure-20261207` 验收工作树的真实 runner 输出目录为 `target/product-closure-current/c24-live-c4cff85a-dab9ee6a`。该次运行的 `source_commit` 为 `c4cff85a1f74c199a8e118492b024f46ee7d4227`，`grade=LiveConfigured`，产品工件 digest 为 `sha256:80b86ff3148cc1a6e203f609e877b952f77850c351acf310a99f1950878eabab`。
 
-独立 typed verifier `py -3 tools/core_brain_release_audit.py --verify-product docs/acceptance/core-brain-d-artifacts/product-golden.json` 返回 `core-brain-c24: PASS`。六类任务的 quality、direct-model baseline 和 workflow 均为 2/2，`unverifiable=0`，`score.verdict=Pass`。本轮 D runtime 仍保留实际执行来源 `4d5831bb691774e24560aef33a992b07606d1892`，不把其历史运行冒充在 C24 runner 的 `c4cff85a` 上执行；两者的当前 crate source digest 一致。
+独立 typed verifier 对当次产品工件返回 `core-brain-c24: PASS`。六类任务的 quality、direct-model baseline 和 workflow 均为 2/2，`unverifiable=0`，`score.verdict=Pass`。D runtime 的实际执行来源为 `4d5831bb691774e24560aef33a992b07606d1892`，与 C24 runner 的 `c4cff85a` 具有相同的 crate source digest。
 
-四波闭合清单已重新封存，当前总清单 digest 为 `sha256:8c75ae161ab82d6159dec889192a65a95a2dc8b415ca7cd9f1c7c39dfd8ec4a9`。这一步只关闭当前 D/C24 evidence consistency，Core/M5 release audit、Windows 安装后 L3 与 IP01–IP24 仍分别按产品闭合程序执行。
+当次四波闭合总清单 digest 为 `sha256:8c75ae161ab82d6159dec889192a65a95a2dc8b415ca7cd9f1c7c39dfd8ec4a9`。合并时保留在 `docs/acceptance/core-brain-d-artifacts/product-golden.json` 的记录来自 `7dcfe049`，等级为 `Unavailable`。Core/M5 发布审计、Windows 安装后 L3 与 IP01–IP24 依各自的源码和候选包取证。
