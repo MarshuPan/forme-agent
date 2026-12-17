@@ -30,7 +30,7 @@ The Rust runtime, CLI, and web workbench are available from source. [Native inst
 You need Git and Node.js 22.12 or later with npm. The preview simulates model replies and tool calls without an API key. Restarting the server resets the sample data.
 
 ```sh
-git clone https://github.com/MarshuPan/forme-agent.git
+git clone https://github.com/ForMe-Labs/forme-agent.git
 cd forme-agent
 npm --prefix frontend ci
 npm --prefix frontend run build

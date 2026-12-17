@@ -30,7 +30,7 @@ Rust ランタイム、CLI、Web ワークベンチはソースから実行で�
 Git と npm 付きの Node.js 22.12 以降を用意してください。プレビューではモデルの応答とツールの実行をシミュレートするため、API キーは不要です。サーバーを再起動するとサンプルデータは初期状態に戻ります。
 
 ```sh
-git clone https://github.com/MarshuPan/forme-agent.git
+git clone https://github.com/ForMe-Labs/forme-agent.git
 cd forme-agent
 npm --prefix frontend ci
 npm --prefix frontend run build

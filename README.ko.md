@@ -30,7 +30,7 @@ Rust 런타임, CLI, 웹 워크벤치는 소스에서 빌드해 실행할 수 �
 Git과 npm이 포함된 Node.js 22.12 이상이 필요합니다. 미리보기에서는 모델 응답과 도구 실행을 시뮬레이션하므로 API 키가 필요 없습니다. 서버를 다시 시작하면 예제 데이터가 초기화됩니다.
 
 ```sh
-git clone https://github.com/MarshuPan/forme-agent.git
+git clone https://github.com/ForMe-Labs/forme-agent.git
 cd forme-agent
 npm --prefix frontend ci
 npm --prefix frontend run build

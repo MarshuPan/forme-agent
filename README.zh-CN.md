@@ -30,7 +30,7 @@ Rust 运行时、命令行和 Web 工作台均可从源码运行。[原生安装
 准备好 Git 和带 npm 的 Node.js 22.12 或更高版本。预览无需 API 密钥，模型回复和工具调用均为模拟。重启预览服务即可重置示例数据。
 
 ```sh
-git clone https://github.com/MarshuPan/forme-agent.git
+git clone https://github.com/ForMe-Labs/forme-agent.git
 cd forme-agent
 npm --prefix frontend ci
 npm --prefix frontend run build
