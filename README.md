@@ -1,4 +1,8 @@
-# forme
+<p align="center">
+  <img src="frontend/public/forme-logo.png" alt="forme" width="112" height="112">
+</p>
+
+<h1 align="center">forme</h1>
 
 forme is an open-source agent runtime for complex, ongoing work.
 
