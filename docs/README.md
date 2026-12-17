@@ -41,11 +41,13 @@ V1 核心大脑运行闭合已完成 docs-first 冻结：`requirements/15-16 -> 
 
 从 [产品架构](architecture/10-installed-product-and-web-workbench-architecture.md) 看全貌；实施按 [安装与服务](prd/24-installer-and-service-lifecycle.md) → [初始化与 Web 接入](prd/25-bootstrap-auth-and-web-access.md) → [工作台](prd/26-web-workbench.md) → [产品闭合 Program PRD](prd/27-personal-agent-product-closure-program.md)，使用独立 IP01–IP24 验收。DeepSeek 仅限 [前端许可复用边界](compliance/frontend-reuse-policy.md)，不引入其核心或插件系统。
 
+工程选型参考 [forme Harness 的基础组件选型与 Codex 设计参考](engineering/codex-component-review.md)，涵盖实时对话、工具调用、终端和产研 Bot 独立执行的验证方案。
+
 ## 目录职责
 
 | 目录 | 作用 | 当前状态 |
 |---|---|---|
-| `planning/` | 仍在直接使用的规划设计。 | 当前仅 `15` 多 Agent 编排。 |
+| `planning/` | 仍在直接使用的规划设计。 | `15` 多 Agent 编排、[16 多工作区自治规划](planning/16-multi-workspace-autonomy.md)（评审稿）。 |
 | `requirements/` | 固定 forme 要做什么、不做什么、面向谁、优先级和验收方向。 | M0-M5/V1 已落实；`17`–`18` 产品化 P01–P16/IP01–IP24 已分阶段实施，完整产品与原生验收未完成。 |
 | `architecture/` | 设计如何实现需求，包括 Rust 模块、协议、数据流、状态机、存储、权限和扩展边界。 | `03`–`09` 对应实现已合入本地 main；`10` 已开始宿主/worker 基础实施，安装/服务/Web 整体仍保持 18-crate/single authority。 |
 | `prd/` | 形成可执行的实施型 PRD：功能描述、实施步骤、关键技术约束、测试和验收标准。 | `01`–`23` 对应 M0-M5 与 A–D 已合入；`24`/`25` 的宿主、worker 和认证基础分阶段实施中，24.3/25 余项/26 与原生产品验收未完成，历史 S/C 门继续回归。 |

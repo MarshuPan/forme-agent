@@ -65,6 +65,10 @@ pub trait ConfigDoctor {
 
 Loop 在别名解析前保留模型原始调用；审批等待、拒绝、失败或成功回填均使用该关联。结果继续保留 source/trust/data treatment，关联不授予执行权限。未知副作用仍保持挂起，不能为获得工具结果而重做动作。非原生 handoff 的完成观察按普通来源化数据回填，不能伪造原生 tool call。当前单工具输出契约下，不支持的多工具并行 proposal 必须在任何执行前 fail closed，不能静默只执行第一项。
 
+### 5.2 本地只读并行
+
+按[受限并行决策](../architecture/proposals/harness-tool-batch-and-turn-input.md)，§5.1 单项限制仅对完整通过批次检查的本地文件读取放宽。本地运行配置 `FORME_FILE_READ_BATCH` 默认关闭。其余多工具提议仍整批拒绝。普通与流式模型共用原生 HTTP 客户端，明确禁用自动重试、重定向和环境代理。仅展示公开预览。
+
 ## 6. 错误/安全/权限/审批
 
 - **错误 → FailureTaxonomy**:配置错误经 ConfigDoctor 显式化(非运行时猜测)。
@@ -87,7 +91,7 @@ Loop 在别名解析前保留模型原始调用；审批等待、拒绝、失败
 
 - **ConfigDoctor 矩阵行**:provider/credential/capability/MCP/plugin/fs·shell/scheduler/notification 可检查 + 解释;配置错误显式非运行时猜测。
 - **单元**:config precedence;secrets 分离(无明文泄漏);ConfigDoctor 捕获错配;弱/强模型脚手架输入不同。
-- **工具往返**：严格 HTTP 夹具校验 assistant call/result ID、参数、原始函数名和结果 data treatment；孤立/错配/重复 result、未完成 exchange 和多工具 proposal 均拒绝。真实 C24 必须在审批后的实际文件写入之后继续调用模型并取得 final output。
+- **工具往返**：严格 HTTP 夹具校验 assistant call/result ID、参数、原始函数名和结果 data treatment；孤立/错配/重复 result、未完成 exchange 和未通过 §5.2 的多工具 proposal 均拒绝。真实 C24 必须在审批后的实际文件写入之后继续调用模型并取得 final output。
 
 ## 10. 验收
 

@@ -1,0 +1,174 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-14",
+  "base_commit": "83b339f8fb3c66d3d53f06c85b2b494a891c4bea",
+  "working_tree": true,
+  "scope": "Local development checkout. Component runs are separate and counts overlap.",
+  "manifest": "crates/gateway/assets/product/dist/manifest.json",
+  "manifest_sha256": "b6c2387573ec9ac582dcaea7a2086146b2989251f2569276a892726bac297d65",
+  "frontend_source_digest": "50966b2da590b0c7fa78eee39e09f6e2200ccb61468dd85a934bbb268d38d8b9",
+  "scripts": {
+    "tools/verify-remote-events.mjs": "f32259678fdfa99d750ebf06209a76fe6e7f6625ed34460840022984bb56e72f",
+    "tools/verify-bot-series.mjs": "fec49c9f2313a1df1d0e40695400384ffb1bbe0ba6789a99fefc1f98486ac1d7",
+    "tools/verify-workspace-ui.mjs": "3eae2663c1cbac00884bdca7aed022bc0c56fbee5ebf6c33374f291edf77f315",
+    "frontend/prototypes/goal-workbench/preview-server.mjs": "5e5252214a00369adbdda93b5e52ec7930b44c79dcc414931fad7353810af960",
+    "crates/harness/tests/workbench_queue.rs": "a15391b90477ec98dc74aad6365db5294969ea960f8540a9a587f7ffc9f1f9fc",
+    "crates/harness/tests/workbench_weeks.rs": "2070182d2fbb35ab0caba57949cfeb3ad6ed53659f7c1d24be7599ad45d686d5",
+    "crates/harness/tests/support/remote_bot.rs": "8c6ca84135e1527897a128b6e70715e6584e807b17765c8328653f5727eb1ce7"
+  },
+  "screenshots": {
+    "frontend/prototypes/goal-workbench/goal-1440-home.png": "b9d0890a0bb9d9b9bad7050f9bf56046f7cb9e8218e3ccdc80569995d90546b5",
+    "frontend/prototypes/goal-workbench/goal-1440-workspace.png": "30317421a5adcb02ad87d0c85bd00c78f6c1faa036036c41708732fc22b56025",
+    "frontend/prototypes/goal-workbench/goal-1440-bot.png": "714fcae80ca871caab17da0f7bb3a82409b319f45cd29f6ab84f3bf90857eca9",
+    "frontend/prototypes/goal-workbench/goal-1440-unknown.png": "f16a0536c95f6901c422f02408c0068c80ca6846e390510e1d8f2bd6a50d144a",
+    "frontend/prototypes/goal-workbench/goal-1440-queue.png": "81c6700f32a3cd18b0385cd70a22380258993b952f53dc893fb245362e338ef5",
+    "frontend/prototypes/goal-workbench/goal-390-receipt.png": "05f6ce5a97364e1a273afb2ca9e74981d93bed0dad2e85234b0d3f56513008a9",
+    "frontend/prototypes/goal-workbench/goal-390-verified.png": "bf28ce1bbefebaf225857354af3f9c24034b5972a73ad26a2a2b7df538bea85b",
+    "frontend/prototypes/goal-workbench/goal-390-queue.png": "b34195e22c6514c1c8ca03225ffcb3308b74a61e21d296254db721f2fbd24694"
+  },
+  "logs": {
+    "target/goal-current-workspace.log": {
+      "sha256": "adb4ffe2adbe16ea0820da45c3502cef1980cc1e85f3529c51eb35d79bc48215",
+      "groups": 205,
+      "passed": 1643,
+      "failed": 0,
+      "ignored": 38,
+      "note": "The later frontend bundle was checked separately in the gateway, frontend and WebView2 logs.",
+      "status": "passed"
+    },
+    "target/goal-remote-gateway.log": {
+      "sha256": "d44127ec389566e073cbf06cf8fb6ab408560e0648eb377ed69b680546a061dc",
+      "groups": 1,
+      "passed": 151,
+      "failed": 0,
+      "ignored": 1,
+      "status": "passed"
+    },
+    "target/goal-remote-check.log": {
+      "sha256": "53fdb079a0094845f9fe03d4d71ba5f44ab34d61cdd326cfcca1ac389bae4c2b",
+      "status": "passed"
+    },
+    "target/goal-remote-clippy.log": {
+      "sha256": "d79633a602cfb560d126d8ac4e74ae7cd07866e80364d1397dff92832c3d24ae",
+      "status": "passed"
+    },
+    "target/goal-ten.log": {
+      "sha256": "9416bbc5c682ca71b2ee9b2993aa9ac57525d3475c9208188cb3bcf66ec61ee3",
+      "groups": 1,
+      "passed": 2,
+      "failed": 0,
+      "ignored": 0,
+      "status": "passed"
+    },
+    "target/goal-excerpt3.log": {
+      "sha256": "051ac3ac6fd73820348bba3154629b34871910e29c3152fa2773477b8fe9d8c3",
+      "groups": 1,
+      "passed": 6,
+      "failed": 0,
+      "ignored": 0,
+      "status": "passed"
+    },
+    "target/goal-remote-m4.log": {
+      "sha256": "ca1d627aded248081c9271505fa2b77bfd31e76d927a1aece7cd835242aef9bb",
+      "groups": 1,
+      "passed": 12,
+      "failed": 0,
+      "ignored": 0,
+      "status": "passed"
+    },
+    "target/goal-m5.log": {
+      "sha256": "7f3e9515dfb5b84ba4a3a1fb6a1422ef67d093db1bb8a5931ac482da2e9d275d",
+      "groups": 1,
+      "passed": 1,
+      "failed": 0,
+      "ignored": 0,
+      "status": "passed"
+    },
+    "target/goal-mcp.log": {
+      "sha256": "7233124c995e269f5cca608ee8c69e6b32bf6aa3cb0e584118d14b5c06b5add6",
+      "groups": 1,
+      "passed": 15,
+      "failed": 0,
+      "ignored": 0,
+      "status": "passed"
+    },
+    "target/goal-file-native.log": {
+      "sha256": "afb032283b980e5b3cbd907cb54219945af6636ccf9773af2dcbe9b328b38727",
+      "groups": 1,
+      "passed": 2,
+      "failed": 1,
+      "ignored": 0,
+      "failure": "native_file_entry_rejects_a_symbolic_link_target, fixture creation failed with Windows error 1314",
+      "status": "partial"
+    },
+    "target/goal-cli-data.log": {
+      "sha256": "51a26dbabb49649139ec7a6f98be87d08ebb80a8149371621530520a1635bc72",
+      "groups": 1,
+      "passed": 1,
+      "failed": 0,
+      "ignored": 0,
+      "status": "passed"
+    },
+    "target/goal-remote-live.log": {
+      "sha256": "54a3f8e4ecbc9656ce3b5cdfabfb47b9f964f34c30e8e991a3440d6bdb157366",
+      "groups": 1,
+      "passed": 1,
+      "failed": 0,
+      "ignored": 0,
+      "checks": [
+        "Role settings, scoped capability restriction and revocation read back.",
+        "Original upload replayed once and byte-verified through the file catalog.",
+        "Report excerpt, duplicate receipt, candidate provenance, protected source and rejection verified.",
+        "One unchanged report, three cancelled dates, one assignment.",
+        "BROWSER_RUNTIME_EVIDENCE=1 run; 1 model call; 0 tool actions; context/model/complete events each once"
+      ],
+      "status": "passed"
+    },
+    "target/goal-remote-web.log": {
+      "sha256": "ae8ca01d8fddaec7a5bb3577cafd0fdbd16ff0595b20f39fd0d739a383ade8ab",
+      "passed": 185,
+      "failed": 0,
+      "status": "passed"
+    },
+    "target/goal-remote-ui.log": {
+      "sha256": "fcc6b790fb78f2c9a402925f9cbf3bc213aba1c802b9c3ace9b99fe29b301b7a",
+      "checks": [
+        "PASS profile, two reports, approval, remote receipt check, file bytes, excerpt rejection, sample review/retraction, isolation",
+        "PASS narrow mode, project ordering, peer restriction and revocation with queue intact"
+      ],
+      "status": "passed"
+    },
+    "target/goal-remote-compliance.log": {
+      "sha256": "369aa4ca23bbb16cce58bb22be8be49e290675d13943609a496fa0cd0b6bdc92",
+      "status": "passed"
+    },
+    "target/goal-remote-1440.log": {
+      "sha256": "2f3650973070a59d149e59178d04444152ee95e6c20ff9f41300cf7ccc009c1b",
+      "checks": [
+        "PASS WebView2 remote event refresh and original receipt"
+      ],
+      "status": "passed"
+    },
+    "target/goal-remote-390.log": {
+      "sha256": "7271a7ea187ea7ae84a14da97babe7d8b384445c6c177992fbcb2db50bac12cd",
+      "checks": [
+        "PASS WebView2 remote event refresh and original receipt"
+      ],
+      "status": "passed"
+    },
+    "target/goal-remote-events.log": {
+      "sha256": "bc234c679ad78d057e48a0fe111e26784cf8d0fe2d8092e5dd314bc9841db30a",
+      "checks": [
+        "PASS remote event contract {\"dispatches\":1,\"waiting\":17,\"complete\":23}"
+      ],
+      "status": "passed"
+    }
+  },
+  "unverified": [
+    "physical mobile browser",
+    "native installed desktop permissions",
+    "multi-device deployment",
+    "third-party model quality",
+    "four weeks of wall-clock scheduling"
+  ]
+}

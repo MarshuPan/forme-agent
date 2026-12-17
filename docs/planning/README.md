@@ -11,6 +11,7 @@
 | 文档 | 作用 | 使用方 |
 |---|---|---|
 | `15-multi-agent-orchestration.md` | 多 Agent 执行编排：确立“认知集中、执行分布”的单脑模型，子代理无独立认知、资源统一在大脑，编排库按适用签名匹配与沉淀。 | `requirements/15`、`architecture/09`、`prd/12`、canonical §13 |
+| [16-multi-workspace-autonomy.md](16-multi-workspace-autonomy.md) | 多工作区自治规划，覆盖场景试点、持续交付、证据和调度。 | 后续需求与 PRD 评审输入 |
 
 ## 已归档的早期规划
 

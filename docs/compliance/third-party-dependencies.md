@@ -1,5 +1,22 @@
 # Third-party dependencies
 
+## Live conversation transport (2026-12-15)
+
+All entries use the published package API only. Copy risk is low. No upstream
+source, assets, prompts or fixtures are imported. Preserve the following notices
+in release inventories and audit exact changes to the lockfiles on upgrade.
+
+| Package and source | License | Use and attribution |
+|---|---|---|
+| [futures-util 0.3.32](https://crates.io/crates/futures-util/0.3.32) | MIT OR Apache-2.0 | Bounded, pull-driven streams. Retain Rust dependency notices. |
+| [hyper 1.10.1](https://crates.io/crates/hyper/1.10.1) and [hyper-util 0.1.20](https://crates.io/crates/hyper-util/0.1.20) | MIT | HTTP/1 client framing and Tokio I/O on the existing signed local bridge. Include MIT notices. |
+| [want 0.3.1](https://crates.io/crates/want/0.3.1) and [try-lock 0.2.5](https://crates.io/crates/try-lock/0.2.5) | MIT | Transitive HTTP client dependencies. Include MIT notices. |
+| [eventsource-parser 4.1.3](https://www.npmjs.com/package/eventsource-parser/v/4.1.3) | MIT | Browser SSE decoding only. The Web build includes the package license in LICENSES.txt. |
+| [reqwest 0.12.28](https://crates.io/crates/reqwest/0.12.28) and [eventsource-stream 0.2.3](https://crates.io/crates/eventsource-stream/0.2.3) | MIT OR Apache-2.0 | Native streaming model HTTP and SSE. Preserve Rust notices and review the locked dependency versions on updates. |
+| [tokio 1.53.3](https://crates.io/crates/tokio/1.53.3) | MIT | Bounded shared I/O runtime and live cancellation. Retain MIT notice. |
+| [hyper-rustls 0.27.10](https://crates.io/crates/hyper-rustls/0.27.10) and [rustls-native-certs 0.8.5](https://crates.io/crates/rustls-native-certs/0.8.5) | Apache-2.0 OR ISC OR MIT | TLS and system trust roots through reqwest. Retain Rust notices. |
+| [@xterm/xterm 6.0.0](https://www.npmjs.com/package/@xterm/xterm/v/6.0.0) and [@xterm/addon-fit 0.11.0](https://www.npmjs.com/package/@xterm/addon-fit/v/0.11.0) | MIT | Read-only terminal display and sizing via public package APIs. Both notices ship in the generated Web LICENSES.txt. |
+
 ## Headless installed file image (2026-11-08)
 
 The Windows execution target adds exact-pinned `winapi-util = 0.1.11`
@@ -240,3 +257,11 @@ upstream fixtures. No implementation, prompt, test data or naming is copied.
 V1 core-brain closure dependency security update (2026-11-30): reachable Windows advisories for curve25519-dalek 4.1.3, libsqlite3-sys 0.38.1, and url 2.5.8 were resolved by moving the direct pins to ed25519-dalek 3.0.0 with curve25519-dalek 5.1.0, rusqlite 0.41.0 with bundled SQLite 3.54.1, and url 2.5.9. The existing backup API gained an explicit callback type annotation required by rusqlite 0.41.0. The four quick-xml advisories remain unreachable on the supported Windows target and are retained as typed observations. Full current-tree release and product gates remain required.
 
 Current-tree dependency refresh (2026-12-01): `xcap` moves from 0.9.6 to exact-pinned 0.9.11, `rustix` from 1.1.4 to 1.1.6, and the lockfile refreshes their native capture branches including `xcb 1.7.1`, `wayland-scanner 0.31.11`, and `sha2 0.11.3`. The refresh removes the previously reachable yanked/unsound dependency observations and `cargo audit` reports zero vulnerabilities. Public APIs, execution crate boundaries, Windows-only adapter scope, and the 18-crate graph remain unchanged. Full current-tree release and product gates remain required.
+
+Web attachment previews (2026-12-17) use unpdf 3.1.0 (MIT, bundled PDF.js 6.5.438 under Apache-2.0), fflate 0.8.4 (MIT), saxes 6.0.0 (ISC) and xmlchars 2.2.0 (MIT). The browser loads local worker assets only on demand. The asset generator includes the unpdf distribution's PDF.js and decoder license files alongside the npm license texts in LICENSES.txt. The lockfile records the npm archive hashes. No document data is sent to an external conversion service.
+
+The saxes archive omits its license file. The build includes the applicable ISC notices for saxes and its sax predecessor under frontend/licenses. The upstream license separately lists an obsolete polyfill used only in older commits. The text comes from the [6.0.0 gitHead](https://github.com/lddubeau/saxes/blob/211fa0ebec9b628affc09219199639887174bfc3/LICENSE) and checks it as part of the source manifest.
+
+The local OCR worker uses tesseract.js-core 6.1.2 (Apache-2.0). The npm data packages @tesseract.js-data/chi_sim and @tesseract.js-data/eng at 1.0.0 declare MIT for their package wrappers. Only 4.0.0_best_int data from those packages enters the release, under the [dataset license](https://github.com/naptha/tessdata/blob/gh-pages/LICENSE) (Apache-2.0). No npm data wrapper code ships. tools/build-web.mjs includes the Apache license text in LICENSES.txt. The workbench serves hashed engine and language assets from its own origin. Only the compiled OCR worker may compile WebAssembly. The page itself retains its existing script policy.
+
+The model transport uses base64 0.22.1 (MIT OR Apache-2.0), already present in Cargo.lock, to encode in-memory bytes for authorized image turns. Input bytes and inline URLs are excluded from traces.
