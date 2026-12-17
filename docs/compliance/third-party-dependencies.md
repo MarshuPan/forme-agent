@@ -75,11 +75,16 @@ lockfile. Runtime license texts accompany the embedded assets in `LICENSES.txt`.
 | react / react-dom | 19.3.1 | MIT | Browser runtime; complete license texts shipped |
 | scheduler | 0.28.0 | MIT | Transitive browser runtime; complete license text shipped |
 | typescript | 7.0.2 | Apache-2.0 | Build only |
-| vite | 8.3.5 | MIT | Build only |
+| vite | 8.3.8 | MIT | Build only |
 | @vitejs/plugin-react | 6.1.2 | MIT | Build only |
 | @types/react / @types/react-dom | 19.3.0 | MIT | Build only |
 | @types/node | 24.10.1 | MIT | Build only |
 | lightningcss and platform packages | As locked in full inventory | MPL-2.0 | Unmodified build dependencies only, not authored or embedded implementation |
+
+On 2026-12-17 the workbench and its standalone goal-workspace preview both
+pinned Vite 8.3.8 to address [GHSA-p4f5-76q4-ffq7](https://github.com/advisories/GHSA-p4f5-76q4-ffq7).
+The development server stays on loopback. The updated Rolldown and PostCSS
+packages and their platform dependencies run only during the build.
 
 Installation uses `npm ci --ignore-scripts`; no dependency source is a copying
 reference. Build tooling refuses licenses outside its reviewed allowlist and
