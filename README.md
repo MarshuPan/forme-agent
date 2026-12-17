@@ -27,7 +27,7 @@ The Rust runtime, CLI, and web workbench are available from source. [Native inst
 
 ## Try the workbench
 
-You need Git and Node.js 22.12 or later with npm. This preview runs the web interface in Chinese with in-memory sample data. It needs no API key. Model replies and tool calls are simulated, and restarting the server resets the demo.
+You need Git and Node.js 22.12 or later with npm. The preview simulates model replies and tool calls without an API key. Restarting the server resets the sample data.
 
 ```sh
 git clone https://github.com/MarshuPan/forme-agent.git
@@ -39,13 +39,13 @@ node frontend/prototypes/goal-workbench/preview-server.mjs
 
 Open [127.0.0.1:4210](http://127.0.0.1:4210/) or the URL printed by the server. If that port is busy, set `FORME_PREVIEW_PORT` to `0` before starting the server to pick an available port.
 
-Try following up on a missing source in the sample editorial workspace.
+The image below shows an English translation of the [Simplified Chinese interface](docs/assets/readme/workbench-zh-CN.png).
 
-1. Open **自媒体工作室** (Editorial Studio) → **选题编辑** (Story Editor) → **活动** (Activity).
-2. Expand **示例 · 本周选题的依据是否充分？**. The editor found primary sources for two of three stories. Choose **摘录为候选** (Extract) and **提交候选** (Submit).
-3. Open **资料与记忆** → **记忆候选** to see the excerpt and its source. It stays pending until reviewed.
+1. Open **Editorial Studio**, the first workspace card with three bots and two projects.
+2. Under **Assignments**, select the only row, **Review pitches**. The conversation opens on the right.
+3. Compare the two tool calls. The agent had approval to read the index (`read_index`), but the policy blocked sending the summary (`send_digest`).
 
-![The sample editorial workspace with three bot roles, two projects, and the main conversation alongside them](frontend/prototypes/goal-workbench/goal-1440-workspace.png)
+![Editorial Studio with three bots, two projects, and a conversation showing which tool calls were allowed](docs/assets/readme/workbench-en.png)
 
 ## What you can do with forme
 
