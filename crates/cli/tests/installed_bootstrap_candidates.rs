@@ -181,13 +181,9 @@ impl Daemon {
         } else {
             "forme-hostd"
         };
-        let program = std::env::current_exe()
-            .unwrap()
-            .parent()
-            .unwrap()
-            .parent()
-            .unwrap()
-            .join(name);
+        // Test executable layouts vary by Cargo version. The workspace build
+        // publishes hostd alongside hostctl in the selected profile.
+        let program = Path::new(env!("CARGO_BIN_EXE_forme-hostctl")).with_file_name(name);
         assert!(
             program.is_file(),
             "build workspace product binaries before this integration test"

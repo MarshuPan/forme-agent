@@ -112,6 +112,33 @@ test('bundle never replaces an existing output or writes before preflight succee
   await assert.rejects(readFile(join(fresh, 'bundle-inventory.json')), { code: 'ENOENT' });
 });
 
+test('the real workbench inventory bundles both OCR languages and the engine byte for byte', async (t) => {
+  const { config } = await fixture(t);
+  const inventory = await buildBundle(config, repositoryRoot);
+  const directory = join(repositoryRoot, 'crates/gateway/assets/product/dist');
+  const manifest = JSON.parse(await readFile(join(directory, 'manifest.json'), 'utf8'));
+  const ocr = manifest.files.filter(({ path }) => /\.(wasm|gz)$/.test(path));
+  assert.equal(ocr.length, 3);
+  for (const file of ocr) {
+    const path = 'share/forme/web/' + file.path;
+    assert.equal(inventory.files.find(entry => entry.path === path)?.sha256, file.sha256);
+    assert.equal(sha(await readFile(join(config.output, path))), file.sha256);
+  }
+});
+
+test('the OCR exception rejects unrelated archives and WebAssembly even with matching hashes', async (t) => {
+  for (const path of ['assets/other.wasm', 'assets/other.gz', 'assets/unknown.traineddata-test.gz']) {
+    const { root, assets, config } = await fixture(t);
+    const manifest = JSON.parse(await readFile(join(assets, 'manifest.json'), 'utf8'));
+    const content = 'unsupported';
+    await writeFile(join(assets, path), content);
+    manifest.files.push({ path, bytes: content.length, sha256: sha(content) });
+    await writeFile(join(assets, 'manifest.json'), JSON.stringify(manifest));
+    await assert.rejects(buildBundle(config, root), /Unexpected or duplicate Web asset/);
+    await assert.rejects(readdir(config.output), { code: 'ENOENT' });
+  }
+});
+
 test('altered or undeclared Web assets and escaping paths are rejected', async (t) => {
   for (const alteration of ['tamper', 'extra', 'traversal', 'missing-license']) {
     const { root, assets, config } = await fixture(t);
