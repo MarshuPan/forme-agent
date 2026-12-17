@@ -10,12 +10,42 @@ pub fn owner_correction_candidate(
     evidence: p::EvidenceRef,
     provenance: p::Provenance,
 ) -> p::Result<Vec<p::EventPayload>> {
+    if target.0.trim().is_empty() || statement.trim().is_empty() || statement.len() > 8_192 {
+        return Err(p::Error("owner correction evidence is invalid".into()));
+    }
+    owner_frame(
+        id,
+        scope,
+        format!("Owner correction for {}: {}", target.0, statement),
+        evidence,
+        provenance,
+    )
+}
+
+pub fn owner_excerpt_candidate(
+    id: p::CandidateId,
+    scope: p::Scope,
+    excerpt: String,
+    evidence: p::EvidenceRef,
+    provenance: p::Provenance,
+) -> p::Result<Vec<p::EventPayload>> {
+    if excerpt.len() > 1200 || provenance.caused_by.is_none() {
+        return Err(p::Error("missing or unbounded excerpt source".into()));
+    }
+    owner_frame(id, scope, excerpt, evidence, provenance)
+}
+
+fn owner_frame(
+    id: p::CandidateId,
+    scope: p::Scope,
+    statement: String,
+    evidence: p::EvidenceRef,
+    provenance: p::Provenance,
+) -> p::Result<Vec<p::EventPayload>> {
     if provenance.actor != p::Actor::Owner
         || provenance.source != p::Source::OwnerControl
         || provenance.trust_tier != p::TrustTier::OwnerInput
-        || target.0.trim().is_empty()
         || statement.trim().is_empty()
-        || statement.len() > 8_192
     {
         return Err(p::Error("owner correction evidence is invalid".into()));
     }
@@ -37,7 +67,7 @@ pub fn owner_correction_candidate(
         blindspot: None,
         resource: None,
         reflection_inputs: vec![evidence],
-        statement: format!("Owner correction for {}: {}", target.0, statement),
+        statement,
         provenance: provenance.clone(),
     };
     validate_proposal(&proposal)?;

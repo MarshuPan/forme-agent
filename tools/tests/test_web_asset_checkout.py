@@ -8,6 +8,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 ASSET_ROOT = "crates/gateway/assets/product"
 FILES = {
+    "frontend/prototypes/example/preview.png": b"\x89PNG\r\n\x1a\n\x00\x00\r\n",
     "frontend/index.html": b"<!doctype html>\n<html></html>\n",
     "frontend/public/favicon.svg": b"<svg>\n</svg>\n",
     "frontend/src/main.tsx": b"const fixture = 'checkout';\n",

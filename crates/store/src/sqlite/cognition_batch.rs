@@ -203,6 +203,7 @@ fn validate(
             p::EventPayload::MemoryMaintenanceApplied(v) => {
                 receipts += 1;
                 v.deltas_ref.0.starts_with("workbench-correction-v1|")
+                    || v.deltas_ref.0.starts_with("workbench-excerpt-v1|")
             }
             p::EventPayload::MemoryNodeAppended(_)
             | p::EventPayload::ObservationRecorded(_)

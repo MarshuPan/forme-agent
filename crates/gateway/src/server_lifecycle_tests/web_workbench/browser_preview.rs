@@ -10,7 +10,19 @@ async fn browser_runtime_preview_is_one_real_run_without_duplicate_model_calls()
         std::env::var("FORME_BROWSER_RUNTIME_PREVIEW").as_deref(),
         Ok("1")
     );
-    let fixture = Fixture::new();
+    let mut fixture = Fixture::new();
+    let vision = std::env::var("FORME_BROWSER_VISION_PREVIEW").as_deref() == Ok("1");
+    if vision {
+        fixture.config.models[0].model = "gpt-5.4".into();
+    }
+    let scheduled = std::env::var("FORME_BROWSER_PLAN_PREVIEW").as_deref() == Ok("1");
+    let queued = std::env::var("FORME_BROWSER_QUEUE_PREVIEW").as_deref() == Ok("1");
+    if queued {
+        assert!(!scheduled);
+        fixture.pause_first.store(true, Ordering::SeqCst);
+        fixture.config.models[0].timeout_ms = 60000;
+    }
+    fixture.config.scheduler_enabled = scheduled;
     // Bound the fixture's responses; it never calls an external provider.
     for _ in 0..16 {
         fixture.release.send(()).unwrap();
@@ -31,7 +43,7 @@ async fn browser_runtime_preview_is_one_real_run_without_duplicate_model_calls()
     config.web_session_fence_path = Some(fixture.root.join("core-auth.sqlite"));
     let (core_stop, core_stopped) = tokio::sync::oneshot::channel();
     let (core_ready, core_address) = tokio::sync::oneshot::channel();
-    let core = tokio::spawn(serve_runtime_until(
+    let core = tokio::spawn(crate::server::runtime::serve_browser_fixture(
         config,
         runtime.clone(),
         GatewayLifecycleConfig {
@@ -105,8 +117,23 @@ async fn browser_runtime_preview_is_one_real_run_without_duplicate_model_calls()
     assert!(stopped_explicitly, "preview needs an explicit stop marker");
 
     let runs = GatewayControl::list_runs(runtime.harness().as_ref()).unwrap();
-    assert_eq!(runs.len(), 1, "browser reload must not create another run");
+    assert_eq!(
+        runs.len(),
+        if queued { 2 } else { 1 },
+        "browser reload must not create another run"
+    );
+    if queued {
+        assert_eq!(runs[0].session, runs[1].session);
+        assert_ne!(runs[0].run, runs[1].run);
+        assert!(runs.iter().all(|r| r.status == p::RunStatus::Complete));
+        assert_eq!(fixture.calls.load(Ordering::SeqCst), 2);
+        println!("QUEUE_RELOAD_EVIDENCE=2 distinct completed runs; 1 session; 2 model calls");
+    }
     let recorded = events(&runtime, &runs[0].run);
+    if scheduled {
+        assert_eq!(runs[0].source, p::Source::Schedule);
+        println!("BOT_PLAN_EVIDENCE=scheduled run {}", runs[0].run.0);
+    }
     for kind in [
         p::EventKind::RunAccepted,
         p::EventKind::ContextBuildFinished,
@@ -119,8 +146,27 @@ async fn browser_runtime_preview_is_one_real_run_without_duplicate_model_calls()
     assert!(!recorded
         .iter()
         .any(|e| e.kind == p::EventKind::ActionStarted));
-    assert_eq!(fixture.calls.load(Ordering::SeqCst), 1);
-    println!("BROWSER_RUNTIME_EVIDENCE=1 run; 1 model call; 0 tool actions; context/model/complete events each once");
+    if !queued {
+        assert_eq!(fixture.calls.load(Ordering::SeqCst), 1);
+        println!("BROWSER_RUNTIME_EVIDENCE=1 run; 1 model call; 0 tool actions; context/model/complete events each once");
+    }
+    if vision {
+        let requests = fixture.requests.lock().unwrap();
+        let images = requests[0]["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|message| message["content"].as_array())
+            .flatten()
+            .filter_map(|part| part["image_url"]["url"].as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(images.len(), 1);
+        assert!(images[0].starts_with("data:image/png;base64,iVBOR"));
+        assert!(!serde_json::to_string(&recorded)
+            .unwrap()
+            .contains(&images[0][..64]));
+        println!("VISION_RECEIPT=1 inline PNG in HTTP body; no image payload in event history");
+    }
     let root = fixture.root.clone();
     drop(runtime);
     drop(fixture);

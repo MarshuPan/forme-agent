@@ -32,6 +32,26 @@ impl WebIdentityService for WebIdentityStore {
 }
 
 impl WebIdentityStore {
+    /// A passive reader must not renew idle expiry or reuse a revoked session.
+    pub(crate) fn check_stream_owner(&self, owner: &AuthenticatedWebOwner) -> AuthResult<()> {
+        let db = self.database()?;
+        let valid: bool = db
+            .connection
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sessions WHERE digest=?1 AND csrf=?2 AND epoch=?3
+             AND issued<=?4 AND seen<=?4 AND idle>?4 AND absolute>?4)",
+                params![
+                    owner.session_digest,
+                    owner.csrf_digest,
+                    storage::sql_epoch(owner.view.auth_epoch)?,
+                    now()
+                ],
+                |row| row.get(0),
+            )
+            .map_err(storage_error)?;
+        valid.then_some(()).ok_or(AuthError::Unauthenticated)
+    }
+
     /// Verify the exact one-shot proof before coordinating a remote auth fence.
     /// This transaction intentionally rolls back; the final revoke consumes it.
     pub(crate) fn validate_revocation(

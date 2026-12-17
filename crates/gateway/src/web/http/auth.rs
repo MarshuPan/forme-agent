@@ -182,9 +182,11 @@ pub(super) async fn logout(
         })
         .await?;
     let _fence_gate = state.fence_gate().await;
+    let session_digest = owner.core_binding().session_digest;
     state
         .blocking(false, move |identity| identity.logout(&owner))
         .await?;
+    state.next_turns.forget(Some(&session_digest));
     let synced = matches!(state.sync_fences_locked().await, Ok(FenceSync::Clean));
     let mut response = fence_response(synced);
     security::set_cookie(&mut response, security::SESSION_COOKIE, "", 0)?;
@@ -246,6 +248,7 @@ pub(super) async fn revoke(
     let revision = state
         .blocking(false, move |identity| identity.revoke(&owner, command))
         .await?;
+    state.next_turns.forget(None);
     let synced = matches!(state.sync_fences_locked().await, Ok(FenceSync::Clean));
     let mut response = if synced {
         Json(revision).into_response()
@@ -312,6 +315,7 @@ pub(super) async fn password(
             )
         })
         .await?;
+    state.next_turns.forget(None);
     let synced = matches!(state.sync_fences_locked().await, Ok(FenceSync::Clean));
     let mut response = if synced {
         Json(revision).into_response()

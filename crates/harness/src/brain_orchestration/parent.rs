@@ -47,6 +47,7 @@ impl ProductionRuntime {
                     crate::request_provenance(&req),
                 )?;
                 let record = crate::RunRecord {
+                    composer: None,
                     request: req,
                     workspace,
                     loop_ctx,

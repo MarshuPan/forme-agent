@@ -9,6 +9,17 @@ impl ReactiveHarness {
         record: &mut RunRecord,
         tool: forme_models::ModelToolCall,
     ) -> p::Result<Flow> {
+        self.evaluate_tool(run, handle, record, tool, None)
+    }
+
+    pub(super) fn evaluate_tool(
+        &self,
+        run: &p::RunId,
+        handle: &Arc<RunHandle>,
+        record: &mut RunRecord,
+        tool: forme_models::ModelToolCall,
+        batch: Option<&mut Vec<(p::ActionIntent, ExecutionPlan)>>,
+    ) -> p::Result<Flow> {
         let turn = Some(current_turn(run, record.loop_ctx.turn_index));
         let provenance = internal_provenance(record.request.source);
         self.append(
@@ -41,6 +52,23 @@ impl ReactiveHarness {
             self.finish_terminal(run, handle, record)?;
             return Ok(Flow::Terminal);
         };
+        if batch.is_some()
+            && !(intent.backend_hint == p::BackendKind::File
+                && intent.action_type == p::ActionType::Observe
+                && intent.expected_effect == p::ExpectedEffect::Internal
+                && matches!(
+                    &intent.parameters,
+                    p::ActionParameters::File {
+                        operation: p::FileOperation::Read,
+                        content: None,
+                        ..
+                    }
+                ))
+        {
+            return Err(p::Error(
+                "file batch requires local read-only bindings".into(),
+            ));
+        }
         intent.source = record.request.source;
         record.competence_inputs =
             self.refresh_competence(&intent.scope, Some(&intent.capability_ref))?;
@@ -98,6 +126,11 @@ impl ReactiveHarness {
             &record.competence_inputs,
             self.competence.as_ref(),
         );
+        if evaluation.decision == p::PolicyDecision::Allow && record.requires_turn_approval(&intent)
+        {
+            evaluation.decision = p::PolicyDecision::Ask;
+            evaluation.reason = p::ReasonRef("owner requested turn review".into());
+        }
         if intent.backend_hint == p::BackendKind::Computer
             && self.desktop_backend.is_some()
             && evaluation.decision == p::PolicyDecision::Allow
@@ -106,6 +139,10 @@ impl ReactiveHarness {
             evaluation.reason = p::ReasonRef(
                 "managed desktop action requires session consent and owner approval".into(),
             );
+        }
+        if batch.is_some() && evaluation.decision == p::PolicyDecision::Ask {
+            evaluation.decision = p::PolicyDecision::Deny;
+            evaluation.reason = p::ReasonRef("approval requires a separate action".into());
         }
         let effective_decision = evaluation.decision;
         self.append(
@@ -131,6 +168,10 @@ impl ReactiveHarness {
                 let plan = plan.ok_or_else(|| {
                     p::Error("allowed action is missing its immutable execution plan".into())
                 })?;
+                if let Some(batch) = batch {
+                    batch.push((intent, plan));
+                    return Ok(Flow::Continue);
+                }
                 if effective_decision == p::PolicyDecision::Ask {
                     let approval_id =
                         p::ApprovalId(format!("approval:{}:{}", run.0, record.loop_ctx.turn_index));

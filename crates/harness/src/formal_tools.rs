@@ -407,6 +407,7 @@ impl ReactiveHarness {
         })?;
         broker.take_events(); // Rehydration is a read, not a new approval fact.
         let record = RunRecord {
+            composer: None,
             request,
             workspace,
             loop_ctx,

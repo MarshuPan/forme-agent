@@ -48,6 +48,7 @@ impl ProductionRuntime {
         }
         let before = self.services().store.run_head(&charter_stream)?;
         let restoration = self.services().store.restored_execution_fence()?;
+        let mut pending = Vec::new();
         for charter in charters.values() {
             if self
                 .services()
@@ -59,50 +60,69 @@ impl ProductionRuntime {
             {
                 continue;
             }
+            let rules = p::CharterRules::parse(charter)?;
             for review in forme_coordination::WorkspaceSupervisor::reviews(
                 &snapshot,
                 charter,
                 &events,
                 claim.window,
             )? {
-                // Project knowledge survives; only an owner-planned new route
-                // grants fresh authority to continue this project's work.
-                if let Some(fence) = &restoration {
-                    let fresh_route = snapshot.routes.values().any(|r| {
-                        r.declaration.project == review.project
-                            && !fence.contains(&r.declaration.parent)
-                    });
-                    if !fresh_route {
-                        continue;
-                    }
-                }
-                let current = self.orchestration_snapshot()?;
-                // Late foreground project changes and in-flight segments are left
-                // to the next snapshot; the tick cannot overwrite either.
-                if !current.project_supervision(&review.project).enabled
-                    || current.projects.get(&review.project)
-                        != snapshot.projects.get(&review.project)
-                    || current.routes.values().any(|r| {
-                        r.declaration.project == review.project && (!r.closed || r.has_inflight())
-                    })
-                {
+                let order = rules.queue_order(&snapshot.projects[&review.project]);
+                pending.push((order, charter, review));
+            }
+        }
+        pending.sort_by_key(|(order, _, _)| *order);
+        for (_, charter, review) in pending {
+            // Project knowledge survives; only an owner-planned new route
+            // grants fresh authority to continue this project's work.
+            if let Some(fence) = &restoration {
+                let fresh_route = snapshot.routes.values().any(|r| {
+                    r.declaration.project == review.project
+                        && !fence.contains(&r.declaration.parent)
+                });
+                if !fresh_route {
                     continue;
                 }
-                let result = self.plan_project_segment(
-                    p::IdempotencyKey(format!(
-                        "workspace-review:{}:{}:{}",
-                        claim.window, review.project, review.input_digest.0
-                    )),
-                    &review.project,
-                    review.signature,
-                    review.input_digest.clone(),
-                    Some(review.input_digest),
-                    claim.window,
-                );
-                if let Err(error) = result {
-                    if error.0 != "project background planning became stale" {
-                        return Err(error);
-                    }
+            }
+            let current = self.orchestration_snapshot()?;
+            if self
+                .services()
+                .store
+                .workspace_charter(&charter.workspace)?
+                .as_ref()
+                .is_none_or(|value| value.digest != charter.digest)
+                || p::CharterRules::parse(charter)?
+                    .queue_hold(&current, &snapshot.projects[&review.project])
+                    .is_some()
+            {
+                continue;
+            }
+            // Late foreground project changes and in-flight segments are left
+            // to the next snapshot; the tick cannot overwrite either.
+            if !current.project_supervision(&review.project).enabled
+                || current.projects.get(&review.project) != snapshot.projects.get(&review.project)
+                || current.routes.values().any(|r| {
+                    r.declaration.project == review.project && (!r.closed || r.has_inflight())
+                })
+            {
+                continue;
+            }
+            let result = self.plan_project_segment(
+                p::IdempotencyKey(format!(
+                    "workspace-review:{}:{}:{}",
+                    claim.window, review.project, review.input_digest.0
+                )),
+                &review.project,
+                review.signature,
+                review.input_digest.clone(),
+                Some(review.input_digest),
+                claim.window,
+            );
+            if let Err(error) = result {
+                if error.0 != "project background planning became stale"
+                    && error.0 != "project queue capacity changed"
+                {
+                    return Err(error);
                 }
             }
         }

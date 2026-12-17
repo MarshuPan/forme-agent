@@ -12,22 +12,30 @@ impl ReactiveHarness {
         record: &RunRecord,
         intent: &p::ActionIntent,
     ) -> p::Result<PolicyContext> {
-        let governance = record
-            .tools
-            .as_ref()
-            .map(|s| s.governance(&self.governance));
+        let base = if matches!(record.loop_ctx.effect, forme_loop::LoopEffect::ReadBatch(_))
+            && record.request.source == p::Source::UserTurn
+            && matches!(
+                intent.parameters,
+                p::ActionParameters::File {
+                    operation: p::FileOperation::Read,
+                    content: None,
+                    ..
+                }
+            ) {
+            self.read_batch_governance.as_ref().ok_or_else(invalid)?
+        } else {
+            &self.governance
+        };
+        let governance = record.tools.as_ref().map(|s| s.governance(base));
         if let (Some(snapshots), Some(snapshot)) = (&self.tool_snapshots, &record.tools) {
             snapshots.recheck(snapshot, intent)?;
         }
-        let context = governance
-            .as_ref()
-            .unwrap_or(&self.governance)
-            .policy_context(
-                record.loop_ctx.session.clone(),
-                self.record_toolset(record)?,
-                &self.policy,
-                record.bound_envelope.as_ref(),
-            );
+        let context = governance.as_ref().unwrap_or(base).policy_context(
+            record.loop_ctx.session.clone(),
+            self.record_toolset(record)?,
+            &self.policy,
+            record.bound_envelope.as_ref(),
+        );
         let Some(original) = self.bound_discovery(run, record, intent)? else {
             return Ok(context);
         };

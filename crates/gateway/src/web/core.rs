@@ -69,6 +69,62 @@ impl CoreBridgeClient {
         Ok(proof)
     }
 
+    fn signed_headers(
+        &self,
+        binding: &CoreSessionBinding,
+        method: &str,
+        path: &str,
+        body: &[u8],
+    ) -> p::Result<(String, p::SchemaDigest)> {
+        let digest = p::canonical_digest(&(
+            p::SchemaVersion(1),
+            "forme-web-core-request-v1",
+            method,
+            path,
+            body,
+        ))?;
+        let assertion = self.assertion(binding, digest.clone())?;
+        let encoded = hex_encode(
+            &serde_json::to_vec(&assertion)
+                .map_err(|_| p::Error("core session assertion could not be encoded".into()))?,
+        );
+        Ok((encoded, digest))
+    }
+
+    /// Dedicated, signed HTTP/1 connection. Hyper validates framing while the
+    /// ordinary finite response parser remains strict for commands and exports.
+    pub(super) async fn follow(
+        &self,
+        binding: &CoreSessionBinding,
+        path: &str,
+    ) -> p::Result<hyper::Response<hyper::body::Incoming>> {
+        let unavailable = || p::Error("core subscription unavailable".into());
+        let (assertion, digest) = self.signed_headers(binding, "GET", path, &[])?;
+        let request = hyper::Request::get(path)
+            .header("host", self.address.to_string())
+            .header("authorization", format!("Bearer {}", self.service_token))
+            .header("x-forme-core-assertion", assertion)
+            .header("x-forme-request-digest", digest.0)
+            .header("accept", "text/event-stream")
+            .header("connection", "close")
+            .body(axum::body::Body::empty())
+            .map_err(|_| unavailable())?;
+        let socket = tokio::net::TcpStream::connect(self.address)
+            .await
+            .map_err(|_| unavailable())?;
+        let (mut sender, connection) =
+            hyper::client::conn::http1::handshake(hyper_util::rt::TokioIo::new(socket))
+                .await
+                .map_err(|_| unavailable())?;
+        tokio::spawn(async move {
+            let _ = tokio::time::timeout(Duration::from_secs(25), connection).await;
+        });
+        sender
+            .send_request(request)
+            .await
+            .map_err(|_| unavailable())
+    }
+
     pub(super) fn request(
         &self,
         binding: &CoreSessionBinding,
@@ -92,18 +148,8 @@ impl CoreBridgeClient {
             return Err(p::Error("core bridge request exceeds its bound".into()));
         }
         let request_target = path;
-        let request_digest = p::canonical_digest(&(
-            p::SchemaVersion(1),
-            "forme-web-core-request-v1",
-            method,
-            &request_target,
-            body,
-        ))?;
-        let assertion = self.assertion(binding, request_digest.clone())?;
-        let encoded_assertion = hex_encode(
-            &serde_json::to_vec(&assertion)
-                .map_err(|_| p::Error("core session assertion could not be encoded".into()))?,
-        );
+        let (encoded_assertion, request_digest) =
+            self.signed_headers(binding, method, path, body)?;
         let mut stream = TcpStream::connect_timeout(&self.address, REQUEST_TIMEOUT)
             .map_err(|_| p::Error("the local core is unreachable".into()))?;
         stream

@@ -13,8 +13,10 @@ use crate::web::identity::{SensitivePassword, WebIdentityStore};
 mod backup_verification;
 mod bootstrap_legacy;
 mod desktop;
+mod goals;
 mod maintenance_transport;
 mod mcp_programs;
+mod preferences;
 mod proposals;
 mod release_recovery;
 mod tool_artifacts;
@@ -596,6 +598,8 @@ async fn web_cancelled_request_keeps_password_capacity_until_real_work_finishes(
     );
     let admission = Arc::new(WorkAdmission::default());
     let state = Arc::new(WebState {
+        stream_slots: Default::default(),
+        next_turns: Default::default(),
         core: None,
         bootstrap: None,
         configuration: None,

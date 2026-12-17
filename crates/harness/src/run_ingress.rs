@@ -11,6 +11,9 @@ use forme_protocol as p;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
+mod bounded;
+pub(super) use bounded::recover_budget;
+
 impl ReactiveHarness {
     pub(super) fn submit_ingress_internal(
         &self,
@@ -51,10 +54,21 @@ impl ReactiveHarness {
 
     pub(super) fn prepare_workspace_ingress(
         &self,
+        request: p::RunRequest,
+        prelude: Vec<IngressEvent>,
+        forced_run: Option<p::RunId>,
+        workspace: &p::WorkspaceRef,
+    ) -> p::Result<PreparedSubmission> {
+        self.prepare_composed_ingress(request, prelude, forced_run, workspace, None)
+    }
+
+    pub(super) fn prepare_composed_ingress(
+        &self,
         mut request: p::RunRequest,
         prelude: Vec<IngressEvent>,
         forced_run: Option<p::RunId>,
         workspace: &p::WorkspaceRef,
+        composer: Option<p::ComposerOptions>,
     ) -> p::Result<PreparedSubmission> {
         if *workspace != self.config.workspace {
             if let Some(key) = &request.idempotency_key {
@@ -90,8 +104,11 @@ impl ReactiveHarness {
             ),
             None => None,
         };
-        let run = forced_run
-            .unwrap_or_else(|| new_run_id(self.run_sequence.fetch_add(1, Ordering::SeqCst)));
+        let limit = action_budget(request.budget.as_ref())?;
+        let run = forced_run.unwrap_or_else(|| {
+            let id = new_run_id(self.run_sequence.fetch_add(1, Ordering::SeqCst));
+            bounded::issued_run(id, request.source, limit)
+        });
         let session = p::SessionId(request.session.0.clone());
         let accepted = p::EventPayload::RunAccepted(p::RunAcceptedPayload {
             source: request.source,
@@ -144,6 +161,7 @@ impl ReactiveHarness {
             request_provenance(&request),
         )?;
         let record = RunRecord {
+            composer,
             request: request.clone(),
             workspace: workspace.clone(),
             loop_ctx,
@@ -163,7 +181,7 @@ impl ReactiveHarness {
             evolution_snapshot_full: None,
             federation_snapshot: None,
             m3_binding: None,
-            remaining_action_budget: action_budget(request.budget.as_ref())?,
+            remaining_action_budget: limit,
             competence_inputs: self.competence_snapshot.clone(),
             skills_prepared: false,
             evolution_simulation: None,

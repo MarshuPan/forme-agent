@@ -12,11 +12,58 @@ pub(crate) struct WorkbenchRunBinding {
 }
 
 impl WebIdentityStore {
+    pub(crate) fn check_queued_predecessor(
+        &self,
+        owner: &AuthenticatedWebOwner,
+        session: &str,
+        run: &str,
+        workspace: &str,
+        revision: i64,
+    ) -> AuthResult<()> {
+        let db = self.database()?;
+        storage::check_owner(&db.connection, owner, now())?;
+        let digest = p::sha256_content_digest(owner.owner().0.as_bytes()).0;
+        Self::verify_predecessor(&db.connection, &digest, session, run, workspace, revision)
+    }
+
+    fn verify_predecessor(
+        db: &rusqlite::Connection,
+        owner: &str,
+        session: &str,
+        run: &str,
+        workspace: &str,
+        revision: i64,
+    ) -> AuthResult<()> {
+        let matches=db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM workbench_sessions s JOIN workbench_run_commands r
+             ON r.owner=s.owner AND r.session=s.session
+             WHERE s.owner=?1 AND s.session=?2 AND s.updated=?3 AND s.archived=0
+             AND (s.workspace IS NULL OR s.workspace=?4) AND r.workspace=?4 AND r.run=?5
+             AND r.rowid=(SELECT MAX(rowid) FROM workbench_run_commands WHERE owner=?1 AND session=?2))",
+             rusqlite::params![owner,session,revision,workspace,run],|row|row.get::<_,bool>(0)).map_err(storage_error)?;
+        if matches {
+            Ok(())
+        } else {
+            Err(AuthError::Conflict)
+        }
+    }
+    #[cfg(test)]
     pub(crate) fn bind_workbench_run(
         &self,
         owner: &AuthenticatedWebOwner,
         request: &p::RunRequest,
         default_workspace: &p::WorkspaceRef,
+    ) -> AuthResult<WorkbenchRunBinding> {
+        self.bind_scoped_run(owner, request, default_workspace, None, None)
+    }
+
+    pub(crate) fn bind_scoped_run(
+        &self,
+        owner: &AuthenticatedWebOwner,
+        request: &p::RunRequest,
+        default_workspace: &p::WorkspaceRef,
+        predecessor: Option<(String, String, i64)>,
+        composer: Option<&p::ComposerOptions>,
     ) -> AuthResult<WorkbenchRunBinding> {
         let command = request
             .idempotency_key
@@ -31,9 +78,7 @@ impl WebIdentityStore {
         {
             return Err(AuthError::InvalidInput);
         }
-        let request_digest =
-            p::canonical_digest(&(p::SchemaVersion(1), "forme-web-workbench-run-v1", request))
-                .map_err(|_| AuthError::Unavailable)?;
+        let request_digest = turn_digest(request, composer)?;
         let mut db = self.database()?;
         storage::check_owner(&db.connection, owner, now())?;
         let owner_digest = p::sha256_content_digest(owner.owner().0.as_bytes()).0;
@@ -95,6 +140,21 @@ impl WebIdentityStore {
         let workspace = associated_workspace
             .map(p::WorkspaceRef)
             .unwrap_or_else(|| default_workspace.clone());
+        if command.0.starts_with("queued:") {
+            let (previous, scope, revision) = predecessor.ok_or(AuthError::Conflict)?;
+            if scope != workspace.0 {
+                return Err(AuthError::Conflict);
+            }
+            Self::verify_predecessor(
+                &tx,
+                &owner_digest,
+                &request.session.0,
+                &previous,
+                &scope,
+                revision,
+            )?;
+        }
+        super::workbench_assignments::check_turn(&tx, &owner_digest, request, &workspace)?;
         p::WorkbenchRunSubmission {
             schema_version: p::SchemaVersion(1),
             session: p::SessionId(request.session.0.clone()),
@@ -124,11 +184,22 @@ impl WebIdentityStore {
         })
     }
 
+    #[cfg(test)]
     pub(crate) fn record_workbench_run(
         &self,
         owner: &AuthenticatedWebOwner,
         request: &p::RunRequest,
         run: &p::RunId,
+    ) -> AuthResult<()> {
+        self.record_composed_run(owner, request, run, None)
+    }
+
+    pub(crate) fn record_composed_run(
+        &self,
+        owner: &AuthenticatedWebOwner,
+        request: &p::RunRequest,
+        run: &p::RunId,
+        composer: Option<&p::ComposerOptions>,
     ) -> AuthResult<()> {
         let command = request
             .idempotency_key
@@ -137,9 +208,7 @@ impl WebIdentityStore {
         if run.0.trim().is_empty() {
             return Err(AuthError::InvalidInput);
         }
-        let request_digest =
-            p::canonical_digest(&(p::SchemaVersion(1), "forme-web-workbench-run-v1", request))
-                .map_err(|_| AuthError::Unavailable)?;
+        let request_digest = turn_digest(request, composer)?;
         let mut db = self.database()?;
         storage::check_owner(&db.connection, owner, now())?;
         let owner_digest = p::sha256_content_digest(owner.owner().0.as_bytes()).0;
@@ -227,19 +296,36 @@ impl WebIdentityStore {
         owner: &AuthenticatedWebOwner,
         command: p::WorkbenchSessionCreate,
     ) -> AuthResult<p::WorkbenchSessionRecord> {
+        self.create_session_with_target(owner, command, None)
+    }
+
+    pub(super) fn create_session_with_target(
+        &self,
+        owner: &AuthenticatedWebOwner,
+        command: p::WorkbenchSessionCreate,
+        target: Option<&p::WorkbenchAssignmentTarget>,
+    ) -> AuthResult<p::WorkbenchSessionRecord> {
         command.validate().map_err(|_| AuthError::InvalidInput)?;
         let mut db = self.database()?;
         storage::check_owner(&db.connection, owner, now())?;
         let owner_digest = p::sha256_content_digest(owner.owner().0.as_bytes()).0;
-        let binding = p::canonical_digest(&(
-            p::SchemaVersion(1),
-            "workbench-session-create",
-            &owner_digest,
-            &command.title,
-            &command.workspace,
-        ))
+        let binding = if let Some(target) = target {
+            p::canonical_digest(&("workbench-assignment-v1", &owner_digest, &command, target))
+        } else {
+            p::canonical_digest(&(
+                p::SchemaVersion(1),
+                "workbench-session-create",
+                &owner_digest,
+                &command.title,
+                &command.workspace,
+            ))
+        }
         .map_err(|_| AuthError::Unavailable)?;
-        let tx = db.connection.transaction().map_err(storage_error)?;
+        let tx = db
+            .connection
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(storage_error)?;
+        storage::check_owner(&tx, owner, now())?;
         if let Some((stored_owner, stored_binding, response)) = tx
             .query_row(
                 "SELECT owner,binding,response FROM workbench_session_commands WHERE command=?1",
@@ -268,7 +354,7 @@ impl WebIdentityStore {
             &command.command,
         ))
         .map_err(|_| AuthError::Unavailable)?;
-        let record = p::WorkbenchSessionRecord {
+        let mut record = p::WorkbenchSessionRecord {
             schema_version: p::SchemaVersion(1),
             session: p::SessionId(format!("session:{}", session_digest.0)),
             title: command.title,
@@ -277,6 +363,14 @@ impl WebIdentityStore {
             created_at: created,
             updated_at: created,
         };
+        if let Some(target) = target {
+            super::workbench_assignments::prepare_assignment(
+                &tx,
+                &owner_digest,
+                &mut record,
+                target,
+            )?;
+        }
         record.validate().map_err(|_| AuthError::RecoveryRequired)?;
         let response = serde_json::to_string(&record).map_err(|_| AuthError::Unavailable)?;
         tx.execute(
@@ -366,6 +460,12 @@ impl WebIdentityStore {
             p::WorkbenchSessionMutation::Rename { title } => record.title = title,
             p::WorkbenchSessionMutation::Archive { archived } => record.archived = archived,
             p::WorkbenchSessionMutation::AssociateWorkspace { workspace } => {
+                if workspace != record.workspace && tx.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM workbench_assignments WHERE session=?1 AND owner=?2)",
+                    rusqlite::params![record.session.0, owner_digest], |row| row.get::<_, bool>(0)
+                ).map_err(storage_error)? {
+                    return Err(AuthError::Conflict);
+                }
                 record.workspace = workspace
             }
         }
@@ -399,4 +499,20 @@ impl WebIdentityStore {
         tx.commit().map_err(storage_error)?;
         Ok(record)
     }
+}
+
+fn turn_digest(
+    request: &p::RunRequest,
+    composer: Option<&p::ComposerOptions>,
+) -> AuthResult<p::SchemaDigest> {
+    match composer {
+        Some(options) => p::canonical_digest(&(
+            p::SchemaVersion(1),
+            "forme-web-turn-options-v1",
+            request,
+            options,
+        )),
+        None => p::canonical_digest(&(p::SchemaVersion(1), "forme-web-workbench-run-v1", request)),
+    }
+    .map_err(|_| AuthError::Unavailable)
 }

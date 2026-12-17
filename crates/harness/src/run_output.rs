@@ -4,6 +4,30 @@ use super::*;
 const MAX_ANSWER_BYTES: usize = 4 * 1024 * 1024;
 
 impl ReactiveHarness {
+    /// Register before reading the initial page so a concurrent append cannot
+    /// fall into a gap. Dropping the listener ends this read-only subscription.
+    pub fn observe_public_output(
+        &self,
+        run: &p::RunId,
+        listener: &Arc<dyn Fn(bool) + Send + Sync>,
+    ) -> p::Result<()> {
+        let _data_access = self.data_read_guard()?;
+        if let Ok(handle) = self.run_handle(run) {
+            handle.preview.subscribe(listener);
+        }
+        Ok(())
+    }
+
+    /// Never wait on the model's in-flight record lock for a live read.
+    pub fn public_preview(&self, run: &p::RunId) -> p::Result<Option<String>> {
+        let _data_access = self.data_read_guard()?;
+        Ok(self
+            .run_handle(run)
+            .ok()
+            .filter(|h| !h.cancelled.load(Ordering::SeqCst))
+            .and_then(|h| h.preview.snapshot()))
+    }
+
     /// Return the live result or recover a committed final answer from its
     /// authenticated event stream. Incomplete/tool/internal outputs stay hidden.
     pub fn output_text(&self, run: p::RunId) -> p::Result<Option<String>> {
@@ -26,7 +50,7 @@ impl ReactiveHarness {
     }
 }
 
-fn committed_answer(
+pub(crate) fn committed_answer(
     events: impl Iterator<Item = p::Result<p::EventPayload>>,
 ) -> p::Result<Option<String>> {
     let mut call = None;

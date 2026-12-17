@@ -85,6 +85,14 @@ impl ModelRegistry {
         &self,
         request: &ModelSelectionRequest,
     ) -> p::Result<ModelSelection> {
+        self.select_turn(request, None)
+    }
+
+    pub fn select_turn(
+        &self,
+        request: &ModelSelectionRequest,
+        pin: Option<&p::ModelProfileRef>,
+    ) -> p::Result<ModelSelection> {
         request.validate()?;
         self.validate_ready()?;
         let mut candidates = self
@@ -92,7 +100,8 @@ impl ModelRegistry {
             .values()
             .filter(|registered| {
                 let profile = registered.profile();
-                profile.capability.context_window >= request.minimum_context_window
+                pin.is_none_or(|id| registered.reference() == id)
+                    && profile.capability.context_window >= request.minimum_context_window
                     && strength_rank(profile.capability.strength)
                         >= strength_rank(request.minimum_strength)
                     && (!request.require_tool_use
@@ -130,7 +139,9 @@ impl ModelRegistry {
             schema_version: p::SchemaVersion(1),
             selected: selected.reference().clone(),
             policy: p::ReasonRef(
-                if configured {
+                if pin.is_some() {
+                    "model-selection:turn"
+                } else if configured {
                     "model-selection:managed-preference"
                 } else {
                     "model-selection:a-wave-deterministic"

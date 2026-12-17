@@ -1,3 +1,5 @@
+import { parsePreferences, type PreferenceCommand } from '../preferences.ts';
+import { parseQueue, type QueuedDraft } from '../turn-input.ts';
 import { parseChannelSettings, parseChannelResponse } from '../channel-settings.ts';
 import type { ChannelSettingsPatch } from '../channel-settings.ts';
 import { isRecord, versioned } from '../types.ts';
@@ -20,6 +22,8 @@ import { parseRuntimeDoctor } from '../runtime-diagnostics.ts';
 import { parseMaterialLifecycleTarget, parseMemoryMaterial } from '../memory-material.ts';
 import type { WorkbenchItem } from '../workbench.ts';
 import { parseCorrectionReceipt, parseCorrectionsView } from '../correction.ts';
+import { parseExcerpt, type Excerpt } from '../report-excerpt.ts';
+import type { RemoteAttempt } from '../bot-records.ts';
 import type { CognitionCorrection } from '../correction.ts';
 import { parseProductSettings } from '../settings-schema.ts';
 import { parseComputerSettings, parseComputerSettingsResponse } from '../computer-settings.ts';
@@ -30,6 +34,8 @@ import type { ReleaseRecoveryCommand, ReleaseRecoveryVerification } from '../rel
 import { parseLegacyReview, parseLegacyRecoveries, parseLegacyRecovery, verifyLegacyRecoveryDigest } from '../legacy-release-recovery.ts';
 import type { LegacyRecoveryCommand, LegacyRecoveryVerification } from '../legacy-release-recovery.ts';
 import { parsePreparedCharter } from '../workspace-charter.ts';
+import { parseGoals, type Goal } from '../goal-workspaces.ts';
+import { parseAssignments, type AssignmentTarget } from '../assignments.ts';
 import { parseMcpSettings, parseMcpSettingsResponse, parseMcpPrograms } from '../mcp-settings.ts';
 import type { McpSettingsPatch, McpProgramCommand, McpDiscoveryRequest } from '../mcp-settings.ts';
 import { parsePluginSettings, parsePluginResponse } from '../plugin-settings.ts';
@@ -179,7 +185,32 @@ export class WorkbenchClient {
     this.csrf = view.csrf; return view;
   }
   async logout() { await this.request('auth/logout', 'POST', undefined, newKey('logout')); this.clear(); }
+  async queuedTurn(session: string) {
+    return parseQueue(await this.json<unknown>(`sessions/${id(session)}/next`), session);
+  }
+  async storeQueuedTurn(draft: QueuedDraft, withdraw = false) {
+    const value = await this.json<unknown>(`sessions/${id(draft.session)}/next`, withdraw ? 'POST' : 'PUT',
+      withdraw ? {schema_version:1,key:draft.key} : draft, draft.key);
+    if (!isRecord(value) || value.key !== draft.key) throw new Error('无法核实排队消息。');
+  }
+  async preferences(command?:PreferenceCommand) {
+    return parsePreferences(await this.json<unknown>('workbench/preferences',command?'PUT':'GET',command,command?.command));
+  }
   workbenchSessions() { return this.json<WorkbenchSessionList>('sessions'); }
+  async goals() { return parseGoals(await this.json<unknown>('workbench/goals')); }
+  async assignments() { return parseAssignments(await this.json<unknown>('workbench/assignments')); }
+  createAssignment(title: string, workspace: string, command: string, target: AssignmentTarget) {
+    return this.json<WorkbenchSessionRecord>('workbench/assignments', 'POST', {
+      schema_version: 1, session: { schema_version: 1, command, title, workspace }, target,
+    }, command);
+  }
+  async saveGoal(goal: Goal, command: string) {
+    const result = await this.json<unknown>('workbench/goals', 'PUT', { schema_version: 1, command, goal }, command);
+    if (!isRecord(result) || result.command !== command || result.id !== goal.id || result.revision !== goal.revision + 1) {
+      throw new Error('工作区保存回执不匹配，请核实原命令。');
+    }
+    return result.revision;
+  }
   createWorkbenchSession(title: string, workspace: string | null, operation = newKey('session')) {
     return this.json<WorkbenchSessionRecord>('sessions', 'POST', {
       schema_version: 1, command: operation, title, workspace,
@@ -301,11 +332,35 @@ export class WorkbenchClient {
   runs() { return this.json<RunSummary[]>('brain/runs'); }
   run(run: string, signal?: AbortSignal) { return this.json<RunSummary>(`brain/runs/${id(run)}`, 'GET', undefined, undefined, 1, signal); }
   runPending(run: string) { return this.json<RunPendingView>(`brain/runs/${id(run)}/pending`); }
+  async adjustTurn(change: import('../turn-input.ts').Adjustment): Promise<import('../turn-input.ts').AdjustmentState> {
+    const reply = await this.json<unknown>(`brain/runs/${id(change.run)}/adjust`, 'POST', change, change.command);
+    if (!isRecord(reply) || reply.schema_version !== 1 || reply.run !== change.run || reply.command !== change.command ||
+        (reply.state !== 'accepted' && reply.state !== 'applied' && reply.state !== 'expired')) {
+      throw new Error('调整回执无法核实。');
+    }
+    return reply.state;
+  }
   async controlRun(run: string, body: unknown, operation: string) {
     await this.request(`brain/runs/${id(run)}/control`, 'POST', body, operation);
   }
   submit(command: RunCommand) { return this.json<string>('brain/runs', 'POST', command, command.idempotency_key); }
-  async events(run: string, after: number, signal?: AbortSignal) { return (await this.request(`brain/runs/${id(run)}/events?after=${after}`, 'GET', undefined, undefined, { signal })).text(); }
+  async events(run: string, after: number, signal?: AbortSignal, live = false) {
+    return (await this.request(`brain/runs/${id(run)}/events?after=${after}${live ? '&live=1' : ''}`, 'GET', undefined, undefined, { signal })).text();
+  }
+
+  async follow(run: string, after: number, signal: AbortSignal) {
+    const generation = this.generation;
+    const response = await this.request(`brain/runs/${id(run)}/events?after=${after}&live=1&follow=1`,
+      'GET', undefined, undefined, { signal });
+    if (response.headers.get('x-forme-stream') !== '1') {
+      await response.body?.cancel();
+      return null;
+    }
+    if (!response.body || !response.headers.get('content-type')?.startsWith('text/event-stream')) {
+      throw new Error('实时响应格式无效。');
+    }
+    return { body: response.body, check: () => this.current(generation) };
+  }
   async uploadArtifact(session: string, workspace: string | null, file: File, operation = newKey('artifact')) {
     if (file.size === 0 || file.size > 4 * 1024 * 1024) throw new Error('附件必须大于 0 且不超过 4 MiB。');
     const bytes = new Uint8Array(await file.arrayBuffer());
@@ -361,6 +416,22 @@ export class WorkbenchClient {
   }
   workbench(section: WorkbenchSection, offset = 0, snapshot: string | null = null, scope: string | null = null) {
     return this.json<WorkbenchSnapshot>('brain/workbench/query', 'POST', { schema_version: 1, section, scope, offset, limit: 50, snapshot }, newKey('view'));
+  }
+  async checkRemote(run: RunSummary, attempt: RemoteAttempt) {
+    const check = { schema_version: 1, command: newKey('remote-check'), run: run.run, session: run.session,
+      workspace: run.workspace, intent: attempt.intent, lease: attempt.lease };
+    const response = await this.json<unknown>('brain/workbench/remote-check', 'POST', check, check.command);
+    const echoed = isRecord(response) && response.check;
+    if (!isRecord(response) || response.schema_version !== 1 || !isRecord(echoed) ||
+        Object.entries(check).some(([k, v]) => echoed[k] !== v) || typeof response.last_stream_seq !== 'number' ||
+        !Number.isSafeInteger(response.last_stream_seq) || response.last_stream_seq < run.last_stream_seq) {
+      throw new Error('回执与原动作不符。');
+    }
+    return response.last_stream_seq;
+  }
+  async submitExcerpt(command: Excerpt) {
+    const result = await this.json<unknown>('brain/workbench/excerpt', 'POST', command, command.command);
+    return parseExcerpt(result,command);
   }
   reviewWorkbench(command: WorkbenchReview) {
     return this.json<WorkbenchReceipt>('brain/workbench/review', 'POST', command, command.command);
@@ -430,6 +501,10 @@ export class WorkbenchClient {
     return this.json<Record<string, unknown>>(`brain/workspaces/${id(workspace)}/charter`, 'PUT', { schema_version: 1, command: key, change }, key);
   }
   jobs() { return this.json<ScheduledJob[]>('brain/jobs'); }
+  async scheduleBot(plan: import('../bot-plans.ts').PlanCommand) {
+    const receipt = await this.jsonValue('brain/workbench/bot-plans', 'POST', plan, plan.command);
+    if (receipt !== plan.command) throw new Error('计划回执不一致，请核实原命令。');
+  }
   schedule(command: ScheduleCommand, key = newKey('schedule')) {
     return this.json<Record<string, unknown>>('brain/jobs', 'POST', command, key);
   }

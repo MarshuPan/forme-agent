@@ -1,5 +1,6 @@
 //! HTTP runs responsibilities; no independent runtime or writer.
 use super::*;
+mod follow;
 
 pub(super) async fn control_profile(
     State(state): State<Arc<HttpState>>,
@@ -30,13 +31,26 @@ pub(super) async fn submit_workbench_run(
     State(state): State<Arc<HttpState>>,
     assertion: Option<Extension<web_bridge::WebBridgeAssertion>>,
     headers: HeaderMap,
-    Json(submission): Json<p::WorkbenchRunSubmission>,
+    Json(turn): Json<p::SignedWorkbenchTurn>,
 ) -> Result<(StatusCode, Json<p::RunId>), ApiError> {
     let Some(Extension(assertion)) = assertion else {
         return Err(ApiError::new(
             StatusCode::UNAUTHORIZED,
             "workbench runs require the authenticated Web bridge",
         ));
+    };
+    let encoded = serde_json::to_vec(&turn).map_err(|_| {
+        ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "workbench run could not be encoded",
+        )
+    })?;
+    let (submission, composer) = match turn {
+        p::SignedWorkbenchTurn::Configured {
+            submission,
+            composer,
+        } => (submission, Some(composer)),
+        p::SignedWorkbenchTurn::Legacy(submission) => (submission, None),
     };
     submission
         .validate()
@@ -55,12 +69,7 @@ pub(super) async fn submit_workbench_run(
             ));
         }
     };
-    let encoded = serde_json::to_vec(&submission).map_err(|_| {
-        ApiError::new(
-            StatusCode::BAD_REQUEST,
-            "workbench run could not be encoded",
-        )
-    })?;
+
     if assertion.0.request_digest
         != p::canonical_digest(&(
             p::SchemaVersion(1),
@@ -79,10 +88,11 @@ pub(super) async fn submit_workbench_run(
     let runtime = state.runtime.clone();
     let run = state
         .blocking(move || {
-            runtime.submit_workspace_run(
+            runtime.submit_composed_turn(
                 &p::VerifiedPrincipal(owner.0),
                 &submission.workspace,
                 submission.request,
+                composer,
             )
         })
         .await?;
@@ -158,6 +168,8 @@ pub(super) async fn run_answer(
 #[derive(Debug, Deserialize)]
 pub(super) struct EventQuery {
     after: Option<u64>,
+    live: Option<u8>,
+    follow: Option<u8>,
 }
 
 pub(super) async fn run_events(
@@ -166,8 +178,12 @@ pub(super) async fn run_events(
     Query(query): Query<EventQuery>,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
-    let auth = state.authorize(&headers, false)?;
+    let auth = state.authorize_bounded(&headers, false, &state.event_reads)?;
     let after = event_cursor(&run, query.after, &headers)?;
+    let live = query.live == Some(1);
+    if query.follow == Some(1) && live {
+        return follow::open(state, p::RunId(run), after, auth).await;
+    }
     let gateway = state.gateway.clone();
     let page = state
         .blocking(move || {
@@ -182,6 +198,17 @@ pub(super) async fn run_events(
         })
         .await?;
     let mut body = String::new();
+    append_events(&mut body, &page)?;
+    if live {
+        let harness = state.runtime.harness();
+        let id = page.run.clone();
+        let preview = state.blocking(move || harness.public_preview(&id)).await?;
+        append_preview(&mut body, &page.run, preview.as_deref());
+    }
+    Ok(event_response(body.into_response()))
+}
+
+fn append_events(body: &mut String, page: &p::EventPage) -> Result<(), ApiError> {
     for event in &page.events {
         let json = serde_json::to_string(event)
             .map_err(|_| ApiError::internal("event stream serialization failed"))?;
@@ -193,7 +220,15 @@ pub(super) async fn run_events(
         body.push_str(&json);
         body.push_str("\n\n");
     }
-    let mut response = body.into_response();
+    Ok(())
+}
+
+fn append_preview(body: &mut String, run: &p::RunId, preview: Option<&str>) {
+    let frame = serde_json::json!({"schema_version":1, "run":run, "text":preview});
+    body.push_str(&format!("event: forme-preview\ndata: {frame}\n\n"));
+}
+
+fn event_response(mut response: Response) -> Response {
     response.headers_mut().insert(
         header::CONTENT_TYPE,
         HeaderValue::from_static("text/event-stream; charset=utf-8"),
@@ -201,7 +236,7 @@ pub(super) async fn run_events(
     response
         .headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    Ok(response)
+    response
 }
 
 pub(super) async fn approvals(
@@ -215,6 +250,33 @@ pub(super) async fn approvals(
         .blocking(move || gateway.pending_approvals(p::SessionId(session), auth))
         .await
         .map(Json)
+}
+
+pub(super) async fn adjust_run(
+    State(state): State<Arc<HttpState>>,
+    Path(run): Path<String>,
+    headers: HeaderMap,
+    Json(change): Json<p::TurnAdjustment>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let auth = state.authorize(&headers, true)?;
+    if change.run.0 != run || change.validate().is_err() {
+        return Err(ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "invalid turn adjustment",
+        ));
+    }
+    let gateway = state.gateway.clone();
+    let harness = state.runtime.harness();
+    let command = change.command.clone();
+    let status = state
+        .blocking(move || {
+            gateway.validate_owner_control(auth)?;
+            harness.adjust_turn(change)
+        })
+        .await?;
+    Ok(Json(serde_json::json!({
+        "schema_version": 1, "run": run, "command": command, "state": status,
+    })))
 }
 
 pub(super) async fn control_run(

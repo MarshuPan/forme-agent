@@ -49,6 +49,11 @@ impl From<AuthError> for WebError {
             AuthError::Unauthenticated => (401, "Unauthenticated", "请登录，或核对账号与密码"),
             AuthError::CsrfRejected => (403, "CsrfRejected", "请求来源或表单绑定无效，请刷新页面"),
             AuthError::Conflict => (409, "Conflict", "状态已改变，请刷新后重新操作"),
+            AuthError::AssignmentRestricted => (
+                409,
+                "AssignmentRestricted",
+                "交办已暂停或配置已变更，请刷新工作区",
+            ),
             AuthError::Expired => (410, "Expired", "验证已过期，请重新操作"),
             AuthError::Busy => (429, "RateLimited", "请求过于频繁，请稍后重试"),
             AuthError::Unavailable => (503, "ServiceUnavailable", "认证服务暂时不可用"),

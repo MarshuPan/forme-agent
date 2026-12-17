@@ -1,12 +1,94 @@
 //! Provider selection, fallback and context preparation before a model turn.
 use super::*;
 
+impl RunRecord {
+    pub(super) fn prepare_public_turn(&mut self, batch_enabled: bool) -> bool {
+        let public = self.request.source == p::Source::UserTurn;
+        self.loop_ctx.read_batch = public
+            && batch_enabled
+            && !self
+                .composer
+                .as_ref()
+                .is_some_and(|c| c.permission == p::TurnPermission::Ask);
+        public
+    }
+
+    pub(super) fn requires_turn_approval(&self, intent: &p::ActionIntent) -> bool {
+        match self.composer.as_ref().map(|c| c.permission) {
+            None | Some(p::TurnPermission::Full) => false,
+            Some(p::TurnPermission::Ask) => true,
+            Some(p::TurnPermission::Delegate) => {
+                !(intent.risk_hint == p::Risk::Low
+                    && intent.backend_hint == p::BackendKind::File
+                    && intent.action_type == p::ActionType::Observe
+                    && intent.expected_effect == p::ExpectedEffect::Internal
+                    && matches!(
+                        &intent.parameters,
+                        p::ActionParameters::File {
+                            operation: p::FileOperation::Read,
+                            content: None,
+                            ..
+                        }
+                    ))
+            }
+        }
+    }
+}
+
+pub(super) fn recover_options(events: &[p::Event]) -> p::Result<Option<p::ComposerOptions>> {
+    events
+        .iter()
+        .find_map(|event| match &event.payload {
+            p::EventPayload::DecisionTraceRecorded(trace)
+                if trace.trace_ref.0 == format!("model-selection:{}", event.run_id.0) =>
+            {
+                trace
+                    .rationale
+                    .0
+                    .strip_prefix("turn-options-v1 ")
+                    .or_else(|| trace.rationale.0.strip_prefix("turn-options-v2 "))
+            }
+            _ => None,
+        })
+        .map(|data| {
+            serde_json::from_str(data).map_err(|_| p::Error("invalid prior turn settings".into()))
+        })
+        .transpose()
+}
+
 impl ReactiveHarness {
+    pub fn composer_models(&self) -> Vec<p::ComposerModel> {
+        let Some(registry) = &self.model_registry else {
+            return Vec::new();
+        };
+        let require_tool_use =
+            self.model.profile().capability.tool_use && self.tool_snapshots.is_some();
+        registry.composer_models(&ModelSelectionRequest {
+            schema_version: p::SchemaVersion(1),
+            task: None,
+            minimum_context_window: u32::try_from(self.config.context_budget.max_tokens)
+                .unwrap_or(u32::MAX),
+            require_tool_use,
+            tool_schema_version: require_tool_use.then_some(self.config.tool_schema_version),
+            minimum_strength: ModelStrength::Standard,
+            risk: p::Risk::Medium,
+            evidence: Vec::new(),
+        })
+    }
+
     pub(super) fn model_for_record(
         &self,
         run: &p::RunId,
         record: &mut RunRecord,
     ) -> p::Result<Arc<dyn ModelProvider>> {
+        if self.model_registry.is_none()
+            && record
+                .composer
+                .as_ref()
+                .is_some_and(|o| !o.images.is_empty())
+        {
+            return Err(p::Error("image destination unavailable".into()));
+        }
         if record.model_selection.is_none() {
             let Some(registry) = &self.model_registry else {
                 record.active_model = Some(self.model.profile().profile_ref());
@@ -36,24 +118,29 @@ impl ReactiveHarness {
                 p::Risk::Medium => ModelStrength::Standard,
                 p::Risk::High => ModelStrength::Strong,
             };
-            let selection = registry.select(&ModelSelectionRequest {
-                schema_version: p::SchemaVersion(1),
-                task: None,
-                minimum_context_window: u32::try_from(record.loop_ctx.context_budget.max_tokens)
+            let selection = registry.select_turn(
+                &ModelSelectionRequest {
+                    schema_version: p::SchemaVersion(1),
+                    task: None,
+                    minimum_context_window: u32::try_from(
+                        record.loop_ctx.context_budget.max_tokens,
+                    )
                     .map_err(|_| {
                         p::Error("model context window requirement is too large".into())
                     })?,
-                require_tool_use,
-                tool_schema_version: require_tool_use
-                    .then_some(record.loop_ctx.context.sources.tool_schema.version),
-                minimum_strength,
-                risk: record
-                    .direct_intent
-                    .as_ref()
-                    .map(|intent| intent.risk_hint)
-                    .unwrap_or(p::Risk::Medium),
-                evidence: Vec::new(),
-            })?;
+                    require_tool_use,
+                    tool_schema_version: require_tool_use
+                        .then_some(record.loop_ctx.context.sources.tool_schema.version),
+                    minimum_strength,
+                    risk: record
+                        .direct_intent
+                        .as_ref()
+                        .map(|intent| intent.risk_hint)
+                        .unwrap_or(p::Risk::Medium),
+                    evidence: Vec::new(),
+                },
+                record.composer.as_ref().and_then(|o| o.model.as_ref()),
+            )?;
             let snapshot = p::canonical_digest(&(
                 &selection.selected,
                 &selection.fallback_chain,
@@ -73,13 +160,22 @@ impl ReactiveHarness {
                         trust: None,
                         failure: Vec::new(),
                     },
-                    rationale: p::Rationale(format!(
-                        "model selection {} selected={} fallback_count={} snapshot={}",
-                        selection.policy.0,
-                        selection.selected.0,
-                        selection.fallback_chain.len(),
-                        snapshot.0
-                    )),
+                    rationale: if let Some(options) = &record.composer {
+                        let value = serde_json::to_string(options)
+                            .map_err(|_| p::Error("cannot record turn settings".into()))?;
+                        p::Rationale(format!(
+                            "turn-options-v{} {value}",
+                            options.schema_version.0
+                        ))
+                    } else {
+                        p::Rationale(format!(
+                            "model selection {} selected={} fallback_count={} snapshot={}",
+                            selection.policy.0,
+                            selection.selected.0,
+                            selection.fallback_chain.len(),
+                            snapshot.0
+                        ))
+                    },
                     workspace_snapshot: p::AgentWorkspaceSnapshotRef(format!(
                         "model-selection:{}",
                         snapshot.0
@@ -100,7 +196,15 @@ impl ReactiveHarness {
         let provider = self
             .model_registry
             .as_ref()
-            .map(|registry| registry.provider(reference))
+            .map(|registry| match &record.composer {
+                Some(options) if !options.images.is_empty() => {
+                    let images =
+                        self.turn_images(options, &record.request.session, &record.workspace)?;
+                    registry.turn_with_images(reference, options, images)
+                }
+                Some(options) => registry.turn_provider(reference, options),
+                None => registry.provider(reference),
+            })
             .unwrap_or_else(|| Ok(self.model.clone()))?;
         // Pinned strategy compatibility and measured adaptation evidence are
         // profile-specific. A selected/fallback provider cannot inherit the
@@ -132,6 +236,13 @@ impl ReactiveHarness {
         run: &p::RunId,
         record: &mut RunRecord,
     ) -> p::Result<bool> {
+        if record
+            .composer
+            .as_ref()
+            .is_some_and(|options| !options.images.is_empty())
+        {
+            return Ok(false);
+        }
         let Some(selection) = &record.model_selection else {
             return Ok(false);
         };

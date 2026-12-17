@@ -25,12 +25,22 @@ mod managed_discovery;
 #[path = "server_lifecycle_tests/web_workbench.rs"]
 mod web_workbench;
 
+#[path = "server_lifecycle_tests/terminal.rs"]
+mod terminal;
+#[path = "server_lifecycle_tests/turn_actions.rs"]
+mod turn_actions;
+
 struct Fixture {
+    pause_first: Arc<AtomicBool>,
+    terminal: Arc<Mutex<Option<p::PtyActionSpec>>>,
+    requests: Arc<Mutex<Vec<serde_json::Value>>>,
+    read_paths: Arc<Mutex<Vec<PathBuf>>>,
     _lock: std::sync::MutexGuard<'static, ()>,
     old_key: Option<std::ffi::OsString>,
     config: ProductionRuntimeConfig,
     calls: Arc<AtomicUsize>,
     write_target: Arc<Mutex<Option<PathBuf>>>,
+    stream_text: Arc<AtomicBool>,
     release: mpsc::Sender<()>,
     stop: Arc<AtomicBool>,
     model: Option<std::thread::JoinHandle<()>>,
@@ -58,6 +68,16 @@ impl Fixture {
         let (release, receive) = mpsc::channel();
         let count = calls.clone();
         let target = write_target.clone();
+        let stream_text = Arc::new(AtomicBool::new(false));
+        let streaming = stream_text.clone();
+        let pause_first = Arc::new(AtomicBool::new(false));
+        let pause = pause_first.clone();
+        let requests = Arc::new(Mutex::new(Vec::new()));
+        let captured = requests.clone();
+        let read_paths = Arc::new(Mutex::new(Vec::new()));
+        let reads = read_paths.clone();
+        let terminal = Arc::new(Mutex::new(None::<p::PtyActionSpec>));
+        let terminal_action = terminal.clone();
         let flag = stop.clone();
         let model = std::thread::spawn(move || {
             while !flag.load(Ordering::SeqCst) {
@@ -80,9 +100,34 @@ impl Fixture {
                     .set_write_timeout(Some(Duration::from_secs(3)))
                     .unwrap();
                 let request = read_request(&mut stream);
-                count.fetch_add(1, Ordering::SeqCst);
+                let offset = request.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+                let payload: serde_json::Value =
+                    serde_json::from_slice(&request[offset + 4..]).unwrap();
+                captured.lock().unwrap().push(payload.clone());
+                let attempt = count.fetch_add(1, Ordering::SeqCst);
+                if attempt == 0 && pause.load(Ordering::SeqCst) {
+                    std::thread::sleep(Duration::from_secs(18));
+                }
+                if streaming.load(Ordering::SeqCst) {
+                    assert!(String::from_utf8_lossy(&request).contains("\"stream\":true"));
+                    stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\ndata: {\"choices\":[{\"delta\":{\"content\":\"drained-\",\"reasoning_content\":\"private\"}}]}\n\n").unwrap();
+                    stream.flush().unwrap();
+                    receive.recv_timeout(Duration::from_secs(10)).unwrap();
+                    stream
+                        .write_all(b"data: {\"choices\":[{\"delta\":{\"content\":\"res\"}}]}\n\n")
+                        .unwrap();
+                    stream.flush().unwrap();
+                    receive.recv_timeout(Duration::from_secs(10)).unwrap();
+                    stream.write_all(b"data: {\"choices\":[{\"delta\":{\"content\":\"ult\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n").unwrap();
+                    continue;
+                }
                 receive.recv_timeout(Duration::from_secs(5)).unwrap();
-                let body = if let Some(path) = target.lock().unwrap().as_ref() {
+                let proposal = terminal_action.lock().unwrap().take();
+                let body = if let Some(spec) = proposal {
+                    terminal::propose(&payload, spec)
+                } else if attempt == 0 && !reads.lock().unwrap().is_empty() {
+                    turn_actions::read_proposals(&payload, &reads.lock().unwrap())
+                } else if let Some(path) = target.lock().unwrap().as_ref() {
                     let offset = request.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
                     let request: serde_json::Value =
                         serde_json::from_slice(&request[offset + 4..]).unwrap();
@@ -145,10 +190,15 @@ impl Fixture {
         };
         Self {
             _lock: lock,
+            pause_first,
+            terminal,
+            requests,
+            read_paths,
             old_key,
             config,
             calls,
             write_target,
+            stream_text,
             release,
             stop,
             model: Some(model),
@@ -384,6 +434,8 @@ async fn cancelled_request_keeps_its_blocking_admission_until_the_operation_fini
         token: LocalBearerSecret::new(TOKEN.into()).unwrap(),
         origin: "http://127.0.0.1".into(),
         rate: Mutex::new(RateWindow::new()),
+        event_reads: Mutex::new(RateWindow::new()),
+        subscriptions: Arc::new(tokio::sync::Semaphore::new(16)),
         max_requests_per_minute: 100,
         max_body_bytes: 8192,
         admission: Arc::new(WorkAdmission::default()),

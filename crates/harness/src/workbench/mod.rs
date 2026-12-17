@@ -6,10 +6,12 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 mod correction;
 mod correction_receipts;
+mod excerpt;
 mod material;
 mod projections;
 mod projects;
 mod proposal;
+mod remote;
 mod review;
 
 impl ProductionRuntime {
@@ -54,6 +56,7 @@ impl ProductionRuntime {
         services.cognition.refresh_projection()?;
         let events = self.owner_brain_events_at(None)?;
         let mut items = projections::project(self, &events, query.section)?;
+        excerpt::attach_origins(&mut items, &events);
         if services.store.run_heads()? != heads {
             return Err(p::Error(
                 "workbench snapshot changed; restart pagination".into(),
@@ -87,6 +90,7 @@ fn item(event: &p::Event, id: String, kind: p::WorkbenchItemKind) -> p::Workbenc
         id,
         kind,
         run: event.run_id.clone(),
+        origin_run: None,
         event: event.event_id.clone(),
         stream_seq: event.stream_seq,
         at: event.ts_unix_ms,

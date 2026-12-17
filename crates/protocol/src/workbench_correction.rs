@@ -2,6 +2,84 @@
 use crate::*;
 use serde::{Deserialize, Serialize};
 
+/// Identifies a prior attempt only. No dispatch parameters or assertions of success.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkbenchRemoteCheck {
+    pub schema_version: SchemaVersion,
+    pub command: IdempotencyKey,
+    pub run: RunId,
+    pub session: SessionId,
+    pub workspace: WorkspaceRef,
+    pub intent: ActionId,
+    pub lease: RemoteExecutionLeaseRef,
+}
+
+impl WorkbenchRemoteCheck {
+    pub fn validate(&self) -> Result<()> {
+        if self.schema_version != SchemaVersion(1)
+            || [
+                &self.command.0,
+                &self.run.0,
+                &self.session.0,
+                &self.workspace.0,
+                &self.intent.0,
+                &self.lease.0,
+            ]
+            .iter()
+            .any(|value| !valid_id(value))
+        {
+            return Err(Error("invalid remote check".into()));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkbenchRemoteObservation {
+    pub schema_version: SchemaVersion,
+    pub check: WorkbenchRemoteCheck,
+    pub last_stream_seq: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkbenchExcerptCommand {
+    pub schema_version: SchemaVersion,
+    pub command: IdempotencyKey,
+    pub run: RunId,
+    pub session: SessionId,
+    pub workspace: WorkspaceRef,
+    pub answer_digest: SchemaDigest,
+    pub excerpt: String,
+}
+
+impl WorkbenchExcerptCommand {
+    pub fn validate(&self) -> Result<()> {
+        if self.schema_version != SchemaVersion(1)
+            || [
+                &self.command.0,
+                &self.run.0,
+                &self.session.0,
+                &self.workspace.0,
+            ]
+            .iter()
+            .any(|value| !valid_id(value))
+            || self.excerpt.trim().is_empty()
+            || self.excerpt.len() > 1200
+            || self
+                .excerpt
+                .chars()
+                .any(|c| c.is_control() && !matches!(c, '\r' | '\n' | '\t'))
+        {
+            return Err(Error("invalid report excerpt".into()));
+        }
+        sha256_digest_bytes(&self.answer_digest)?;
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum WorkbenchCorrectionKind {
     Candidate,

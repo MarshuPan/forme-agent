@@ -20,6 +20,162 @@ fn query() -> p::WorkbenchQuery {
         snapshot: None,
     }
 }
+
+#[test]
+fn report_excerpt_is_bound_to_output_survives_restart_and_requires_separate_review() {
+    use forme_harness::AgentHarness;
+    let f = Fixture::new();
+    let runtime = f.build();
+    let answer = "审稿要点\n核实来源 | 100% 确认\n交接";
+    *f.answer.lock().unwrap() = answer.into();
+    let session = format!("session:bot-v1:{}:{}", "a".repeat(64), "b".repeat(64));
+    let run = runtime
+        .harness()
+        .submit_run(p::RunRequest {
+            schema_version: p::SchemaVersion(1),
+            source: p::Source::UserTurn,
+            session: p::SessionRef(session.clone()),
+            agent_profile: f.config.agent_profile.clone(),
+            input: p::RunInput("review".into()),
+            budget: None,
+            idempotency_key: Some(p::IdempotencyKey("report".into())),
+        })
+        .unwrap();
+    let cmd = p::WorkbenchExcerptCommand {
+        schema_version: p::SchemaVersion(1),
+        command: p::IdempotencyKey("quoted".into()),
+        run: run.clone(),
+        session: p::SessionId(session),
+        workspace: f.config.workspace.clone(),
+        answer_digest: p::sha256_content_digest(answer.as_bytes()),
+        excerpt: "核实来源 | 100% 确认".into(),
+    };
+    let before = events(&runtime);
+    for wrong in [
+        p::WorkbenchExcerptCommand {
+            session: p::SessionId("session:other".into()),
+            ..cmd.clone()
+        },
+        p::WorkbenchExcerptCommand {
+            workspace: p::WorkspaceRef("different".into()),
+            ..cmd.clone()
+        },
+        p::WorkbenchExcerptCommand {
+            answer_digest: p::sha256_content_digest(b"other"),
+            ..cmd.clone()
+        },
+        p::WorkbenchExcerptCommand {
+            excerpt: "核实来源交接".into(),
+            ..cmd.clone()
+        },
+    ] {
+        assert!(runtime.submit_workbench_excerpt(&f.owner(), wrong).is_err());
+    }
+    assert_eq!(before, events(&runtime));
+    let receipt = runtime
+        .submit_workbench_excerpt(&f.owner(), cmd.clone())
+        .unwrap();
+    assert!(runtime
+        .submit_workbench_excerpt(
+            &f.owner(),
+            p::WorkbenchExcerptCommand {
+                excerpt: "交接".into(),
+                ..cmd.clone()
+            }
+        )
+        .is_err());
+    let after = events(&runtime);
+    assert_eq!(
+        before
+            .iter()
+            .filter(|e| e.run_id == run)
+            .collect::<Vec<_>>(),
+        after.iter().filter(|e| e.run_id == run).collect::<Vec<_>>()
+    );
+    drop(runtime);
+    let runtime = f.build();
+    assert_eq!(
+        receipt,
+        runtime
+            .submit_workbench_excerpt(&f.owner(), cmd.clone())
+            .unwrap()
+    );
+    assert_eq!(after, events(&runtime));
+    let row = || {
+        runtime
+            .workbench_snapshot(&f.owner(), query())
+            .unwrap()
+            .items
+            .into_iter()
+            .find(|v| v.id == receipt.candidate.0)
+            .unwrap()
+    };
+    assert_eq!(row().origin_run, Some(run.clone()));
+    assert_eq!(row().summary, cmd.excerpt);
+    assert_eq!(row().state, "Candidate");
+    let memory = runtime
+        .workbench_snapshot(
+            &f.owner(),
+            p::WorkbenchQuery {
+                section: p::WorkbenchSection::Memory,
+                ..query()
+            },
+        )
+        .unwrap();
+    let material = memory
+        .items
+        .iter()
+        .find(|v| v.id.starts_with("report-memory:"))
+        .unwrap();
+    assert_eq!(material.origin_run, Some(run));
+    assert_eq!(
+        runtime
+            .workbench_material(
+                &f.owner(),
+                p::WorkbenchMaterialQuery {
+                    schema_version: p::SchemaVersion(1),
+                    node: p::NodeId(material.id.clone()),
+                    run: material.run.clone(),
+                    event: material.event.clone(),
+                    scope: None,
+                    snapshot: memory.digest
+                }
+            )
+            .unwrap()
+            .text,
+        Some(cmd.excerpt)
+    );
+    // A quote identifies its source, not independent corroboration.
+    for (decision, expected, status) in [
+        (
+            p::CandidateReviewDecision::Promote,
+            "Candidate",
+            p::WorkbenchCommandStatus::Rejected,
+        ),
+        (
+            p::CandidateReviewDecision::Downgrade,
+            "Downgraded",
+            p::WorkbenchCommandStatus::Confirmed,
+        ),
+    ] {
+        let result = runtime
+            .review_workbench_candidate(
+                &f.owner(),
+                p::WorkbenchReviewCommand {
+                    schema_version: p::SchemaVersion(1),
+                    command: p::IdempotencyKey(expected.into()),
+                    run: row().run,
+                    candidate: receipt.candidate.clone(),
+                    expected_state: p::CandidateReviewState::Candidate,
+                    decision,
+                },
+            )
+            .unwrap();
+        assert_eq!(result.status, status);
+        assert_eq!(row().state, expected);
+    }
+    assert_eq!(f.calls.load(Ordering::SeqCst), 1);
+}
 fn provenance() -> p::Provenance {
     p::Provenance {
         source: p::Source::OwnerControl,

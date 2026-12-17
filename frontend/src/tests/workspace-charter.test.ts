@@ -2,6 +2,21 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ApiError, WorkbenchClient } from '../api/client.ts';
 import { charterRulesError } from '../workspace-charter.ts';
+import { priorityGroups, queueRecord, queueSettings, queueState } from '../project-queue.ts';
+import { newGoal } from '../goal-workspaces.ts';
+
+test('batch priority lists shared projects once and excludes unrelated scopes and unresolved references',()=>{
+  const goal = {...newGoal('w'),projects:['p','q','missing']};
+  const other = {...newGoal('w'),projects:['q']};
+  const [first,second,...rest] = priorityGroups('w',[goal,other,newGoal('w'),{...newGoal('else'),projects:['p']}],
+    ['p','q'],new Map([['q',5]]));
+  assert.equal(first.missing,1);
+  assert.deepEqual(first.refs,['p','q']);
+  assert.deepEqual(first.shared,['q']);
+  assert.equal(first.value,0);
+  assert.equal(second.value,5);
+  assert.deepEqual(rest,[]);
+});
 import type { WorkspaceCharterRecord, ProjectCommand, WorkspaceProject } from '../types.ts';
 
 const record: WorkspaceCharterRecord = {
@@ -11,6 +26,22 @@ const record: WorkspaceCharterRecord = {
 };
 const prepared = () => ({ charter: { ...structuredClone(record), version: 4, digest: `sha256:${'b'.repeat(64)}` },
   expected_version: 3, committed_version: 4 });
+
+test('queue settings preserve the complete policy and project IDs containing separators', () => {
+  const base = { ...record, constraints:['require-review','queue:2:16','priority:4:project:weekly'],
+    prohibitions:['deny-capability:publish'] };
+  const values = queueSettings(base);
+  assert.equal(values.levels.get('project:weekly'),4);
+  assert.deepEqual(queueRecord(base,values),base);
+  values.levels.set('project:weekly',3);
+  values.enabled = false;
+  assert.deepEqual(queueRecord(base,values),{ ...base,constraints:['require-review'] });
+  for (const bad of ['queue:17:1','queue:1:0','queue:1:01','priority:6:p','priority:1:','priority:1:project:weekly']) {
+    assert.throws(()=>queueSettings({ ...base, constraints:[...base.constraints,bad] }));
+  }
+  assert.match(charterRulesError('workspace:demo',[],['queue:1:1']),/规则/);
+  assert.equal(queueState({ reasons:['queue-scope'],review:'Due' } as Parameters<typeof queueState>[0]),'范围冲突');
+});
 
 test('a real-shaped nested charter response is committed with the original command and read back', async () => {
   const calls: { method: string; body: unknown; key: string | null }[] = [];

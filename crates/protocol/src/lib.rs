@@ -16,6 +16,8 @@ pub use brain_relevance::*;
 mod content_digest;
 mod content_protection;
 mod control;
+mod turn_adjustment;
+pub use turn_adjustment::*;
 mod control_resolution;
 mod data_workbench;
 mod event;

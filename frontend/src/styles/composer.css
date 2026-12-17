@@ -1,0 +1,66 @@
+.sidebar .sidebar-footer.owner-footer {
+  position: sticky; bottom: -1rem; display: flex; align-items: center; gap: .25rem;
+  margin-top: auto; padding: .68rem 0 .28rem; background: inherit; z-index: 2;
+}
+.compose-control, .compose-popover button {
+  display: inline-flex; align-items: center; gap: .35rem; min-height: 32px;
+  background: transparent; border: none; border-radius: 6px; color: #4a4a4a;
+  font: inherit; font-size: .8rem; padding: .35rem .45rem; cursor: pointer;
+  text-align: left; line-height: 1.4; letter-spacing: 0;
+}
+.compose-control:hover:not(:disabled), .compose-control[aria-expanded=true], .owner-settings[aria-current],
+.compose-popover button:hover, .compose-popover button:focus-visible { background: #efefed; color: #171717; }
+.compose-control:focus-visible, .attachment-button:focus-within { outline: 2px solid #555; outline-offset: 1px; }
+.compose-control:disabled { cursor: default; opacity: .5; }
+.compose-control svg, .compose-popover svg { flex-shrink: 0; stroke-width: 1.7; }
+.compose-control span, .owner-menu strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.owner-footer .owner-menu { flex: 1; min-width: 0; gap: .6rem; padding: .3rem .4rem; }
+.owner-avatar { display: grid; place-items: center; width: 32px; height: 32px; flex: none; background: #222; color: white; border-radius: 50%; font-weight: 600; }
+.owner-menu strong { margin-right: auto; color: #262626; font-size: .88rem; font-weight: 550; }
+.owner-menu svg { color: #777; }
+.owner-settings { justify-content: center; width: 34px; flex: none; }
+.compose-popover {
+  position: fixed; z-index: 1000; box-sizing: border-box; width: min(272px,calc(100vw - 16px));
+  padding: 5px; background: #fff; color: #242424; border: 1px solid #e2e2e0; border-radius: 8px;
+  box-shadow: 0 6px 30px #0001, 0 2px 5px #0000000a; overflow-y: auto; overscroll-behavior: contain;
+  font-size: .84rem; overflow-wrap: anywhere; outline: none;
+}
+.compose-popover .compose-heading { color: #707070; padding: .46rem .6rem; font-size: .77rem; }
+.compose-popover button { width: 100%; padding: .5rem .6rem; gap: .55rem; color: #222; font-size: .84rem; }
+.compose-popover button span { flex: 1; min-width: 0; }
+.compose-popover button[aria-pressed=true] { background: #f6f6f5; font-weight: 550; }
+.compose-popover button small { font-weight: 400; display: block; color: #757575; margin-top: .2rem; font-size: .73rem; }
+.compose-popover svg { width: 16px; height: 16px; }
+.compose-popover p { margin: .2rem .6rem .65rem; line-height: 1.5; }
+.compose-popover progress { display: block; accent-color: #333; height: 6px; width: calc(100% - 1.2rem); margin: .6rem; }
+.access-confirm { display: flex; align-items: center; gap: .25rem; }
+.access-confirm button { justify-content: center; }
+.access-confirm .confirm-access { background: #222; color: #fff; }
+.access-confirm .confirm-access:hover { background: #454545; color: #fff; }
+.conversation-main form.composer { container-type: inline-size; box-shadow: 0 2px 8px #00000008; }
+.composer .composer-footer.compose-row { flex-wrap: nowrap; min-width: 0; gap: .2rem; align-items: center; }
+.composer .compose-row .attachment-button { display: grid; place-items: center; flex: none; width: 32px; height: 32px; color: #222; }
+.composer .composer-footer.compose-row .round-send { margin-left: .25rem; flex: none; display: grid; place-items: center; }
+.compose-row .compose-control { flex-shrink: 0; }
+.compose-row .model-control { margin-left: auto; max-width: 32%; flex-shrink: 1; min-width: 0; color: #222; font-weight: 500; }
+.compose-row .permission-control.full { color: #a04518; }
+.compose-row .fast-control[aria-pressed=true] { background: #222; color: #fff; }
+.compose-row .usage-control { font-variant-numeric: tabular-nums; font-size: .73rem; gap: .22rem; }
+.composer .compose-note { color: #686868; font-size: .73rem; margin-left: .28rem; }
+.composer .turn-input-actions { justify-content: flex-end; }
+@container (max-width: 600px) {
+  .compose-row .compose-control { padding-inline: .3rem; gap: .2rem; font-size: .77rem; }
+  .compose-row .usage-control span, .compose-row .fast-control span, .compose-row .effort-control svg:first-child { display: none; }
+}
+@container (max-width: 422px) {
+  .compose-row .permission-control span, .compose-row .permission-control svg:last-child { display: none; }
+  .compose-row .compose-control { justify-content: center; padding-inline: .26rem; min-width: 26px; }
+  .compose-row .model-control { min-width: 0; max-width: 36%; }
+  .composer .composer-footer.compose-row { gap: .08rem; }
+  .composer .composer-footer.compose-row .round-send { margin-left: .15rem; }
+}
+@container (max-width: 300px) {
+  .compose-row .effort-control span, .compose-row .effort-control svg:last-child { display: none; }
+  .compose-row .effort-control svg:first-child { display: block; }
+  .compose-row .compose-control { padding-inline: 3px; }
+}

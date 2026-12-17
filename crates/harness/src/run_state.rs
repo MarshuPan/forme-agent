@@ -21,6 +21,7 @@ pub(super) struct EvolutionSimulationContext {
 }
 
 pub(super) struct RunRecord {
+    pub(super) composer: Option<p::ComposerOptions>,
     pub(super) request: p::RunRequest,
     pub(super) workspace: p::WorkspaceRef,
     pub(super) loop_ctx: forme_loop::RunCtx,
@@ -51,6 +52,8 @@ pub(super) struct RunRecord {
 }
 
 pub(super) struct RunHandle {
+    pub(super) adjustments: Mutex<crate::turn_adjustment::Inbox>,
+    pub(super) preview: forme_models::LiveText,
     pub(super) record: Mutex<RunRecord>,
     pub(super) changed: Condvar,
     pub(super) cancelled: AtomicBool,
@@ -67,8 +70,15 @@ pub(super) enum PreparedSubmission {
 }
 
 impl RunHandle {
+    pub(super) fn notify_change(&self) {
+        self.changed.notify_all();
+        self.preview.notify(true);
+    }
+
     pub(super) fn new(record: RunRecord) -> Self {
         Self {
+            preview: forme_models::LiveText::default(),
+            adjustments: Mutex::default(),
             record: Mutex::new(record),
             changed: Condvar::new(),
             cancelled: AtomicBool::new(false),

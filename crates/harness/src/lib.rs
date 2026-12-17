@@ -33,7 +33,7 @@ use forme_loop::{
 };
 use forme_models::{
     Cost, ModelCapability, ModelProfile, ModelProvider, ModelRegistry, ModelSelection,
-    ModelSelectionRequest, ModelSelector, ModelStrength, RateLimit, ScriptedModelProvider, Url,
+    ModelSelectionRequest, ModelStrength, RateLimit, ScriptedModelProvider, Url,
 };
 use forme_policy::{
     ActionMatcher, ArgMatcher, DefaultPolicyEngine, DelegationGrant, DelegationSubject,
@@ -46,10 +46,12 @@ use forme_store::{
 };
 
 mod action_admission;
+mod action_dispatch;
 mod action_flow;
 mod action_policy;
 mod approval_flow;
 mod owner_discovery;
+mod turn_adjustment;
 use approval_flow::{approval_request, pending_approval};
 mod brain_charter;
 mod brain_evolution;
@@ -646,6 +648,7 @@ struct SchedulerRuntime {
 }
 
 pub struct ReactiveHarness {
+    read_batch_governance: Option<GovernanceConfig>,
     store: SqliteEventStore,
     authority_guard: Option<forme_store::AuthorityLeaseGuard>,
     configured_owner: Option<p::VerifiedPrincipal>,
@@ -1403,6 +1406,7 @@ impl ReactiveHarness {
         config.workspace = self.workspace_for_scope(&claim.command.envelope.scope)?;
         let context = (self.context_factory)(request, run, &config)?;
         let mut record = RunRecord {
+            composer: None,
             request: request.clone(),
             workspace: config.workspace,
             loop_ctx: forme_loop::RunCtx::new_with_input_provenance(
@@ -2769,16 +2773,24 @@ impl ReactiveHarness {
             }
             self.compact_context_if_needed(run, &mut record)?;
             let provider = self.model_for_record(run, &mut record)?;
-            let state = match self
-                .loop_engine
-                .with_provider(provider)
-                .drive(run.clone(), &mut record.loop_ctx)
+            let public = record.prepare_public_turn(self.read_batch_governance.is_some());
+            let engine = self.loop_engine.with_provider(provider);
+            let window = turn_adjustment::Window::open(handle, public)?;
+            let state = match handle
+                .preview
+                .during(public, || engine.drive(run.clone(), &mut record.loop_ctx))
             {
                 Ok(state) => state,
                 Err(error) => {
                     // Persist the failed attempt before deciding whether a
                     // bounded, pre-effect provider fallback is allowed.
                     self.persist_loop_events(run, &mut record)?;
+                    if handle.cancelled.load(Ordering::SeqCst) {
+                        record
+                            .loop_ctx
+                            .terminate(p::RunStatus::Aborted, StopReason::UserCancel);
+                        return self.finish_terminal(run, handle, &mut record);
+                    }
                     if record.loop_ctx.provider_attempt_failed()
                         && is_retryable_model_error(&error)
                         && self.advance_model_fallback(run, &mut record)?
@@ -2789,6 +2801,7 @@ impl ReactiveHarness {
                             p::FailureClass::ExecutionFailure,
                             &error.to_string(),
                         )?;
+                        window.apply(self, &mut record)?;
                         continue;
                     }
                     record
@@ -2805,6 +2818,9 @@ impl ReactiveHarness {
                 }
             };
             self.persist_loop_events(run, &mut record)?;
+            if window.apply(self, &mut record)? {
+                continue;
+            }
             if state.is_terminal() {
                 self.finish_terminal(run, handle, &mut record)?;
                 return Ok(());
@@ -2822,9 +2838,21 @@ impl ReactiveHarness {
                     self.finish_terminal(run, handle, &mut record)?;
                     return Ok(());
                 }
+                LoopEffect::ReadBatch(calls) => {
+                    let action_window = turn_adjustment::Window::open(handle, public)?;
+                    self.run_reads(run, handle, &mut record, calls)?;
+                    action_window.apply(self, &mut record)?;
+                    if record.loop_ctx.state.is_terminal() || record.loop_ctx.state.is_suspended() {
+                        return Ok(());
+                    }
+                }
                 LoopEffect::Tool(tool) => {
+                    let action_window = turn_adjustment::Window::open(handle, public)?;
                     match self.handle_tool(run, handle, &mut record, *tool)? {
-                        Flow::Continue => continue,
+                        Flow::Continue => {
+                            action_window.apply(self, &mut record)?;
+                            continue;
+                        }
                         Flow::Suspended | Flow::Terminal => return Ok(()),
                     }
                 }
@@ -2848,7 +2876,7 @@ impl ReactiveHarness {
                         pending,
                         snapshot_ref: waiting,
                     });
-                    handle.changed.notify_all();
+                    handle.notify_change();
                     return Ok(());
                 }
                 LoopEffect::None => {
@@ -2875,118 +2903,6 @@ impl ReactiveHarness {
             return Ok(());
         };
         self.execute_prepared_action(run, handle, record, intent, plan, approval)
-    }
-
-    fn execute_prepared_action(
-        &self,
-        run: &p::RunId,
-        handle: &Arc<RunHandle>,
-        record: &mut RunRecord,
-        intent: p::ActionIntent,
-        plan: ExecutionPlan,
-        approval: Option<forme_approval::ApprovalGrant>,
-    ) -> p::Result<()> {
-        let turn = Some(current_turn(run, record.loop_ctx.turn_index));
-        let provenance = internal_provenance(record.request.source);
-        if let Some(grant) = approval.as_ref() {
-            self.claim_approval_consumption(grant, &intent, &plan)?;
-        }
-        if let Some(remaining) = &mut record.remaining_action_budget {
-            *remaining = remaining.saturating_sub(1);
-        }
-        record.loop_ctx.mark_action_planned();
-        self.append(
-            run.clone(),
-            turn.clone(),
-            provenance.clone(),
-            p::EventPayload::ActionPlanned(p::ActionPlannedPayload {
-                intent_id: intent.intent_id.clone(),
-                plan_digest: plan.digest.clone(),
-                backend: plan.backend,
-                expected_effect: intent.expected_effect,
-                source: intent.source,
-                scope: intent.scope.clone(),
-                approval_ref: plan.approval_ref.clone(),
-                remote_placement: None,
-            }),
-        )?;
-        record.loop_ctx.mark_action_running();
-        let store = self.store.clone();
-        let event_sequence = self.event_sequence.clone();
-        let event_run = run.clone();
-        let event_turn = turn.clone();
-        let event_provenance = provenance.clone();
-        let external_action = is_external_action(&intent);
-        let sink = EventSink::with_observer(move |payload| {
-            let payload = if external_action {
-                stamp_external_payload(payload.clone())
-            } else {
-                payload.clone()
-            };
-            let provenance = if external_action && is_external_observation(&payload) {
-                untrusted_action_provenance()
-            } else {
-                event_provenance.clone()
-            };
-            append_event(
-                &store,
-                &event_sequence,
-                event_run.clone(),
-                event_turn.clone(),
-                provenance,
-                payload,
-            )
-            .map(|_| ())
-        });
-        let execution = self
-            .backends
-            .execute(plan, &sink, handle.cancel_token.clone());
-        match execution {
-            Ok(result) => self.after_action_result(
-                run,
-                handle,
-                record,
-                result,
-                external_action,
-                &intent.capability_ref,
-            ),
-            Err(error) => {
-                // EventSink records only events accepted by the store observer.
-                // A persisted Unknown takes precedence over errors and cancel:
-                // neither permits another model turn or retries the real effect.
-                if sink.events().iter().any(|event| {
-                    matches!(event,
-                        p::EventPayload::ActionOutcomeUnknown(p) if p.intent_id == intent.intent_id
-                    )
-                }) {
-                    return self.suspend_unknown_action(run, handle, record, intent.intent_id);
-                }
-                self.append_failure(
-                    run,
-                    record,
-                    p::FailureClass::ExecutionFailure,
-                    &error.to_string(),
-                )?;
-                if handle.cancelled.load(Ordering::SeqCst) {
-                    record
-                        .loop_ctx
-                        .terminate(p::RunStatus::Aborted, StopReason::UserCancel);
-                    self.finish_terminal(run, handle, record)
-                } else {
-                    record.loop_ctx.continue_after_tool_with_provenance(
-                        ResolvedOutcome::Failed(
-                            p::FailureEvidenceRef(format!(
-                                "execution-failure:{}",
-                                intent.intent_id.0
-                            )),
-                            error.to_string(),
-                        ),
-                        action_observation_provenance(external_action),
-                    )?;
-                    self.persist_loop_events(run, record)
-                }
-            }
-        }
     }
 
     fn after_action_result(
@@ -3462,7 +3378,7 @@ impl ReactiveHarness {
                 .collect::<p::Result<Vec<_>>>()?;
             services.temporal_models.observe_terminal_run(&events)?;
         }
-        handle.changed.notify_all();
+        handle.notify_change();
         Ok(())
     }
 }

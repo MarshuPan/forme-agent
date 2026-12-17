@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { acceptedUserInput, mergeObservedRun } from '../conversation-view.ts';
+import { acceptedUserInput, mergeObservedRun, orderedWorkspaceOptions } from '../conversation-view.ts';
 import { emptyEvents, reduceEvents } from '../events.ts';
 import type { BrainEvent, RunSummary } from '../types.ts';
 
@@ -36,4 +36,17 @@ test('polling completion updates shared lists and late responses cannot regress 
   assert.equal(mergeObservedRun(completed, summary(5, 'Running')), completed);
   assert.equal(mergeObservedRun(completed, summary(19, 'Complete')), completed);
   assert.deepEqual(mergeObservedRun([], summary(3, 'Waiting')), [summary(3, 'Waiting')]);
+});
+
+test('workspace options include charter-only spaces while keeping the default first', () => {
+  assert.deepEqual(orderedWorkspaceOptions('workspace:default', [
+    'workspace:project',
+    'workspace:charter-only',
+    'workspace:default',
+    'workspace:project',
+  ]), [
+    'workspace:default',
+    'workspace:charter-only',
+    'workspace:project',
+  ]);
 });

@@ -62,6 +62,8 @@ pub struct WorkbenchItem {
     pub id: String,
     pub kind: WorkbenchItemKind,
     pub run: RunId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin_run: Option<RunId>,
     pub event: EventId,
     pub stream_seq: u64,
     pub at: Timestamp,

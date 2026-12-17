@@ -260,6 +260,7 @@ fn router(state: Arc<HttpState>, config: &GatewayServerConfig) -> Router {
         .route("/v1/runs/{run}/answer", get(run_answer))
         .route("/v1/sessions/{session}/approvals", get(approvals))
         .route("/v1/runs/{run}/control", post(control_run))
+        .route("/v1/runs/{run}/adjust", post(adjust_run))
         .route("/v1/runs/{run}/trace", get(trace_view))
         .route("/v1/jobs", get(list_jobs).post(schedule_job))
         .route("/v1/jobs/{intention}/cancel", post(cancel_job))
@@ -310,6 +311,8 @@ struct HttpState {
     token: LocalBearerSecret,
     origin: String,
     rate: Mutex<RateWindow>,
+    event_reads: Mutex<RateWindow>,
+    subscriptions: Arc<tokio::sync::Semaphore>,
     max_requests_per_minute: u32,
     max_body_bytes: usize,
     admission: Arc<WorkAdmission>,
@@ -347,8 +350,16 @@ impl RateWindow {
 
 impl HttpState {
     fn authorize(&self, headers: &HeaderMap, mutation: bool) -> Result<AuthContext, ApiError> {
-        if !self
-            .rate
+        self.authorize_bounded(headers, mutation, &self.rate)
+    }
+
+    fn authorize_bounded(
+        &self,
+        headers: &HeaderMap,
+        mutation: bool,
+        window: &Mutex<RateWindow>,
+    ) -> Result<AuthContext, ApiError> {
+        if !window
             .lock()
             .map_err(|_| ApiError::internal("gateway rate state is unavailable"))?
             .admit(self.max_requests_per_minute)

@@ -9,14 +9,18 @@ use forme_protocol as p;
 use serde_json::{json, Value};
 
 mod m3_b;
+mod read_batch;
 mod registry;
 mod transport;
+pub use read_batch::validate_read_batch;
 
 pub use m3_b::*;
 pub use registry::*;
 #[cfg(test)]
-pub(crate) use transport::{parse_chat_response, split_http_status};
-pub use transport::{ChatCompletionsProvider, ModelHttpProxy};
+pub(crate) use transport::parse_chat_response;
+mod vision;
+pub use transport::{ChatCompletionsProvider, LiveText, ModelHttpProxy};
+pub use vision::TurnImage;
 
 pub type SecretRef = p::CredentialRef;
 
@@ -365,6 +369,7 @@ impl ToolDefinition {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ModelRequest {
+    pub read_batch: bool,
     pub schema_version: p::SchemaVersion,
     pub messages: Vec<ModelMessage>,
     pub tools: Vec<ToolDefinition>,
@@ -385,6 +390,7 @@ impl ModelRequest {
                     caused_by: None,
                 },
             )],
+            read_batch: false,
             tools: Vec::new(),
             max_output_tokens: None,
         }
@@ -404,16 +410,22 @@ impl ModelRequest {
         }) {
             return Err(p::Error("model request has an invalid tool schema".into()));
         }
-        let mut pending = None;
+        let mut pending = std::collections::VecDeque::new();
+        let mut returning = false;
         for message in &self.messages {
             match &message.tool_exchange {
-                Some(ModelToolExchange::Call { call_id, .. }) if pending.is_none() => {
-                    pending = Some(call_id);
+                Some(ModelToolExchange::Call { call_id, .. })
+                    if !returning && pending.len() < 4 && !pending.contains(&call_id) =>
+                {
+                    pending.push_back(call_id)
                 }
-                Some(ModelToolExchange::Result { call_id, .. }) if pending == Some(call_id) => {
-                    pending = None;
+                Some(ModelToolExchange::Result { call_id, .. })
+                    if pending.front() == Some(&call_id) =>
+                {
+                    pending.pop_front();
+                    returning = !pending.is_empty();
                 }
-                None if pending.is_none() => {}
+                None if pending.is_empty() => {}
                 _ => {
                     return Err(p::Error(
                         "model tool conversation has an unmatched exchange".into(),
@@ -421,7 +433,7 @@ impl ModelRequest {
                 }
             }
         }
-        if pending.is_some() {
+        if !pending.is_empty() {
             return Err(p::Error(
                 "model tool conversation has an unfinished exchange".into(),
             ));
@@ -450,6 +462,7 @@ pub struct ModelHandoff {
 pub enum ModelOutput {
     Final(String),
     Tool(Box<ModelToolCall>),
+    ReadBatch(Vec<ModelToolCall>),
     Handoff(ModelHandoff),
 }
 
@@ -572,6 +585,7 @@ impl ToolCompatibility {
 
 #[cfg(test)]
 mod tests {
+    mod native;
     use super::*;
     use std::io::Write;
 
@@ -614,6 +628,55 @@ mod tests {
     }
 
     #[test]
+    fn public_chat_stream_delivers_before_completion_and_clears_on_return() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let mut model = profile(ModelStrength::Standard, false);
+        model.base_url = Url::parse(format!("http://{address}/v1")).unwrap();
+        let provider = ChatCompletionsProvider::new(
+            model,
+            SecretString::new("stream-test").unwrap(),
+            p::DurationMs(10000),
+        )
+        .unwrap();
+        let live = LiveText::default();
+        let observer = live.clone();
+        let server = std::thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            socket
+                .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+                .unwrap();
+            let mut raw = Vec::new();
+            let mut buf = [0; 4096];
+            while !String::from_utf8_lossy(&raw).contains("\"stream\":true") {
+                let n = socket.read(&mut buf).unwrap();
+                assert!(n > 0 && raw.len() < 64000);
+                raw.extend_from_slice(&buf[..n]);
+            }
+            socket.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n").unwrap();
+            socket.write_all("data: {\"choices\":[{\"delta\":{\"content\":\"first\",\"reasoning_content\":\"private\"}}]}\r\n\r\n".as_bytes()).unwrap();
+            socket.flush().unwrap();
+            for _ in 0..250 {
+                if observer.snapshot().is_some() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            assert_eq!(observer.snapshot().as_deref(), Some("first"));
+            socket.write_all(b"data: {\"choices\":[{\"delta\":{\"content\":\" response\"},\"finish_reason\":\"stop\"}]}\n\ndata: {\"choices\":[],\"usage\":{\"completion_tokens\":4,\"prompt_tokens\":3}}\n\ndata: [DONE]\n\n").unwrap();
+        });
+        let response = live
+            .during(true, || provider.call(ModelRequest::text("observe")))
+            .unwrap();
+        server.join().unwrap();
+        assert_eq!(live.snapshot(), None);
+        assert_eq!(response.output, ModelOutput::Final("first response".into()));
+        assert_eq!(response.usage.output_tokens, 4);
+    }
+
+    #[test]
     fn s42_untrusted_model_message_preserves_source_trust_and_data_treatment() {
         let provenance = p::Provenance {
             source: p::Source::Communication,
@@ -630,6 +693,7 @@ mod tests {
         let request = ModelRequest {
             schema_version: p::SchemaVersion(1),
             messages: vec![message.clone()],
+            read_batch: false,
             tools: Vec::new(),
             max_output_tokens: Some(32),
         };
@@ -652,6 +716,7 @@ mod tests {
         assert!(ModelRequest {
             schema_version: p::SchemaVersion(1),
             messages: vec![forged_instruction],
+            read_batch: false,
             tools: Vec::new(),
             max_output_tokens: None,
         }
@@ -794,36 +859,7 @@ mod tests {
             p::DurationMs(5_000),
         )
         .unwrap();
-        let config = provider.curl_config("{}").unwrap();
-        assert!(config.contains("do-not-log-this"));
-        assert_eq!(provider.executable, "curl");
-    }
-
-    #[test]
-    fn model_transport_binds_proxy_and_disables_environment_fallback() {
-        let credential = SecretString::new("transport-test-secret").unwrap();
-        let direct = ChatCompletionsProvider::new(
-            profile(ModelStrength::Standard, false),
-            credential.clone(),
-            p::DurationMs(5_000),
-        )
-        .unwrap();
-        let direct_config = direct.curl_config("{}").unwrap();
-        assert!(direct_config.contains("proxy = \"\""));
-        assert!(direct_config.contains("noproxy = \"*\""));
-
-        let proxy = ModelHttpProxy::parse("http://proxy.invalid:8080").unwrap();
-        let configured = ChatCompletionsProvider::new_with_proxy(
-            profile(ModelStrength::Standard, false),
-            credential,
-            p::DurationMs(5_000),
-            Some(proxy),
-        )
-        .unwrap();
-        let configured_text = configured.curl_config("{}").unwrap();
-        assert!(configured_text.contains("proxy = \"http://proxy.invalid:8080\""));
-        assert!(configured_text.contains("noproxy = \"\""));
-        assert!(!configured_text.contains("noproxy = \"*\""));
+        assert!(!format!("{provider:?}").contains("do-not-log-this"));
     }
 
     #[test]
@@ -984,9 +1020,5 @@ mod tests {
         }}))
         .unwrap_err();
         assert_eq!(error.0, "unknown: model endpoint rejected the request");
-        let (body, status) = split_http_status(b"{\"error\":{}}\nFORME_HTTP_STATUS:429");
-        assert_eq!(body, b"{\"error\":{}}");
-        assert_eq!(status, Some(429));
-        assert_eq!(split_http_status(b"{}"), (b"{}".as_slice(), None));
     }
 }

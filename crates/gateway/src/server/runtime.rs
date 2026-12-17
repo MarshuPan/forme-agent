@@ -214,6 +214,34 @@ where
     .await
 }
 
+#[cfg(test)]
+pub(super) async fn serve_browser_fixture<F, S>(
+    config: GatewayServerConfig,
+    runtime: Arc<ProductionRuntime>,
+    lifecycle: GatewayLifecycleConfig,
+    on_bound: F,
+    shutdown: S,
+) -> p::Result<()>
+where
+    F: FnOnce(SocketAddr) -> p::Result<()>,
+    S: Future<Output = p::Result<()>>,
+{
+    // Explicit test configuration for the temporary standalone browser harness.
+    serve_with_admission_until(
+        config,
+        runtime,
+        lifecycle,
+        on_bound,
+        shutdown,
+        ServingState {
+            admission: Arc::new(WorkAdmission::default()),
+            release_health: None,
+            configuration_revision: Some(1),
+        },
+    )
+    .await
+}
+
 async fn serve_with_admission_until<F, S>(
     config: GatewayServerConfig,
     runtime: Arc<ProductionRuntime>,
@@ -270,6 +298,8 @@ where
         token: config.token.clone(),
         origin: format!("http://{address}"),
         rate: Mutex::new(RateWindow::new()),
+        event_reads: Mutex::new(RateWindow::new()),
+        subscriptions: Arc::new(tokio::sync::Semaphore::new(16)),
         max_requests_per_minute: config.max_requests_per_minute,
         max_body_bytes: config.max_body_bytes,
         admission: admission.clone(),

@@ -32,6 +32,7 @@ export interface ControlProfile {
   gateway: { schema_version: 1; surface: string; policy: string; model: string; toolset: string; workspace: string };
 }
 export interface RuntimeView {
+  composer_models?: import('./composer.ts').ComposerModel[];
   schema_version: 1; agent_profile: string; workspace: string; model_profiles: string[];
   service_states: { schema_version: 1; name: string; status: string; reason: string | null }[];
   digest: string;
@@ -166,8 +167,9 @@ export interface PendingApproval {
   expires_at: number; choices: string[]; plan_digest: string; policy_version: number; tool_schema_version: number;
 }
 export interface RunCommand {
+  composer?: import('./composer.ts').ComposerOptions | import('./vision.ts').ImageOptions;
   schema_version: 1; source: 'UserTurn'; session: string; agent_profile: string;
-  input: string; budget: null; idempotency_key: string;
+  input: string; budget: string | null; idempotency_key: string;
 }
 export interface DataCandidate {
   schema_version: 1; candidate_ref: string; available: boolean; selected: boolean;

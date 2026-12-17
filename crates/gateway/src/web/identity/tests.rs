@@ -4,10 +4,16 @@ use ed25519_dalek::{Signer, SigningKey};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicU64;
 
+#[path = "tests/assignments.rs"]
+mod assignments;
 #[path = "tests/legacy_activation.rs"]
 mod legacy_activation;
+#[path = "tests/preferences.rs"]
+mod preference_cases;
 #[path = "tests/proposals.rs"]
 mod proposal_cases;
+#[path = "tests/schema_upgrade.rs"]
+mod schema_upgrade;
 
 const PASSWORD: &str = "fixture owner password 92";
 const NOW: i64 = 1_000_000;
@@ -1003,68 +1009,6 @@ fn identity_login_challenge_is_csrf_bound_expiring_and_consumed_once_across_rest
         .query_row("SELECT count(*) FROM sessions", [], |row| row.get(0))
         .unwrap();
     assert_eq!(count, 1);
-}
-
-#[test]
-fn identity_known_schema_upgrade_preserves_existing_account_and_session() {
-    let directory = Directory::new();
-    let store = claimed(&directory);
-    let session = login(&store, NOW);
-    store
-        .database()
-        .unwrap()
-        .connection
-        .execute_batch(
-            "DROP TABLE login_challenges; DROP TABLE setup_sessions; PRAGMA user_version=1;",
-        )
-        .unwrap();
-    drop(store);
-    let store = open(&directory);
-    assert_eq!(
-        owner(&store, &session, NOW + 1).view().owner.0,
-        "owner:fixture"
-    );
-    let version: i64 = store
-        .database()
-        .unwrap()
-        .connection
-        .pragma_query_value(None, "user_version", |row| row.get(0))
-        .unwrap();
-    assert_eq!(version, 10);
-    let workbench_commands: i64 = store
-        .database()
-        .unwrap()
-        .connection
-        .query_row(
-            "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='workbench_run_commands'",
-            [],
-            |row| row.get(0),
-        )
-        .unwrap();
-    assert_eq!(workbench_commands, 1);
-    let password_commands: i64 = store
-        .database()
-        .unwrap()
-        .connection
-        .query_row(
-            "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='password_change_commands'",
-            [],
-            |row| row.get(0),
-        )
-        .unwrap();
-    assert_eq!(password_commands, 1);
-    let proposal_commands: i64 = store
-        .database()
-        .unwrap()
-        .connection
-        .query_row(
-            "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='workbench_proposal_commands'",
-            [],
-            |row| row.get(0),
-        )
-        .unwrap();
-    assert_eq!(proposal_commands, 1);
-    store.login_challenge_at(NOW + 2).unwrap();
 }
 
 #[test]

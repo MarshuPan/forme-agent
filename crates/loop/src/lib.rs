@@ -8,6 +8,7 @@ use forme_models::{MessageRole, ModelMessage, ModelOutput, ModelProvider, ModelR
 use forme_protocol as p;
 
 mod m3_b;
+mod turn_inputs;
 
 pub use m3_b::*;
 
@@ -148,10 +149,12 @@ pub enum LoopEffect {
     None,
     Final(String),
     Tool(Box<forme_models::ModelToolCall>),
+    ReadBatch(Vec<forme_models::ModelToolCall>),
     Handoff(forme_models::ModelHandoff),
 }
 
 pub struct RunCtx {
+    pub read_batch: bool,
     pub schema_version: p::SchemaVersion,
     pub session: p::SessionId,
     pub context: forme_context::RunCtx,
@@ -168,7 +171,7 @@ pub struct RunCtx {
     bound_strategy: Option<p::LoopStrategySpec>,
     model_scaffold: Option<p::ModelScaffoldProfile>,
     messages: Vec<ModelMessage>,
-    pending_model_tool_call: Option<p::ToolCallId>,
+    pending_model_tool_call: std::collections::VecDeque<p::ToolCallId>,
     final_output: Option<String>,
     events: Vec<p::EventPayload>,
 }
@@ -228,7 +231,8 @@ impl RunCtx {
             bound_strategy: None,
             model_scaffold: None,
             messages: vec![ModelMessage::input(input.0, input_provenance)],
-            pending_model_tool_call: None,
+            read_batch: false,
+            pending_model_tool_call: Default::default(),
             final_output: None,
             events: Vec::new(),
         })
@@ -314,65 +318,6 @@ impl RunCtx {
         self.final_output = Some(output.clone());
         self.stop_reason = Some(StopReason::FinalOutput);
         self.state = LoopState::Terminal(p::RunStatus::Complete);
-        Ok(())
-    }
-
-    pub fn continue_after_tool(&mut self, outcome: ResolvedOutcome) -> p::Result<()> {
-        self.continue_after_tool_with_provenance(
-            outcome,
-            p::Provenance {
-                source: p::Source::Internal,
-                actor: p::Actor::System,
-                trust_tier: p::TrustTier::VerifiedProcess,
-                caused_by: None,
-            },
-        )
-    }
-
-    /// Records the native model proposal, also used to rehydrate a persisted
-    /// approval wait. This appends no execution facts and grants no authority.
-    pub fn record_model_tool_call(&mut self, call: &forme_models::ModelToolCall) -> p::Result<()> {
-        if self.pending_model_tool_call.is_some() || call.call_id.0.trim().is_empty() {
-            return Err(p::Error(
-                "model tool exchange is already pending or incomplete".into(),
-            ));
-        }
-        self.messages.push(ModelMessage::tool_call(
-            call,
-            p::Provenance {
-                source: p::Source::Internal,
-                actor: p::Actor::Agent,
-                trust_tier: p::TrustTier::Untrusted,
-                caused_by: None,
-            },
-        ));
-        self.pending_model_tool_call = Some(call.call_id.clone());
-        Ok(())
-    }
-
-    pub fn continue_after_tool_with_provenance(
-        &mut self,
-        outcome: ResolvedOutcome,
-        provenance: p::Provenance,
-    ) -> p::Result<()> {
-        let call_id = self
-            .pending_model_tool_call
-            .take()
-            .ok_or_else(|| p::Error("tool observation has no pending model call".into()))?;
-        let content = match outcome {
-            ResolvedOutcome::Completed(_, output) => output,
-            ResolvedOutcome::Failed(_, detail) => format!("tool failure: {detail}"),
-            ResolvedOutcome::Cancelled(reason) => format!("tool cancelled: {}", reason.0),
-        };
-        self.events
-            .push(p::EventPayload::TurnComplete(p::TurnCompletePayload {
-                turn_index: self.turn_index,
-            }));
-        self.messages
-            .push(ModelMessage::tool_result(call_id, content, provenance));
-        self.turn_index = self.turn_index.saturating_add(1);
-        self.effect = LoopEffect::None;
-        self.state = LoopState::TurnComplete;
         Ok(())
     }
 
@@ -567,6 +512,7 @@ impl LoopEngine for ReactiveLoopEngine {
             },
         ));
         let response = match self.model.call(ModelRequest {
+            read_batch: ctx.read_batch,
             schema_version: p::SchemaVersion(1),
             messages,
             tools,
@@ -640,6 +586,35 @@ impl LoopEngine for ReactiveLoopEngine {
                 (
                     p::OutputKind::Tool,
                     LoopEffect::Tool(tool),
+                    LoopState::ToolProposed,
+                )
+            }
+            ModelOutput::ReadBatch(mut calls) => {
+                forme_models::validate_read_batch(&calls)?;
+                let total = ctx.tool_calls.saturating_add(calls.len() as u32);
+                if ctx.budget.tool_calls.is_some_and(|limit| total > limit) {
+                    ctx.terminate(
+                        p::RunStatus::Limited,
+                        StopReason::BudgetExhausted(BudgetKind::ToolCalls),
+                    );
+                    return Ok(ctx.state.clone());
+                }
+                if !ctx.read_batch
+                    || !ctx.pending_model_tool_call.is_empty()
+                    || calls
+                        .iter()
+                        .any(|call| !tool_aliases.contains_key(&call.tool.0))
+                {
+                    return Err(p::Error("file batch requires registered tools".into()));
+                }
+                for call in &mut calls {
+                    ctx.push_tool(call);
+                    call.tool = tool_aliases[&call.tool.0].clone();
+                }
+                ctx.tool_calls = total;
+                (
+                    p::OutputKind::Tool,
+                    LoopEffect::ReadBatch(calls),
                     LoopState::ToolProposed,
                 )
             }

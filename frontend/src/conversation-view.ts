@@ -25,3 +25,10 @@ export function mergeObservedRun(runs: RunSummary[], observed: RunSummary): RunS
   if (runs[index].last_stream_seq >= observed.last_stream_seq) return runs;
   return runs.map((run, position) => position === index ? observed : run);
 }
+
+/** The default workspace leads, followed by every unique available workspace. */
+export function orderedWorkspaceOptions(defaultWorkspace: string, workspaces: string[]): string[] {
+  const others = new Set(workspaces);
+  others.delete(defaultWorkspace);
+  return [defaultWorkspace, ...[...others].sort((left, right) => left.localeCompare(right))];
+}

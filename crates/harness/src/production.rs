@@ -1225,6 +1225,8 @@ fn add_builtin_capability(
                         "operation":{"type":"string","enum":["Read","Write","Delete"]},
                         "path":{"type":"string","description":"Path within the granted working directory"},
                         "content":{"type":["array","null"],"items":{"type":"integer","minimum":0,"maximum":255}}}}}})
+        } else if matches!(backend, p::BackendKind::Pty | p::BackendKind::Shell) {
+            catalog::command_parameters(backend)
         } else {
             serde_json::json!({"type":"object"})
         };
@@ -1290,6 +1292,7 @@ fn production_rules() -> Vec<Rule> {
 fn production_governance(
     workspace: &p::WorkspaceRef,
     assembly: &CapabilityAssembly,
+    read_batch: bool,
 ) -> GovernanceConfig {
     let mut visible_capabilities = assembly.bindings.keys().cloned().collect::<Vec<_>>();
     let mut granted_permissions = assembly
@@ -1320,13 +1323,13 @@ fn production_governance(
             matcher: ActionMatcher {
                 backend: Some(binding.backend),
                 capability: Some(binding.id.clone()),
-                action_type: None,
+                action_type: (read_batch && binding.backend == p::BackendKind::File)
+                    .then_some(p::ActionType::Observe),
                 parameters: ArgMatcher::Any,
             },
-            // Enabling a backend makes it available; it does not grant
-            // autonomous execution. The one narrow exception is the
-            // owner-local notification path frozen by canonical section 24.
-            effect: if binding.backend == p::BackendKind::Notification {
+            effect: if binding.backend == p::BackendKind::Notification
+                || (read_batch && binding.backend == p::BackendKind::File)
+            {
                 p::PolicyDecision::Allow
             } else {
                 p::PolicyDecision::Ask

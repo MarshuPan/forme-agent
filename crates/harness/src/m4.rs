@@ -1,5 +1,6 @@
 //! M4 single-authority federation orchestration.
 #![forbid(unsafe_code)]
+mod role_guard;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
@@ -166,6 +167,7 @@ pub struct RemoteRecoveryResult {
 pub type RetentionState = p::FederatedRetentionState;
 
 struct PendingRemoteAction {
+    workspace: p::WorkspaceRef,
     request: p::RunRequest,
     intent: p::ActionIntent,
     governance: GovernanceConfig,
@@ -538,6 +540,8 @@ impl FederatedHarnessRuntime {
         };
         spec.validate()?;
         let placement = spec.placement.clone();
+        let workspace = self.remote_workspace(&config.workspace, &request, &intent)?;
+        self.check_remote_boundary(&workspace, &request, &intent, &placement.executor)?;
         if placement.operation.capability != intent.capability_ref
             || placement.operation.scope != intent.scope
             || placement.operation.action_type != intent.action_type
@@ -603,7 +607,7 @@ impl FederatedHarnessRuntime {
                 policy_profile: config.policy_profile.clone(),
                 model_profile: config.model_profile.clone(),
                 toolset_ref: config.toolset_ref.clone(),
-                workspace: config.workspace.clone(),
+                workspace: workspace.clone(),
                 effect_mode: None,
                 evolution_snapshot: evolution_snapshot.clone(),
                 federation_snapshot: Some(snapshot_ref.clone()),
@@ -626,12 +630,7 @@ impl FederatedHarnessRuntime {
         failures.sort();
         failures.dedup();
         let workspace_snapshot = p::AgentWorkspaceSnapshotRef(
-            p::canonical_digest(&(
-                run.clone(),
-                config.workspace.clone(),
-                decision.digest.clone(),
-            ))?
-            .0,
+            p::canonical_digest(&(run.clone(), workspace.clone(), decision.digest.clone()))?.0,
         );
         self.append(
             run.clone(),
@@ -758,6 +757,7 @@ impl FederatedHarnessRuntime {
         pending.insert(
             run.clone(),
             PendingRemoteAction {
+                workspace,
                 request,
                 intent,
                 governance: governance.clone(),
@@ -1371,44 +1371,7 @@ impl FederatedHarnessRuntime {
             .control_lock
             .lock()
             .map_err(|_| p::Error("federation owner control is unavailable".into()))?;
-        let (preflight_intent, preflight_placement, preflight_snapshot) = {
-            let pending = self
-                .pending
-                .lock()
-                .map_err(|_| p::Error("remote action state is unavailable".into()))?;
-            let action = pending
-                .values()
-                .find(|action| action.ticket.0 == approval_id)
-                .ok_or_else(|| p::Error("remote approval is not pending".into()))?;
-            if action.terminal || action.plan.digest != plan_digest || action.lease.is_some() {
-                return Err(p::Error(
-                    "remote approval no longer matches its plan".into(),
-                ));
-            }
-            (
-                action.intent.clone(),
-                action.placement.clone(),
-                action.snapshot.clone(),
-            )
-        };
-        let preflight_peer = self
-            .peer(&preflight_placement.executor)?
-            .ok_or_else(|| p::Error("remote executor disappeared before approval".into()))?;
-        validate_remote_peer(
-            &preflight_peer,
-            &preflight_snapshot,
-            &preflight_placement,
-            &preflight_intent,
-            now,
-        )?;
-        let live_snapshot = self.snapshot(preflight_intent.scope.clone())?;
-        if live_snapshot.digest != preflight_snapshot.digest
-            || live_snapshot.authority_epoch != preflight_placement.authority_epoch
-        {
-            return Err(p::Error(
-                "federation snapshot changed before approval consumption".into(),
-            ));
-        }
+        self.preflight_remote(&approval_id, &plan_digest, outcome, now)?;
         let (run, request_source, intent, plan, placement, snapshot) = {
             let mut pending = self
                 .pending
@@ -1559,6 +1522,7 @@ impl FederatedHarnessRuntime {
         {
             guard.recheck(&run, &placement, now)?;
         }
+        self.recheck_before_lease(&run)?;
         let lease = self.acquire_for_run(
             &run,
             p::RemoteLeaseRequest {

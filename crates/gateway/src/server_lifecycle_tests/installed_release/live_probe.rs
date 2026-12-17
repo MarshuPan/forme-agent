@@ -85,6 +85,8 @@ async fn listener(
         token: LocalBearerSecret::new(CREDENTIAL.into()).unwrap(),
         origin: format!("http://{address}"),
         // Normal work traffic is deliberately already exhausted.
+        event_reads: Mutex::new(RateWindow::new()),
+        subscriptions: Arc::new(tokio::sync::Semaphore::new(16)),
         rate: Mutex::new(RateWindow {
             started: Instant::now(),
             count: 1,

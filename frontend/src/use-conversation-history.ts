@@ -4,6 +4,7 @@ import { ApiError } from './api/client.ts';
 import { chronologicalTurns, readConversationTurn } from './conversation-history.ts';
 import type { ConversationTurn } from './conversation-history.ts';
 import { readDelay } from './events.ts';
+import { followTurn } from './live-turn.ts';
 import { isFinished } from './types.ts';
 import type { RunSummary } from './types.ts';
 
@@ -51,7 +52,34 @@ export function useConversationHistory(api: WorkbenchClient, session: string | n
       publish(false, failure ? failure instanceof Error ? failure.message : '部分对话记录暂不可读。' : '');
       if (failure instanceof ApiError && failure.status === 401) return;
       if (failure || runIds.some((id) => !stored.has(id) || !isFinished(stored.get(id)!.summary.status))) {
-        const delay = failure ? readDelay(failure, attempt++) : 2500;
+        const generating = runIds.filter(id=>['Running','Accepted'].includes(stored.get(id)?.summary.status ?? '')).length;
+        let followed = false;
+        if (generating && !failure) {
+          const id = pending.find(id => ['Running','Accepted'].includes(stored.get(id)?.summary.status ?? ''));
+          const turn = id && stored.get(id);
+          if (turn) {
+            try {
+              followed = await followTurn(api, turn, controller.signal, update => {
+                if (controller.signal.aborted) return;
+                stored.set(update.summary.run, update);
+                publish(false);
+              });
+            } catch (problem) {
+              if (controller.signal.aborted) return;
+              if (problem instanceof ApiError && problem.status === 401) {
+                publish(false, problem.message);
+                return;
+              }
+              // A legacy bridge may reject the optional follow parameter.
+              if (!(problem instanceof ApiError && problem.status === 400)) {
+                failure = problem;
+                publish(false, '实时连接中断，正在从已确认的位置恢复。');
+              }
+            }
+          }
+        }
+        if (controller.signal.aborted) return;
+        const delay = failure ? readDelay(failure, attempt++) : followed ? 0 : generating ? 600 * pending.length : 2500;
         if (!failure) attempt = 0;
         timer = setTimeout(() => void poll(), delay);
       }

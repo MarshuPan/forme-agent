@@ -44,7 +44,7 @@ function Evidence({ item, open }: { item: WorkbenchItem; open: (run: string) => 
   </details>;
 }
 
-function CandidateControl({ api, item, changed }: { api: WorkbenchClient; item: WorkbenchItem; changed: () => void }) {
+export function CandidateControl({ api, item, changed }: { api: WorkbenchClient; item: WorkbenchItem; changed: () => void }) {
   const [decision, setDecision] = useState<ReviewDecision>(item.reviews[0] ?? 'Reject');
   const [busy, setBusy] = useState(false), [message, setMessage] = useState('');
   const pending = useRef<WorkbenchReview | null>(null);
@@ -54,8 +54,11 @@ function CandidateControl({ api, item, changed }: { api: WorkbenchClient; item: 
     pending.current ??= { schema_version: 1, command: newKey('review'), run: item.run, candidate: item.id, expected_state: item.state as ReviewState, decision };
     try {
       const receipt = await api.reviewWorkbench(pending.current);
+      if (receipt.schema_version !== 1 || receipt.command !== pending.current.command ||
+          !['Confirmed','Rejected','Unknown'].includes(receipt.status)) throw new Error('回执与原处置不一致，请核实。');
       setMessage(receipt.status === 'Confirmed' ? '主脑已记录处置。' : receipt.status === 'Rejected' ? '主脑拒绝了本次处置；请检查证据、状态和提升规则。' : '原处置未确认，未重复执行。请刷新对象状态并核实原回执。');
-      if (receipt.status !== 'Unknown') { pending.current = null; changed(); }
+      if (receipt.status !== 'Unknown') pending.current = null;
+      if (receipt.status === 'Confirmed') changed();
     } catch (problem) {
       setMessage(problem instanceof Error ? problem.message : '处置尚未确认。');
       if (problem instanceof ApiError && problem.status === 409) { pending.current = null; changed(); }

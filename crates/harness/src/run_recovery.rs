@@ -372,13 +372,15 @@ impl ReactiveHarness {
                 _ => None,
             })
             .ok_or_else(|| p::Error("recoverable run has no acceptance".into()))?;
+        let (budget, remaining_action_budget) =
+            run_ingress::recover_budget(run, accepted.source, events)?;
         let request = p::RunRequest {
             schema_version: p::SchemaVersion(1),
             source: accepted.source,
             session: p::SessionRef(accepted.session_ref.0.clone()),
             agent_profile: p::AgentProfileRef("agent:recovered".into()),
             input: p::RunInput(accepted.input_ref.0.clone()),
-            budget: None,
+            budget,
             idempotency_key: accepted.idempotency_key.clone(),
         };
         let bound = events.iter().find_map(|e| match &e.payload {
@@ -428,6 +430,7 @@ impl ReactiveHarness {
             .fold(0u64, u64::saturating_add);
         loop_ctx.suspend(pending.clone());
         Ok(RunRecord {
+            composer: run_preparation::recover_options(events)?,
             request,
             workspace,
             loop_ctx,
@@ -457,7 +460,7 @@ impl ReactiveHarness {
             evolution_snapshot_full: None,
             federation_snapshot: bound.and_then(|b| b.federation_snapshot.clone()),
             m3_binding: None,
-            remaining_action_budget: None,
+            remaining_action_budget,
             competence_inputs: self.competence_snapshot.clone(),
             skills_prepared: false,
             evolution_simulation: None,

@@ -10,6 +10,8 @@ pub(super) fn routes() -> Router<Arc<HttpState>> {
             post(material_lifecycle),
         )
         .route("/v1/brain/workbench/review", post(review_workbench))
+        .route("/v1/brain/workbench/excerpt", post(submit_excerpt))
+        .route("/v1/brain/workbench/remote-check", post(check_remote))
         .route("/v1/brain/workbench/correction", post(correct_cognition))
         .route(
             "/v1/brain/workbench/corrections/query",
@@ -19,6 +21,36 @@ pub(super) fn routes() -> Router<Arc<HttpState>> {
             "/v1/brain/workbench/proposal",
             post(resolve_workbench_proposal),
         )
+}
+
+async fn check_remote(
+    State(state): State<Arc<HttpState>>,
+    headers: HeaderMap,
+    Json(check): Json<p::WorkbenchRemoteCheck>,
+) -> Result<Json<p::WorkbenchRemoteObservation>, ApiError> {
+    state.authorize(&headers, true)?;
+    let runtime = state.runtime.clone();
+    let owner = state.owner.clone();
+    state
+        .blocking(move || runtime.check_workbench_remote(&owner, check))
+        .await
+        .map(Json)
+        .map_err(classify)
+}
+
+async fn submit_excerpt(
+    State(state): State<Arc<HttpState>>,
+    headers: HeaderMap,
+    Json(command): Json<p::WorkbenchExcerptCommand>,
+) -> Result<Json<p::WorkbenchCorrectionReceipt>, ApiError> {
+    state.authorize(&headers, true)?;
+    let runtime = state.runtime.clone();
+    let owner = state.owner.clone();
+    state
+        .blocking(move || runtime.submit_workbench_excerpt(&owner, command))
+        .await
+        .map(Json)
+        .map_err(classify)
 }
 
 async fn correct_cognition(
@@ -130,6 +162,8 @@ fn classify(mut error: ApiError) -> ApiError {
     if matches!(
         error.message.as_str(),
         "workbench snapshot changed; restart pagination"
+            | "remote check does not match an attempted operation"
+            | "remote receipt remains unverified"
             | "candidate review expected state is stale"
             | "candidate has an unresolved review; inspect the original receipt"
             | "proposal control has an unresolved receipt; inspect the original operation"

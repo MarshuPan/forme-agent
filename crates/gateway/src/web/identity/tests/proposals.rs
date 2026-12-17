@@ -115,7 +115,10 @@ fn proposal_recovery_upgrades_v8_without_replacing_account_or_active_sessions() 
         .database()
         .unwrap()
         .connection
-        .execute_batch("DROP TABLE workbench_proposal_commands; PRAGMA user_version=8;")
+        .execute_batch(
+            "DROP TABLE conversation_preference_commands; DROP TABLE conversation_preferences; DROP TABLE workbench_assignments; DROP TABLE workbench_goal_commands; DROP TABLE workbench_goals;
+             DROP TABLE workbench_proposal_commands; PRAGMA user_version=8;",
+        )
         .unwrap();
     drop(store);
     let store = open(&directory);

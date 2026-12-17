@@ -1,0 +1,20 @@
+.draft-files li .file-preview { display:flex; min-width:0; flex:1; align-items:center; background:none; border:none; padding:0; gap:.42rem; font:inherit; color:#333; }
+.file-preview img { width:30px; height:30px; border-radius:4px; object-fit:cover; }
+.file-preview img,.file-preview svg,.file-preview small { flex:none; }
+.draft-files li:has(.file-preview:enabled:hover) { border-color:#aaa; background:#f8f8f8; }
+.attachment-dialog { width:min(640px,92vw); max-height:85dvh; border:1px solid #dedede; border-radius:12px; padding:1rem 1.2rem; color:#222; box-shadow:0 10px 60px #0001; }
+.attachment-dialog::backdrop { background:#16161638; }
+.attachment-dialog header,.attachment-dialog footer { display:flex; gap:.75rem; justify-content:space-between; align-items:center; font-size:.9rem; }
+.attachment-dialog header strong { overflow-wrap:anywhere; }
+.attachment-dialog header button { flex:none; }
+.attachment-dialog pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:50dvh; overflow:auto; padding:1rem; border-radius:6px; background:#f7f7f6; font:inherit; font-size:.88rem; line-height:1.75; }
+.attachment-dialog img { display:block; max-width:100%; max-height:54dvh; margin:1rem auto; object-fit:contain; }
+.attachment-dialog footer { font-size:.8rem; color:#666; line-height:1.6; }
+.attachment-dialog footer button { flex:none; width:auto; font-size:.84rem; }
+@media(max-width:520px) { .attachment-dialog footer { flex-wrap:wrap; } }
+
+.attachment-dialog .image-actions { display:flex; align-items:center; gap:.55rem; flex-wrap:wrap; margin:.8rem 0; }
+.attachment-dialog .image-actions button { font-size:.83rem; width:auto; }
+.attachment-dialog p { font-size:.86rem; line-height:1.6; }
+.attachment-dialog textarea { width:100%; min-height:clamp(120px,30dvh,320px); box-sizing:border-box; resize:vertical; line-height:1.7; font:inherit; font-size:.9rem; padding:.7rem; margin:.75rem auto; border-radius:8px; border:1px solid #ddd; }
+.draft-files b { flex:none; font-size:.7rem; background:#eee; padding:.16rem .25rem; border-radius:4px; }

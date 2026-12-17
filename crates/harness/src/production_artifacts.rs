@@ -148,14 +148,13 @@ impl ProductionRuntime {
         let _available = self.data_read_guard()?;
         self.require_brain_owner(owner)?;
         command.validate()?;
-        if command
-            .workspace
-            .as_ref()
-            .is_some_and(|w| *w != self.config().workspace)
-        {
-            return Err(p::Error(
-                "artifact workspace is outside the configured brain".into(),
-            ));
+        if let Some(workspace) = &command.workspace {
+            crate::brain_workspaces::check_workspace(
+                &self.services().store,
+                &self.config().workspace,
+                workspace,
+                &p::Scope(workspace.0.clone()),
+            )?;
         }
         let lock = self
             .harness()
@@ -393,6 +392,71 @@ fn decode_hex(value: &str) -> p::Result<Vec<u8>> {
             Ok(((high << 4) | low) as u8)
         })
         .collect()
+}
+
+/// Resolve only the signed image references. Never infer vision consent from the catalog.
+impl crate::ReactiveHarness {
+    pub(crate) fn turn_images(
+        &self,
+        options: &p::ComposerOptions,
+        session: &p::SessionRef,
+        workspace: &p::WorkspaceRef,
+    ) -> p::Result<Vec<forme_models::TurnImage>> {
+        if options.images.is_empty() {
+            return Ok(Vec::new());
+        }
+        options.validate(&self.composer_models())?;
+        let services = self
+            .brain_services
+            .as_ref()
+            .ok_or_else(|| p::Error("image service unavailable".into()))?;
+        let owner = p::VerifiedPrincipal(services.aggregates.owner.0.clone());
+        let store = services.store.as_ref();
+        let protection = store
+            .content_protection()?
+            .ok_or_else(|| p::Error("image protection unavailable".into()))?;
+        let lifecycle = protection.lifecycle_service(store.clone());
+        let session = p::SessionId(session.0.clone());
+        let mut left = MAX_ARTIFACT_BYTES;
+        let mut images = Vec::new();
+        for id in &options.images {
+            let missing = || p::Error("image is unavailable for this turn".into());
+            let metadata = companion(store, &protection, &owner, id)?.ok_or_else(missing)?;
+            if metadata.session != session
+                || metadata
+                    .workspace
+                    .as_ref()
+                    .unwrap_or(&self.config.workspace)
+                    != workspace
+                || metadata.receipt.scope != scope(&session)
+                || metadata.receipt.content_ref != *id
+                || metadata.receipt.bytes > left as u64
+            {
+                return Err(missing());
+            }
+            let record = lifecycle
+                .protected_content(&owner, id)?
+                .ok_or_else(missing)?;
+            if record.scope != metadata.receipt.scope
+                || record.subject_digest != subject(&metadata)?
+            {
+                return Err(missing());
+            }
+            let bytes = decrypt(&protection, &record)?;
+            if bytes.len() as u64 != metadata.receipt.bytes
+                || p::sha256_content_digest(&bytes) != metadata.receipt.content_digest
+            {
+                return Err(missing());
+            }
+            left -= bytes.len();
+            images.push(forme_models::TurnImage::verified(
+                id.clone(),
+                &metadata.receipt.media_type,
+                bytes,
+            )?);
+        }
+        Ok(images)
+    }
 }
 
 pub(crate) fn workbench_artifact_slices(

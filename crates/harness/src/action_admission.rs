@@ -173,7 +173,13 @@ impl ReactiveHarness {
                 .unwrap_or(&record.workspace),
         )? {
             let rules = p::CharterRules::parse(&charter)?;
-            if rules.check_action(&intent).is_err() || (rules.require_review && approval.is_none())
+            if rules.check_action(&intent).is_err()
+                || (rules.require_review && approval.is_none())
+                || !rules.permits_bot_action(
+                    &record.request.session.0,
+                    &intent.capability_ref,
+                    None,
+                )
             {
                 return self
                     .deny_action(

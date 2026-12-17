@@ -1,6 +1,111 @@
 //! Actual authenticated Web -> signed bridge -> production brain boundaries.
 use super::*;
 
+pub(super) async fn verify_live(
+    web_address: SocketAddr,
+    cookie: &str,
+    run: &p::RunId,
+    release: std::sync::mpsc::Sender<()>,
+) -> TcpStream {
+    let live_path = format!("/api/v1/brain/runs/{}/events?after=0&live=1", run.0);
+    tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            let page = request(
+                web_address,
+                "GET",
+                &live_path,
+                vec![("Cookie", cookie.to_owned())],
+                String::new(),
+            )
+            .await;
+            assert_eq!(page.status, 200, "{}", page.body);
+            assert!(page.body.contains("event: forme-preview"));
+            assert!(!page.body.contains("private"));
+            if page.body.contains("\"text\":\"drained-\"") {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .unwrap();
+    // The fixture still holds the model's final response. Verify the browser
+    // receives the preview through the signed bridge without waiting for EOF.
+    let cookie = cookie.to_owned();
+    tokio::task::spawn_blocking(move || {
+        let mut stream = TcpStream::connect(web_address).unwrap();
+        stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        write!(stream,"GET {live_path}&follow=1 HTTP/1.1\r\nHost: {web_address}\r\nCookie: {cookie}\r\nConnection: close\r\n\r\n").unwrap();
+        let mut wire = String::new();
+        let mut block = [0u8;4096];
+        while !wire.contains("\"text\":\"drained-\"") {
+            let n = stream.read(&mut block).unwrap();
+            assert!(n>0 && wire.len()<256*1024,"{wire}");
+            wire.push_str(&String::from_utf8_lossy(&block[..n]));
+        }
+        assert!(wire.to_ascii_lowercase().contains("x-forme-stream: 1"));
+        release.send(()).unwrap();
+        while !wire.contains("\"delta\":\"res\"") {
+            let n=stream.read(&mut block).unwrap();
+            assert!(n>0 && wire.len()<256*1024,"{wire}");
+            wire.push_str(&String::from_utf8_lossy(&block[..n]));
+        }
+        assert!(wire.contains("event: forme-text"));
+        assert!(!wire.contains("private"));
+        stream
+    }).await.unwrap()
+}
+
+pub(super) async fn verify_stream_closed(mut subscription: TcpStream) {
+    tokio::task::spawn_blocking(move || {
+        subscription
+            .set_read_timeout(Some(Duration::from_secs(4)))
+            .unwrap();
+        let mut remaining = Vec::new();
+        if let Err(error) = subscription.read_to_end(&mut remaining) {
+            assert!(!matches!(
+                error.kind(),
+                std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
+            ));
+        }
+        assert!(!String::from_utf8_lossy(&remaining).contains("event: forme-"));
+    })
+    .await
+    .unwrap();
+}
+
+pub(super) async fn verify_remote_check(address: SocketAddr, runtime: &ProductionRuntime) {
+    let (cookie, csrf) = login(address).await;
+    let csrf = csrf.as_str();
+    let cookie = cookie.as_str();
+    let run = runtime.services().aggregates.memory_cognition.clone();
+    let before = runtime.services().store.run_head(&run).unwrap();
+    let check = json!({"schema_version":1,"command":"check:original","run":run,
+        "workspace":runtime.config().workspace,"session":"session:none","intent":"intent:none","lease":"lease:none"});
+    let mut forged_check = check.clone();
+    forged_check["ground_truth"] = json!({"outcome":"Completed"});
+    for (token, key, body, status) in [
+        ("wrong-csrf", "check:original", &check, 403),
+        (csrf, "check:wrong", &check, 400),
+        (csrf, "check:original", &forged_check, 400),
+        (csrf, "check:original", &check, 409),
+    ] {
+        let response = request(
+            address,
+            "POST",
+            "/api/v1/brain/workbench/remote-check",
+            mutation_headers(address, cookie, token, key),
+            body.to_string(),
+        )
+        .await;
+        assert_eq!(response.status, status, "{}", response.body);
+    }
+    assert_eq!(runtime.services().store.run_head(&run).unwrap(), before);
+    assert!(GatewayControl::list_runs(runtime.harness().as_ref())
+        .unwrap()
+        .is_empty());
+}
+
 pub(super) async fn verify(
     address: SocketAddr,
     runtime: &ProductionRuntime,

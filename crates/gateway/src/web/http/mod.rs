@@ -18,6 +18,7 @@ mod maintenance;
 mod mcp_programs;
 mod mcp_settings;
 mod network;
+mod next_turn;
 mod plugin_settings;
 mod proposal_controls;
 mod release_recovery;
@@ -58,6 +59,8 @@ pub(super) struct WebState {
     listener_digest: p::SchemaDigest,
     rate: Mutex<security::RateWindow>,
     reads: Arc<Semaphore>,
+    stream_slots: Arc<core_routes::StreamSlots>,
+    next_turns: next_turn::NextTurns,
     passwords: Arc<Semaphore>,
     admission: Arc<WorkAdmission>,
     fence_gate: Arc<tokio::sync::Mutex<()>>,
@@ -220,15 +223,11 @@ fn router(state: Arc<WebState>) -> Router {
         .route("/api/v1/auth/reauth", post(auth::reauthenticate))
         .route("/api/v1/auth/sessions", delete(auth::revoke))
         .route("/api/v1/auth/password", put(auth::password))
-        .route(
-            "/api/v1/sessions",
-            get(sessions::list).post(sessions::create),
-        )
+        .merge(sessions::routes())
         .route(
             "/api/v1/workbench/proposals/pending",
             get(proposal_controls::pending),
         )
-        .route("/api/v1/sessions/{session}", put(sessions::update))
         .route("/api/v1/data/query", post(data::query))
         .route("/api/v1/data/command", post(data::command))
         .route(
@@ -520,6 +519,8 @@ where
         listener_digest,
         rate: Mutex::new(security::RateWindow::new()),
         reads: Arc::new(Semaphore::new(16)),
+        stream_slots: Default::default(),
+        next_turns: Default::default(),
         passwords: Arc::new(Semaphore::new(2)),
         admission: admission.clone(),
         fence_gate: Arc::new(tokio::sync::Mutex::new(())),

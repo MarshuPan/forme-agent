@@ -54,6 +54,17 @@ fn execute(
         .parent()
         .unwrap()
         .join(format!("{key}.txt"));
+    run_file(f, runtime, key, &path, operation, || {})
+}
+
+fn run_file(
+    f: &Fixture,
+    runtime: &ProductionRuntime,
+    key: &str,
+    path: &std::path::Path,
+    operation: p::FileOperation,
+    before_approval: impl FnOnce(),
+) -> p::RunId {
     f.responses
         .lock()
         .unwrap()
@@ -66,6 +77,7 @@ fn execute(
         .into_iter()
         .next()
     {
+        before_approval();
         h.resume(
             run.clone(),
             ResumeInput::Approval(forme_harness::ApprovalGrant {
@@ -87,6 +99,80 @@ fn execute(
     }
     h.wait(run.clone()).unwrap();
     run
+}
+
+#[test]
+fn bot_file_approval_rechecks_current_role_before_writing() {
+    for revoke in [false, true] {
+        let f = fixture();
+        let runtime = f.build();
+        let id = "a".repeat(64);
+        let session = format!("session:bot-v1:{id}:{}", "b".repeat(64));
+        let path = f.config.store_path.with_file_name("bot-delivery.txt");
+        let update = |expected, destination| {
+            let charter = p::WorkspaceCharterRecord {
+                schema_version: p::SchemaVersion(1),
+                workspace: f.config.workspace.clone(),
+                version: expected,
+                goals: vec![],
+                constraints: vec![
+                    p::Constraint("require-review".into()),
+                    p::Constraint(format!("bot-run:{id}:{destination}")),
+                    p::Constraint(format!("bot-allow:{id}:capability:file")),
+                ],
+                prohibitions: vec![],
+                done_contract: None,
+                review_cadence: None,
+                actor: p::Actor::Owner,
+                digest: p::SchemaDigest(String::new()),
+            };
+            let change = runtime
+                .prepare_workspace_charter(&f.owner(), charter, expected)
+                .unwrap();
+            runtime
+                .apply_workspace_charter(
+                    &f.owner(),
+                    p::IdempotencyKey(format!("bot:{expected}")),
+                    change,
+                )
+                .unwrap();
+        };
+        update(0, "local");
+        let run = run_file(
+            &f,
+            &runtime,
+            &session,
+            &path,
+            p::FileOperation::Write,
+            || {
+                assert!(!path.exists());
+                if revoke {
+                    update(1, "blocked");
+                }
+            },
+        );
+        let kinds: Vec<_> = events(&runtime)
+            .into_iter()
+            .filter(|e| e.run_id == run)
+            .map(|e| e.kind)
+            .collect();
+        assert!(kinds.contains(&p::EventKind::ApprovalResolved), "{kinds:?}");
+        assert_eq!(
+            kinds
+                .iter()
+                .filter(|k| **k == p::EventKind::ActionStarted)
+                .count(),
+            usize::from(!revoke),
+            "{kinds:?}"
+        );
+        if revoke {
+            assert!(kinds.contains(&p::EventKind::ActionDenied));
+            assert!(!path.exists());
+        } else {
+            assert!(kinds.contains(&p::EventKind::ActionCompleted));
+            assert_eq!(std::fs::read(&path).unwrap(), b"verified content");
+        }
+    }
 }
 fn owner_provenance() -> p::Provenance {
     p::Provenance {

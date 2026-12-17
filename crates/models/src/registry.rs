@@ -10,6 +10,7 @@ use crate::{
     ModelStrength, RateLimit, SecretString, ToolCompatibility, Url,
 };
 
+mod composer;
 mod credentials;
 mod routing;
 
@@ -22,6 +23,7 @@ pub struct RegisteredModel {
     reference: p::ModelProfileRef,
     profile: ModelProfile,
     provider: Arc<dyn ModelProvider>,
+    http: Option<Arc<ChatCompletionsProvider>>,
     fallback_group: Option<String>,
     tool_compatibility: Vec<ToolCompatibility>,
 }
@@ -70,6 +72,7 @@ impl RegisteredModel {
             reference,
             profile,
             provider,
+            http: None,
             fallback_group,
             tool_compatibility,
         })
@@ -478,13 +481,15 @@ impl ModelRuntimeConfig {
                 reason: None,
             })
             .collect();
-        RegisteredModel::new(
+        let mut entry = RegisteredModel::new(
             reference,
             profile,
-            provider,
+            provider.clone(),
             self.fallback_group,
             compatibility,
-        )
+        )?;
+        entry.http = Some(provider);
+        Ok(entry)
     }
 }
 

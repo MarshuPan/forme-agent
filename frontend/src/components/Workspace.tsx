@@ -32,7 +32,7 @@ const inputDigest = async (value: string) => {
 function useWorkspaceData(api: WorkbenchClient, workspace: string, revision: number) {
   const [ledger, setLedger] = useState<OrchestrationLedger | null>(null);
   const [status, setStatus] = useState<WorkspaceControlSnapshot | null>(null);
-  const [jobs, setJobs] = useState<ScheduledJob[]>([]);
+  const [jobs, setJobs] = useState<ScheduledJob[] | null>(null);
   const [charter, setCharter] = useState<WorkspaceCharterRecord | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -40,7 +40,7 @@ function useWorkspaceData(api: WorkbenchClient, workspace: string, revision: num
     let active = true;
     if (!workspace) { setLoading(false); return () => { active = false; }; }
     setLoading(true); setError('');
-    void Promise.all([api.projects(), api.projectStatus(), api.charter(workspace), api.jobs()]).then(([nextLedger, nextStatus, nextCharter, nextJobs]) => {
+    void Promise.all([api.projects(), api.projectStatus(), api.charter(workspace), api.jobs().catch(() => null)]).then(([nextLedger, nextStatus, nextCharter, nextJobs]) => {
       if (nextLedger.revision !== nextStatus.revision) throw new Error('项目状态在读取期间已变化，请刷新后再操作。');
       if (active) { setLedger(nextLedger); setStatus(nextStatus); setJobs(nextJobs); setCharter(nextCharter); setLoading(false); }
     }).catch((problem: unknown) => {
@@ -234,7 +234,8 @@ export function WorkspaceView({ api, runtime, open }: { api: WorkbenchClient; ru
       <fieldset className="workspace-body" disabled={loading || Boolean(error)}>
       <CharterEditor key={`charter:${workspace}`} api={api} runtime={{ ...runtime, workspace }} charter={charter?.workspace === workspace ? charter : null} onChanged={refresh} onPending={onPending} /><ProjectForm key={`register:${workspace}`} api={api} runtime={{ ...runtime, workspace }} onChanged={refresh} onPending={onPending} />
       {projects.length ? <div className="content-grid">{projects.map((project) => <ProjectCard key={project.reference} api={api} project={project} runtime={runtime} view={status?.projects.find((v) => v.project === project.reference)} routes={routes.filter(([, route]) => isRecord(route) && isRecord(route.declaration) && route.declaration.project === project.reference)} onChanged={refresh} onPending={onPending} />)}</div> : <div className="empty-state"><h2>还没有登记的长期项目</h2><p>登记项目后，主脑才会按工作空间约束持续监管。</p></div>}
-      <WorkspaceIntentions api={api} jobs={jobs} workspace={workspace} onChanged={refresh} onPending={onPending} open={open} />
+      {jobs ? <WorkspaceIntentions api={api} jobs={jobs} workspace={workspace} onChanged={refresh} onPending={onPending} open={open} /> :
+        !loading && <p role="status" className="muted small">计划任务暂不可用。</p>}
       </fieldset>
       {ledger && <details className="surface ledger-details"><summary>编排账本与版本</summary><p className="muted small">当前账本修订：{ledger.revision}。所有项目命令仍通过主脑事件写入和重放。</p><pre>{JSON.stringify(ledger, null, 2)}</pre></details>}
     </>}

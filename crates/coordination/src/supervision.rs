@@ -56,11 +56,14 @@ impl WorkspaceSupervisor {
         now: p::Timestamp,
     ) -> p::Result<Vec<WorkspaceReview>> {
         let mut reviews = Vec::new();
-        for project in state
+        let rules = p::CharterRules::parse(charter)?;
+        let mut projects = state
             .projects
             .values()
             .filter(|p| p.workspace == charter.workspace)
-        {
+            .collect::<Vec<_>>();
+        projects.sort_by(|a, b| rules.queue_order(a).cmp(&rules.queue_order(b)));
+        for project in projects {
             if !state.project_supervision(&project.reference).enabled {
                 continue;
             }

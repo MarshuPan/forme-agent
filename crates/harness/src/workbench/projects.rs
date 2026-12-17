@@ -73,6 +73,7 @@ impl ProductionRuntime {
         let mut projects = Vec::new();
         for workspace in &workspaces {
             let charter = store.workspace_charter(workspace)?;
+            let ordering = charter.as_ref().map(p::CharterRules::parse).transpose()?;
             let reviews = charter
                 .as_ref()
                 .map(|c| WorkspaceSupervisor::reviews(&state, c, &events, observed_at))
@@ -104,8 +105,12 @@ impl ProductionRuntime {
                     .and_then(|r| r.iter().find(|r| r.project == project.reference));
                 let unassessed = reviews.as_ref().is_some_and(|r| {
                     r.len() == 16
-                        && r.last()
-                            .is_some_and(|last| project.reference > last.project)
+                        && r.last().is_some_and(|last| {
+                            ordering.as_ref().is_some_and(|rules| {
+                                rules.queue_order(project)
+                                    > rules.queue_order(&state.projects[&last.project])
+                            })
+                        })
                 });
                 let restore_blocked = restoration.as_ref().is_some_and(|fence| {
                     !state.routes.values().any(|r| {
@@ -113,7 +118,7 @@ impl ProductionRuntime {
                             && !fence.contains(&r.declaration.parent)
                     })
                 });
-                let (status, reasons) = if !supervision.enabled {
+                let (status, mut reasons) = if !supervision.enabled {
                     (p::ProjectReviewStatus::Paused, vec!["owner-paused".into()])
                 } else if !active_routes.is_empty() {
                     (
@@ -143,6 +148,14 @@ impl ProductionRuntime {
                         vec!["no-new-review-trigger".into()],
                     )
                 };
+                if status == p::ProjectReviewStatus::Due {
+                    if let Some(reason) = ordering
+                        .as_ref()
+                        .and_then(|r| r.queue_hold(&state, project))
+                    {
+                        reasons.push(reason.into());
+                    }
+                }
                 let cadence = charter
                     .as_ref()
                     .and_then(|c| c.review_cadence)

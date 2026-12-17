@@ -5,7 +5,7 @@ export type ReviewState = 'Candidate' | 'Promoted' | 'Rejected' | 'Downgraded' |
 export type ReviewDecision = 'Promote' | 'Reject' | 'Downgrade' | 'Retract';
 export interface WorkbenchItem {
   schema_version: 1; id: string; kind: 'Memory' | 'Candidate' | 'Stable' | 'Reevaluation' | 'Suggestion' | 'AskToLearn' | 'Failure' | 'Waiting';
-  run: string; event: string; stream_seq: number; at: number; scope: string | null;
+  run: string; origin_run?: string; event: string; stream_seq: number; at: number; scope: string | null;
   state: string; summary: string; content: string | null; tier: string | null; confidence: number | null;
   evidence: string[]; evidence_count: number; derived: string[]; derived_count: number; reviews: ReviewDecision[];
   learning: { schema_version: 1; goal: string; scope: string; target: Json; reason: string; impact: string; origin: string } | null;

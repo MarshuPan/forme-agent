@@ -3,9 +3,11 @@ mod account;
 mod challenge;
 mod local_fence;
 pub(crate) use local_fence::fence_installed_sessions;
+pub(crate) mod bot_plans;
 mod legacy_account;
 mod maintenance;
 mod password;
+pub(crate) mod preferences;
 mod proposals;
 mod recovery;
 mod sessions;
@@ -14,6 +16,8 @@ mod setup_claim;
 mod setup_legacy;
 mod storage;
 mod workbench;
+mod workbench_assignments;
+mod workbench_goals;
 
 #[cfg(test)]
 mod tests;
@@ -40,6 +44,7 @@ pub enum AuthError {
     Unauthenticated,
     CsrfRejected,
     Conflict,
+    AssignmentRestricted,
     Expired,
     Busy,
     Unavailable,
@@ -53,6 +58,7 @@ impl fmt::Display for AuthError {
             Self::Unauthenticated => "authentication required or credentials invalid",
             Self::CsrfRejected => "request binding rejected",
             Self::Conflict => "authentication state changed; refresh before continuing",
+            Self::AssignmentRestricted => "assignment does not permit this new turn",
             Self::Expired => "authentication proof expired",
             Self::Busy => "authentication capacity temporarily unavailable",
             Self::Unavailable => "authentication storage or cryptography unavailable",

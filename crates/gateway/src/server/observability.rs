@@ -20,6 +20,7 @@ pub(super) struct RuntimeManifestView {
     policy_profile: p::PolicyProfileRef,
     toolset_ref: p::ToolsetRef,
     model_profiles: Vec<p::ModelProfileRef>,
+    composer_models: Vec<p::ComposerModel>,
     capability_snapshot: p::SchemaDigest,
     service_states: Vec<RuntimeServiceStateView>,
     digest: p::SchemaDigest,
@@ -133,6 +134,7 @@ pub(super) fn runtime_manifest_view(manifest: &CompositionManifest) -> RuntimeMa
         policy_profile: manifest.policy_profile.clone(),
         toolset_ref: manifest.toolset_ref.clone(),
         model_profiles: manifest.model_profiles.clone(),
+        composer_models: Vec::new(),
         capability_snapshot: manifest.capability_snapshot.clone(),
         service_states: manifest
             .service_states
@@ -256,7 +258,9 @@ pub(super) async fn runtime_manifest(
     headers: HeaderMap,
 ) -> Result<Json<RuntimeManifestView>, ApiError> {
     state.authorize(&headers, false)?;
-    Ok(Json(runtime_manifest_view(state.runtime.manifest())))
+    let mut view = runtime_manifest_view(state.runtime.manifest());
+    view.composer_models = state.runtime.harness().composer_models();
+    Ok(Json(view))
 }
 
 pub(super) async fn runtime_doctor(

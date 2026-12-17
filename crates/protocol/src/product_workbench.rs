@@ -1,6 +1,11 @@
 //! Product workbench records that are deliberately outside the brain event log.
 #![forbid(unsafe_code)]
 
+mod composer;
+pub use composer::*;
+mod goals;
+pub use goals::*;
+
 use crate::{
     ContentRef, IdempotencyKey, RunRequest, SchemaDigest, SchemaVersion, SessionId, Timestamp,
     WorkspaceRef,

@@ -51,6 +51,7 @@ impl ReactiveHarness {
         let harness = Self {
             store,
             authority_guard: None,
+            read_batch_governance: None,
             configured_owner: None,
             brain_services: None,
             composition_manifest: None,

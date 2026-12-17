@@ -98,6 +98,11 @@ pub(crate) fn validate(tx: &Transaction<'_>, event: &p::Event) -> p::Result<()> 
             }
         }
         p::OrchestrationOperation::RouteDeclared(route) => {
+            if let Some(project) = ledger.projects.get(&route.project) {
+                if rules.queue_hold(&ledger, project).is_some() {
+                    return Err(p::Error("project queue capacity changed".into()));
+                }
+            }
             if route.charter_digest != charter.digest
                 || rules.max_nodes.is_some_and(|n| route.nodes.len() > n)
                 || route

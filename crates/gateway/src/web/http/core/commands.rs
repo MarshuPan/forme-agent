@@ -119,6 +119,24 @@ pub(super) fn bind_body(
         }
         return serde_json::to_vec(&command).map_err(|_| WebError::invalid());
     }
+    if path == "workbench/remote-check" {
+        let check: p::WorkbenchRemoteCheck =
+            serde_json::from_slice(body).map_err(|_| WebError::invalid())?;
+        check.validate().map_err(|_| WebError::invalid())?;
+        if Some(check.command.0.as_str()) != key {
+            return Err(WebError::invalid());
+        }
+        return serde_json::to_vec(&check).map_err(|_| WebError::invalid());
+    }
+    if path == "workbench/excerpt" {
+        let command: p::WorkbenchExcerptCommand =
+            serde_json::from_slice(body).map_err(|_| WebError::invalid())?;
+        command.validate().map_err(|_| WebError::invalid())?;
+        if Some(command.command.0.as_str()) != key {
+            return Err(WebError::invalid());
+        }
+        return serde_json::to_vec(&command).map_err(|_| WebError::invalid());
+    }
     if path == "workbench/review" {
         let command: p::WorkbenchReviewCommand =
             serde_json::from_slice(body).map_err(|_| WebError::invalid())?;
@@ -151,6 +169,15 @@ pub(super) fn bind_body(
             return Err(WebError::invalid());
         }
         return serde_json::to_vec(&command).map_err(|_| WebError::invalid());
+    }
+    if let ["runs", run, "adjust"] = segments.as_slice() {
+        let change: p::TurnAdjustment =
+            serde_json::from_slice(body).map_err(|_| WebError::invalid())?;
+        change.validate().map_err(|_| WebError::invalid())?;
+        if method != "POST" || change.run.0 != *run || Some(change.command.as_str()) != key {
+            return Err(WebError::invalid());
+        }
+        return serde_json::to_vec(&change).map_err(|_| WebError::invalid());
     }
     if matches!(segments.as_slice(), ["runs", _, "control"]) {
         let control: WebRunControl =

@@ -62,6 +62,7 @@ impl AgentHarness for ReactiveHarness {
         }
         let handle = self.run_handle(&run)?;
         handle.cancelled.store(true, Ordering::SeqCst);
+        handle.preview.cancel();
         handle.cancel_token.cancel();
         self.cancel_child_runs(&run)?;
         if let Ok(mut record) = handle.record.try_lock() {

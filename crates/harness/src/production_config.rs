@@ -51,6 +51,7 @@ pub struct CapabilityRuntimeConfig {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileRuntimeConfig {
+    pub read_batch: bool,
     pub enabled: bool,
     pub roots: Vec<String>,
 }
@@ -180,6 +181,7 @@ impl Default for CapabilityRuntimeConfig {
             output_budget_bytes: 64 * 1024,
             timeout: p::DurationMs(120_000),
             file: FileRuntimeConfig {
+                read_batch: false,
                 enabled: false,
                 roots: Vec::new(),
             },
@@ -256,6 +258,7 @@ impl CapabilityRuntimeConfig {
 
         let file_roots = optional_list("FORME_FILE_ROOTS")?;
         config.file = FileRuntimeConfig {
+            read_batch: optional_bool("FORME_FILE_READ_BATCH", false)?,
             enabled: optional_bool("FORME_FILE_ENABLED", !file_roots.is_empty())?,
             roots: file_roots,
         };

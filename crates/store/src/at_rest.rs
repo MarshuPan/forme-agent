@@ -373,8 +373,9 @@ BEGIN
   SELECT json_extract(substr({column},{n}+1),'$.object'),json_extract(substr({column},{n}+1),'$.owner_digest'),json_extract(substr({column},{n}+1),'$.scope'),forme_digest({subject}),json_extract(substr({column},{n}+1),'$.key_digest'),'{table}',CAST(NEW.{key} AS TEXT) FROM {table} WHERE {key}=NEW.{key}
   ON CONFLICT(object_ref) DO UPDATE SET key_digest=excluded.key_digest;
   INSERT OR IGNORE INTO protected_key_history(object_ref,key_digest) SELECT object_ref,key_digest FROM protected_rows WHERE table_name='{table}' AND row_key=CAST(NEW.{key} AS TEXT);
-  INSERT OR IGNORE INTO protected_dependencies(object_ref,source_object)
-  SELECT target.object_ref,source.object_ref FROM protected_rows target,protected_rows source WHERE target.table_name='{table}' AND target.row_key=CAST(NEW.{key} AS TEXT) AND source.table_name='events' AND (source.subject_digest=forme_digest({subject}) OR source.row_key IN (SELECT value FROM json_each(forme_content_references(NEW.{column}))));
+  INSERT INTO protected_dependencies(object_ref,source_object)
+  SELECT target.object_ref,source.object_ref FROM protected_rows target,protected_rows source WHERE target.table_name='{table}' AND target.row_key=CAST(NEW.{key} AS TEXT) AND source.table_name='events' AND (source.subject_digest=forme_digest({subject}) OR source.row_key IN (SELECT value FROM json_each(forme_content_references(NEW.{column}))))
+  ON CONFLICT(object_ref,source_object) DO NOTHING;
 END;");
             c.execute_batch(&sql).map_err(|_| {
                 p::Error("auxiliary content protection could not be installed".into())

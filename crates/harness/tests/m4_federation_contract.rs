@@ -84,8 +84,10 @@ struct RuntimeFixture {
 }
 
 fn runtime_fixture() -> RuntimeFixture {
+    fixture_with_store(SqliteEventStore::open_in_memory(StoreOptions::default()).unwrap())
+}
+fn fixture_with_store(store: SqliteEventStore) -> RuntimeFixture {
     let now = now_ms();
-    let store = SqliteEventStore::open_in_memory(StoreOptions::default()).unwrap();
     let runtime = Arc::new(FederatedHarnessRuntime::new(store.clone()));
     let executor = grant(
         "peer:executor",
@@ -686,52 +688,9 @@ fn authority_events(store: &SqliteEventStore, runs: &[p::RunId]) -> Vec<p::Event
         .collect()
 }
 
-fn prepare(fixture: &RuntimeFixture, run: &str) -> forme_harness::RemoteActionSubmission {
-    let snapshot = fixture.runtime.snapshot(p::Scope(SCOPE.into())).unwrap();
-    let plan = placement(&fixture.executor, snapshot.authority_epoch);
-    fixture
-        .runtime
-        .configure_executor_candidate(
-            candidate(&fixture.executor, &plan, fixture.now),
-            plan.clone(),
-        )
-        .unwrap();
-    let action = intent(plan, fixture.now);
-    let mut run_request = request();
-    run_request.idempotency_key = Some(p::IdempotencyKey(format!("m4-remote-once:{run}")));
-    fixture
-        .runtime
-        .prepare_remote_action(
-            p::RunId(run.into()),
-            run_request,
-            action.clone(),
-            &governance(&action, fixture.now),
-            &harness_config(),
-            &FixedCompetenceGate::new(InterventionLevel::L5HighImpact),
-            &CompetenceInputs::default(),
-        )
-        .unwrap()
-}
-
-fn approve(
-    fixture: &RuntimeFixture,
-    submission: &forme_harness::RemoteActionSubmission,
-    nonce: &str,
-) -> forme_harness::FederationControlResult {
-    let command = p::FederatedOwnerCommand::ResolveApproval {
-        approval: submission.approval.clone(),
-        plan_digest: submission.plan_digest.clone(),
-        outcome: p::ApprovalOutcome::Granted,
-    };
-    fixture
-        .runtime
-        .apply_owner_command(
-            owner_command_envelope(&fixture.owner_client, &command, nonce, fixture.now),
-            command,
-            fixture.now,
-        )
-        .unwrap()
-}
+#[path = "support/remote_bot.rs"]
+mod remote_bot;
+use remote_bot::{approve, prepare};
 
 #[test]
 fn s70_enrollment_binds_real_snapshot_and_stale_cas_or_revoke_fails_closed() {

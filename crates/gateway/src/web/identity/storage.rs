@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use super::{account, storage_error, AuthError, AuthResult, PasswordRecord};
 use forme_protocol as p;
 
+pub(super) const CURRENT_VERSION: i64 = 13;
 const APPLICATION_ID: i64 = 0x46415531;
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -95,7 +96,7 @@ impl Database {
             let version: i64 = reader
                 .pragma_query_value(None, "user_version", |r| r.get(0))
                 .map_err(|_| AuthError::RecoveryRequired)?;
-            if application != APPLICATION_ID || !matches!(version, 1..=10) {
+            if application != APPLICATION_ID || !matches!(version, 1..=CURRENT_VERSION) {
                 return Err(AuthError::RecoveryRequired);
             }
         } else {
@@ -293,6 +294,50 @@ impl Database {
                  CREATE TABLE IF NOT EXISTS activated_claims_v2 (operation TEXT PRIMARY KEY, value TEXT NOT NULL);
                  PRAGMA user_version=10;",
             ).map_err(storage_error)?;
+            tx.commit().map_err(storage_error)?;
+        }
+        if version <= 10 {
+            let tx = connection.transaction().map_err(storage_error)?;
+            tx.execute_batch(
+                "CREATE TABLE workbench_goals (
+                    owner TEXT NOT NULL, id TEXT NOT NULL, revision INTEGER NOT NULL,
+                    value TEXT NOT NULL, PRIMARY KEY(owner, id)
+                 );
+                 CREATE TABLE workbench_goal_commands (
+                    command TEXT PRIMARY KEY, owner TEXT NOT NULL, binding TEXT NOT NULL,
+                    revision INTEGER NOT NULL
+                 );
+                 PRAGMA user_version=11;",
+            )
+            .map_err(storage_error)?;
+            tx.commit().map_err(storage_error)?;
+        }
+        if version <= 11 {
+            let tx = connection.transaction().map_err(storage_error)?;
+            tx.execute_batch(
+                "CREATE TABLE workbench_assignments (
+                    session TEXT PRIMARY KEY, owner TEXT NOT NULL,
+                    workspace TEXT NOT NULL, target TEXT NOT NULL
+                 );
+                 CREATE INDEX workbench_assignments_owner ON workbench_assignments(owner);
+                 PRAGMA user_version=12;",
+            )
+            .map_err(storage_error)?;
+            tx.commit().map_err(storage_error)?;
+        }
+        if version <= 12 {
+            let tx = connection.transaction().map_err(storage_error)?;
+            tx.execute_batch(
+                "CREATE TABLE conversation_preferences (
+                    account TEXT PRIMARY KEY, value TEXT NOT NULL
+                 );
+                 CREATE TABLE conversation_preference_commands (
+                    account TEXT NOT NULL, command TEXT NOT NULL, digest TEXT NOT NULL,
+                    PRIMARY KEY(account,command)
+                 );
+                 PRAGMA user_version=13;",
+            )
+            .map_err(storage_error)?;
             tx.commit().map_err(storage_error)?;
         }
         connection

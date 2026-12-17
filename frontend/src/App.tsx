@@ -1,12 +1,18 @@
+import { usePreferences } from './use-preferences.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, WorkbenchClient } from './api/client.ts';
 import type { HostStatus, RunSummary, RuntimeView, SessionResponse, SessionView, WorkbenchSessionRecord } from './types.ts';
 import { Entry } from './components/Entry.tsx';
+import { AccountFooter } from './components/ComposerBar.tsx';
 import { Conversation } from './components/Conversation.tsx';
-import { conversationList } from './conversation-history.ts';
+import { ConversationList } from './components/ConversationList.tsx';
 import { Settings } from './components/Views.tsx';
 import { BrainInbox, CognitionView } from './components/BrainViews.tsx';
-import { WorkspaceView } from './components/Workspace.tsx';
+import { GoalWorkspaces } from './components/GoalWorkspaces.tsx';
+import { useAssignmentHistory } from './components/AssignmentHistory.tsx';
+import type { AssignmentView } from './assignments.ts';
+import type { GoalDraft, Suggestion } from './goal-workspaces.ts';
+import { Brain, Inbox, Layers3, MessagesSquare, Settings2, SquarePen } from 'lucide-react';
 import { mergeObservedRun } from './conversation-view.ts';
 import type { MaterialLifecycleTarget } from './memory-material.ts';
 import { createAuthInvalidationSync } from './auth-sync.ts';
@@ -14,11 +20,11 @@ import { createSessionVisibilityGuard } from './session-visibility.ts';
 import { CoreReadinessCancelled, waitForCoreReady } from './core-readiness.ts';
 
 const tabs = [
-  ['conversation', '工作台', '⌁', '把任务交给 forme，持续推进'],
-  ['workspace', '工作空间', '▦', '项目、目标与长期任务'],
-  ['inbox', '收件箱', '○', '审批、建议与需要你决定的事项'],
-  ['cognition', '记忆与认知', '◌', '查看 forme 如何理解你和正在形成的判断'],
-  ['settings', '设置', '⚙', '模型、渠道、能力与产品维护'],
+  ['conversation', '主脑', MessagesSquare, '把任务交给 forme，持续推进'],
+  ['workspace', '工作区', Layers3, '项目、目标与长期任务'],
+  ['inbox', '收件箱', Inbox, '审批、建议与需要你决定的事项'],
+  ['cognition', '记忆与认知', Brain, '查看 forme 如何理解你和正在形成的判断'],
+  ['settings', '设置', Settings2, '模型、渠道、能力与产品维护'],
 ] as const;
 type Tab = typeof tabs[number][0];
 
@@ -38,7 +44,18 @@ export function App() {
   const [conversationPending, setConversationPending] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [workspaceRevision, setWorkspaceRevision] = useState(0);
-  const [tab, setTab] = useState<Tab>('conversation');
+  const [tab, setTab] = useState<Tab>(() => !resumeSession.current && matchMedia('(min-width: 1100px)').matches ? 'workspace' : 'conversation');
+  const [seed, setSeed] = useState<GoalDraft | null>(null);
+  const [suggestion, setSuggestion] = useState<Suggestion | null>(null);
+  const [wide, setWide] = useState(() => matchMedia('(min-width: 1100px)').matches);
+  const companion = tab === 'workspace' && wide;
+  useEffect(() => {
+    const query = matchMedia('(min-width: 1100px)');
+    const change = () => setWide(query.matches);
+    query.addEventListener('change', change);
+    return () => query.removeEventListener('change', change);
+  }, []);
+  const [jump,setJump]=useState<{session:string;run:string}|null>(null);
   const [menu, setMenu] = useState(false);
   const mobileMenuButton = useRef<HTMLButtonElement>(null);
   const firstMobileNavItem = useRef<HTMLButtonElement>(null);
@@ -53,6 +70,7 @@ export function App() {
     coreProbe.current = null;
     if (notifyPeers) authSync.current?.notifyInvalidated();
     navigation.current++;
+    setSeed(null); setSuggestion(null); setTab('conversation');
     setSession(null); setRuntime(null); setProductStatus(null); setCoreConnecting(false); setRuns([]); setSessions([]); setSelected(null); setSelectedSession(null); setMaterialTarget(null); setConversationPending(false); setMenu(false); setEntry('login');
   }, []);
   const api = useMemo(() => new WorkbenchClient(fetch, clear), [clear]);
@@ -63,14 +81,14 @@ export function App() {
     setSessions((current) => [record, ...current.filter((item) => item.session !== record.session)]);
   }, []);
   const chooseSession = useCallback((value: string | null) => {
-    setSelectedSession(value);
+    setJump(null);setSelectedSession(value);
     const url = new URL(location.href);
     url.hash = value ? new URLSearchParams({ conversation: value }).toString() : '';
     history.replaceState(null, '', url);
   }, []);
   useEffect(() => {
     const value = resumeSession.current;
-    if (value && navigation.current === 0 && sessions.some((item) => item.session === value && !item.archived)) {
+    if (value && navigation.current === 0 && sessions.some((item) => item.session === value)) {
       resumeSession.current = null; chooseSession(value);
     }
   }, [sessions, chooseSession]);
@@ -185,11 +203,18 @@ export function App() {
     catch (problem) { setIssue(problem instanceof Error ? problem.message : '退出结果未确认。'); }
     finally { setLoggingOut(false); }
   }
-  function openSession(value: string | null) {
+  function openSession(value: string,run?:string) {
     if (conversationPending) return;
-    navigation.current++; chooseSession(value); setSelected(null); setTab('conversation'); setMenu(false);
+    setSeed(null); navigation.current++; chooseSession(value); if(run)setJump({session:value,run}); setSelected(null); setTab('conversation'); setMenu(false);
+  }
+  function prepare(draft: GoalDraft) {
+    if (conversationPending) return;
+    newConversation();
+    setSeed(draft);
+    if (wide) setTab('workspace');
   }
   function newConversation() {
+    setSeed(null);
     navigation.current++; chooseSession(null); setSelected(null); setTab('conversation'); setMenu(false); setDraftRevision((value) => value + 1);
   }
   function open(run: string) {
@@ -197,40 +222,53 @@ export function App() {
     const request = ++navigation.current;
     const show = (item: RunSummary) => {
       if (navigation.current !== request) return;
-      chooseSession(item.session); setSelected(item.run); setTab('conversation'); setMenu(false);
+      setSeed(null); chooseSession(item.session); setSelected(item.run); setTab('conversation'); setMenu(false);
     };
     const known = runs.find((item) => item.run === run);
     if (known) show(known);
     else void api.run(run).then(show).catch((problem) => { if (navigation.current === request) setIssue(problem instanceof Error ? problem.message : '对话暂不可读。'); });
   }
-  const conversations = conversationList(sessions, runs);
+  const preferences = usePreferences(api, entry === 'ready' && !loggingOut ? session?.account_ref ?? null : null);
+  const historyView = useAssignmentHistory(api, entry === 'ready' && !loggingOut ? session?.account_ref ?? null : null,
+    sessions, runs, tab === 'workspace' && !!runtime, refreshRuns, refreshSessions);
+  function resumeAssignment(row: AssignmentView) {
+    if (conversationPending) return;
+    navigation.current++; setSeed(null); chooseSession(row.item.session); setSelected(row.run?.run ?? null);
+    setTab(wide ? 'workspace' : 'conversation'); setMenu(false);
+  }
   const serviceLabel = runtime ? '主脑已连接' : coreConnecting ? '主脑启动中' : productStatus ? productStatusLabel(productStatus) : '已登录 · 主脑离线';
 
   return <><a href="#main-content" className="skip-link">跳到主要内容</a><header className="topbar">
     <a className="brand" href="/" aria-label="forme 首页"><span className="brand-mark">f</span><span className="brand-word">forme</span></a>
-    <div className="topbar-context"><span className="context-label">当前工作区</span><strong>{runtime?.workspace ?? '本机工作区'}</strong></div>
+    <div className="topbar-context"><span className="context-label">默认范围</span><strong>{runtime?.workspace ?? '本机工作区'}</strong></div>
     <div className="topbar-actions">
       <span className="service-state" title={serviceLabel}><i data-ready={Boolean(runtime)} />{entry === 'ready' ? serviceLabel : entry === 'checking' ? '连接本机服务' : '持续任务工作台'}</span>
-      {entry === 'ready' && <><button ref={mobileMenuButton} className="mobile-menu icon-button" aria-expanded={menu} aria-controls="main-navigation" aria-label={menu ? '关闭导航' : '打开导航'} onClick={() => setMenu((v) => !v)}>{menu ? '×' : '☰'}</button><button className="account-button" aria-label="退出登录" title="退出登录" disabled={loggingOut} onClick={() => void logout()}><span className="avatar">{session?.login_name.slice(0, 1).toUpperCase() ?? 'F'}</span><span className="account-name">{session?.login_name}</span></button></>}
+      {entry === 'ready' && <><button ref={mobileMenuButton} className="mobile-menu icon-button" aria-expanded={menu} aria-controls="main-navigation" aria-label={menu ? '关闭导航' : '打开导航'} onClick={() => setMenu((v) => !v)}>{menu ? '×' : '☰'}</button></>}
     </div>
   </header>
     {['unclaimed', 'login'].includes(entry) && <Entry key={entry} api={api} unclaimed={entry === 'unclaimed'} authenticated={authenticated} />}
     {entry === 'checking' && <main id="main-content" className="entry-status" role="status">正在确认本机服务与登录状态…</main>}
     {entry === 'unavailable' && <main id="main-content" className="entry-status"><h1>暂时无法连接</h1><p role="alert">{issue}</p><button className="primary-button" onClick={() => location.reload()}>重新检查</button></main>}
     {entry === 'ready' && session && <div className="app-shell"><aside className={`sidebar ${menu ? 'is-open' : ''}`} id="main-navigation">
-      <div className="sidebar-intro"><span className="sidebar-kicker">FOR ME / WORKBENCH</span><p>持续推进复杂任务</p></div>
-      <button className="new-task-button" disabled={conversationPending} onClick={newConversation}><span className="new-task-icon">＋</span><span>新对话</span></button>
+
+      <button className="new-task-button" disabled={conversationPending} onClick={newConversation}><SquarePen size={17} /><span>新对话</span></button>
       <nav aria-label="主导航" className="nav-groups">
-        <div className="nav-group"><span className="nav-group-label">工作</span>{tabs.slice(0, 2).map(([key, label, icon, description], index) => <button key={key} title={description} ref={index === 0 ? firstMobileNavItem : undefined} className={`nav-item ${tab === key ? 'active' : ''}`} aria-current={tab === key ? 'page' : undefined} onClick={() => { setTab(key); if (key === 'conversation') setWorkspaceRevision((value) => value + 1); setMenu(false); }}><span className="nav-icon" aria-hidden="true">{icon}</span><span className="nav-label">{label}</span>{key === 'conversation' && runs.some((run) => !['Complete', 'Aborted', 'Failed'].includes(run.status)) && <span className="nav-badge">{runs.filter((run) => !['Complete', 'Aborted', 'Failed'].includes(run.status)).length}</span>}</button>)}</div>
-        <div className="nav-group"><span className="nav-group-label">理解</span>{tabs.slice(2, 4).map(([key, label, icon, description]) => <button key={key} title={description} className={`nav-item ${tab === key ? 'active' : ''}`} aria-current={tab === key ? 'page' : undefined} onClick={() => { setTab(key); setMenu(false); }}><span className="nav-icon" aria-hidden="true">{icon}</span><span className="nav-label">{label}</span>{key === 'inbox' && runs.some((run) => run.status === 'Waiting') && <span className="nav-badge">!</span>}</button>)}</div>
-        <div className="nav-group"><span className="nav-group-label">管理</span>{tabs.slice(4).map(([key, label, icon, description]) => <button key={key} title={description} className={`nav-item ${tab === key ? 'active' : ''}`} aria-current={tab === key ? 'page' : undefined} onClick={() => { setTab(key); setMenu(false); }}><span className="nav-icon" aria-hidden="true">{icon}</span><span className="nav-label">{label}</span></button>)}</div>
+        <div className="nav-group"><span className="nav-group-label">工作</span>{tabs.slice(0, 2).map(([key, label, Icon, description], index) => <button key={key} title={description} ref={index === 0 ? firstMobileNavItem : undefined} className={`nav-item ${tab === key ? 'active' : ''}`} aria-current={tab === key ? 'page' : undefined} onClick={() => { setTab(key); if (key === 'conversation') setWorkspaceRevision((value) => value + 1); setMenu(false); }}><span className="nav-icon" aria-hidden="true"><Icon size={17} /></span><span className="nav-label">{label}</span>{key === 'conversation' && runs.some((run) => !['Complete', 'Aborted', 'Failed'].includes(run.status)) && <span className="nav-badge">{runs.filter((run) => !['Complete', 'Aborted', 'Failed'].includes(run.status)).length}</span>}</button>)}</div>
+        <div className="nav-group"><span className="nav-group-label">理解</span>{tabs.slice(2, 4).map(([key, label, Icon, description]) => <button key={key} title={description} className={`nav-item ${tab === key ? 'active' : ''}`} aria-current={tab === key ? 'page' : undefined} onClick={() => { setTab(key); setMenu(false); }}><span className="nav-icon" aria-hidden="true"><Icon size={17} /></span><span className="nav-label">{label}</span>{key === 'inbox' && runs.some((run) => run.status === 'Waiting') && <span className="nav-badge">!</span>}</button>)}</div>
       </nav>
-      <div className="recent-section"><div className="recent-heading"><span>对话</span><span className="count">{conversations.length}</span></div><div className="recent-runs" aria-label="对话列表">{conversations.map((item) => <button key={item.session} title={item.title} disabled={conversationPending} aria-pressed={selectedSession === item.session} onClick={() => openSession(item.session)}><span>{item.title}</span><small>{item.activity ?? (item.turns ? `${item.turns} 轮对话` : '尚无消息')}</small></button>)}{!conversations.length && <p className="muted small">从新对话开始</p>}</div></div>
-      <div className="sidebar-footer"><span className="service-state"><i data-ready={Boolean(runtime)} />{serviceLabel}</span><p className="sidebar-footnote">你的工作台持续在线</p></div>
+      <ConversationList preferences={preferences} key={session.account_ref} api={api} sessions={sessions} runs={runs} current={selectedSession} locked={conversationPending} open={openSession}/>
+      <AccountFooter name={session.login_name} busy={loggingOut} active={tab==='settings'} settings={()=>{setTab('settings');setMenu(false);}} logout={()=>void logout()} />
     </aside><main id="main-content" className="main-content" tabIndex={-1} key={session.account_ref}>
       <div className="main-statusbar"><div><span className="breadcrumb-root">forme</span><span className="breadcrumb-separator">/</span><span>{tabs.find(([key]) => key === tab)?.[1]}</span></div><div className="main-status-actions"><span className="secure-label"><span className="secure-dot" />{serviceLabel}</span></div></div>
-      <div hidden={tab !== 'conversation'}><Conversation active={tab === 'conversation' && !loggingOut} api={api} runtime={runtime} runs={runs} sessions={sessions} selected={selected} select={setSelected} session={selectedSession} setSession={chooseSession} rememberSession={rememberSession} newConversation={newConversation} draftRevision={draftRevision} refresh={refreshRuns} refreshSessions={refreshSessions} observed={observeRun} workspaceRevision={workspaceRevision} onPendingChange={setConversationPending} /></div>
-      <div hidden={tab !== 'workspace'}><WorkspaceView api={api} runtime={runtime} open={open} /></div>
+      <div className={companion ? 'work-area split' : 'work-area'}>
+      <div hidden={tab !== 'workspace'} className="workspace-pane"><GoalWorkspaces api={api} runtime={runtime} open={open} ask={prepare} locked={conversationPending}
+        activity={{ history: historyView, selected: selectedSession, resume: resumeAssignment }}
+        suggestion={suggestion} resetSuggestion={() => setSuggestion(null)} /></div>
+      <div className="brain-pane" hidden={tab !== 'conversation' && !companion}><Conversation preferences={preferences} jump={jump} seed={seed} compact={companion}
+        assignment={historyView.views.find((row) => row.item.session === selectedSession)?.item}
+        workspaces={() => setTab('workspace')} reviewPlan={(value) => { if (seed?.plan) setSuggestion({ source: seed.plan, answer: value }); setTab('workspace'); }}
+        active={(tab === 'conversation' || companion) && !loggingOut} api={api} runtime={runtime} runs={runs} sessions={sessions} selected={selected} select={setSelected} session={selectedSession} setSession={chooseSession} rememberSession={rememberSession} newConversation={newConversation} draftRevision={draftRevision} refresh={refreshRuns} refreshSessions={refreshSessions} observed={observeRun} workspaceRevision={workspaceRevision} onPendingChange={setConversationPending} /></div>
+      </div>
       {tab === 'inbox' && <BrainInbox api={api} open={open} />}
       {tab === 'cognition' && <CognitionView api={api} open={open} prepareForgetting={(target) => { setMaterialTarget(target); setTab('settings'); setMenu(false); }} />}
       {tab === 'settings' && <Settings api={api} runtime={runtime} issue={issue} refresh={() => void refreshCore()} signedOut={clear} materialTarget={materialTarget} consumeMaterialTarget={consumeMaterialTarget} />}

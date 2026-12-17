@@ -1,0 +1,30 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { accessRecord, botKey, readAccess } from '../bot-access.ts';
+import { newGoal } from '../goal-workspaces.ts';
+import { createHash } from 'node:crypto';
+const role = { schema_version:1 as const, name:'编辑',duty:'校对',since_revision:2 };
+const goal = { ...newGoal('w'), id:'studio',bots:[role],revision:3 };
+const base = { schema_version:1 as const, workspace:'w',version:1,actor:'Owner',digest:'d',constraints:['queue:2:16'],
+  prohibitions:['deny-capability:publish'],goals:[],review_cadence:null,done_contract:null };
+test('access follows the uninterrupted role identity, aliases legacy assignments and preserves other controls', async()=>{
+  const key = await botKey(goal,role);
+  assert.equal(key,createHash('sha256').update('["w","studio","编辑","2"]').digest('hex'));
+  const legacy = 'session:sha256:'+'a'.repeat(64);
+  const current = 'session:bot-v1:'+key+':'+'0'.repeat(64);
+  const access = { mode:'peer' as const,peer:'peer:office',capabilities:'read\npublish' };
+  const record = accessRecord(base,key,access,[legacy,current]);
+  assert.deepEqual(readAccess(record,key),access);
+  assert.ok(record.constraints.includes('bot-map:'+key+':'+legacy));
+  assert.deepEqual(record.prohibitions,base.prohibitions);
+  const next = { ...role,since_revision:3 };
+  const other = await botKey({...goal,bots:[next]},next);
+  assert.equal(readAccess(record,other).mode,'inherit');
+  const blocked = accessRecord(record,key,{ ...access,mode:'blocked' },[]);
+  assert.equal(readAccess(blocked,key).capabilities,'');
+  assert.ok(blocked.constraints.includes('bot-map:'+key+':'+legacy));
+  assert.deepEqual(accessRecord(blocked,key,{ ...access,mode:'inherit' },[]),base);
+  assert.throws(()=>accessRecord(base,other,access,[current]));
+  assert.throws(()=>accessRecord(base,key,{...access,peer:''},[]));
+  assert.throws(()=>accessRecord(base,key,{...access,capabilities:'a\rb'},[]));
+});

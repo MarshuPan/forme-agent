@@ -3423,7 +3423,7 @@ impl RemoteDispatchLedger for SqliteEventStore {
         self.require_authority_writer_in_transaction(&transaction)?;
         let row = transaction
             .query_row(
-                "SELECT d.dispatch_id, d.plan_digest, d.attempted, l.lease
+                "SELECT d.dispatch_id, d.plan_digest, d.attempted, forme_open_bound(l.lease,'remote_leases',CAST(l.lease_ref AS TEXT))
                  FROM remote_dispatches d
                  JOIN remote_leases l ON l.lease_ref = d.lease_ref
                  WHERE d.lease_ref = ?1",
@@ -3508,7 +3508,7 @@ impl RemoteDispatchLedger for SqliteEventStore {
             .map_err(|_| p::Error("event database lock is poisoned".into()))?;
         connection
             .query_row(
-                "SELECT d.plan_digest, d.attempted, l.lease
+                "SELECT d.plan_digest, d.attempted, forme_open_bound(l.lease,'remote_leases',CAST(l.lease_ref AS TEXT))
                  FROM remote_dispatches d
                  JOIN remote_leases l ON l.lease_ref = d.lease_ref
                  WHERE d.dispatch_id = ?1",

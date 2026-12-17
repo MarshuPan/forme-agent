@@ -84,6 +84,45 @@ fn write_raw(
 }
 
 #[test]
+fn attachment_workspace_requires_registration_before_upload() {
+    let f = Fixture::new();
+    let runtime = f.build();
+    let workspace = p::WorkspaceRef("workspace:writing".into());
+    let mut command = upload("writing:one", "session:one", b"draft");
+    command.workspace = Some(workspace.clone());
+    assert!(runtime
+        .upload_workbench_artifact(&f.owner(), command.clone())
+        .is_err());
+    assert!(view(&runtime, &f).artifacts.is_empty());
+    let charter = p::WorkspaceCharterRecord {
+        schema_version: p::SchemaVersion(1),
+        workspace,
+        version: 0,
+        goals: vec![],
+        constraints: vec![p::Constraint("require-review".into())],
+        prohibitions: vec![],
+        done_contract: None,
+        review_cadence: Some(p::DurationMs(60_000)),
+        actor: p::Actor::Owner,
+        digest: p::SchemaDigest(String::new()),
+    };
+    let change = runtime
+        .prepare_workspace_charter(&f.owner(), charter, 0)
+        .unwrap();
+    runtime
+        .apply_workspace_charter(
+            &f.owner(),
+            p::IdempotencyKey("writing:charter".into()),
+            change,
+        )
+        .unwrap();
+    runtime
+        .upload_workbench_artifact(&f.owner(), command)
+        .unwrap();
+    assert_eq!(view(&runtime, &f).artifacts.len(), 1);
+}
+
+#[test]
 fn encrypted_catalog_survives_restart_and_reads_preserve_brain_events() {
     let f = Fixture::new();
     let runtime = f.build();

@@ -135,3 +135,43 @@ fn mcp_tool_schema(mcp: &StdioMcpRegistry, tool: &p::McpToolRef) -> Option<Strin
     let schema = tool.input_schema?;
     serde_json::to_string(&schema).ok()
 }
+
+pub(super) fn command_parameters(backend: p::BackendKind) -> serde_json::Value {
+    use serde_json::json;
+    let program = json!({"type":"string","minLength":1,"description":"A program registered in the current execution scope"});
+    let args = json!({"type":"array","items":{"type":"string"},"description":"An ordered argument vector"});
+    let (kind, fields) = if backend == p::BackendKind::Pty {
+        let input = ["Literal", "Content", "Secret"].map(|key| {
+            json!({
+                "type":"object","additionalProperties":false,"required":[key],
+                "properties":{(key):{"type":"string"}}
+            })
+        });
+        (
+            "Pty",
+            json!({
+                "schema_version":{"type":"integer","enum":[1]},"program":program,"args":args,
+                "cwd":{"type":"string","minLength":1},
+                "cols":{"type":"integer","minimum":1,"maximum":500},
+                "rows":{"type":"integer","minimum":1,"maximum":200},
+                "input":{"anyOf":[{"type":"null"},input[0],input[1],input[2]]},
+                "environment":{"type":"array","items":{"type":"object","additionalProperties":false,
+                    "required":["schema_version","name","value"],"properties":{
+                    "schema_version":{"type":"integer","enum":[1]},"name":{"type":"string"},
+                    "value":{"type":"string","description":"Reference to a registered secret"}}}}
+            }),
+        )
+    } else {
+        (
+            "Shell",
+            json!({"program":program,"args":args,"cwd":{"type":["string","null"]},"network":{"type":"boolean"}}),
+        )
+    };
+    let required = fields
+        .as_object()
+        .expect("static command properties")
+        .keys()
+        .collect::<Vec<_>>();
+    json!({"type":"object","required":[kind],"additionalProperties":false,
+        "properties":{(kind):{"type":"object","required":required,"additionalProperties":false,"properties":fields}}})
+}

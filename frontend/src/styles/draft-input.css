@@ -1,0 +1,18 @@
+.draft-picker {
+  position:absolute; bottom:calc(100% + 6px); left:0; width:min(390px,100%); z-index:5;
+  box-sizing:border-box; border:1px solid #dededd; padding:.3rem; background:white; border-radius:10px;
+  box-shadow:0 6px 24px #0001; font-size:.84rem;
+}
+.draft-picker [role=listbox] { max-height:min(32dvh,255px); overflow:auto; overscroll-behavior:contain; }
+.picker-heading,.draft-picker p { display:flex; justify-content:space-between; color:#737373; font-size:.74rem; margin:.45rem .6rem; }
+.draft-picker button { display:flex; align-items:center; width:100%; padding:.55rem .6rem; gap:.6rem; text-align:left; background:none; border:0; border-radius:6px; font:inherit; color:#222; }
+.draft-picker button:hover, .draft-picker button[aria-selected=true] { background:#f1f1f0; }
+.draft-picker button svg { flex:none; color:#656565; }
+.draft-picker button span, .draft-picker small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.draft-picker small { color:#686868; margin-left:auto; max-width:50%; }
+.compose-popover .save-default { border-top:1px solid #eee; border-radius:0; margin-top:.3rem; }
+.compose-popover .save-default:disabled { color:#626262; cursor:default; }
+.compose-popover .usage-estimate { border-top:1px solid #eee; padding-top:.7rem; }
+.usage-estimate small { display:block; line-height:1.55; color:#666; margin:.5rem .6rem; }
+
+.conversation-main:has(.draft-picker) .brain-empty { visibility:hidden; }

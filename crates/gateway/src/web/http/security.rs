@@ -116,6 +116,8 @@ pub(super) async fn boundary(
             .map_err(|_| WebError::from(AuthError::Unavailable))?
             .take(bucket)
     });
+    let ocr_worker = request.uri().path().starts_with("/assets/ocr-worker-")
+        && request.uri().path().ends_with(".js");
     let mut response = match result {
         Ok(()) => next.run(request).await,
         Err(error) => error.into_response(),
@@ -153,6 +155,11 @@ pub(super) async fn boundary(
         ("cross-origin-opener-policy", "same-origin"),
     ] {
         response.headers_mut().insert(name, HeaderValue::from_static(value));
+    }
+    if ocr_worker && response.status().is_success() {
+        response.headers_mut().insert("content-security-policy", HeaderValue::from_static(
+            "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'none'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+        ));
     }
     response
 }

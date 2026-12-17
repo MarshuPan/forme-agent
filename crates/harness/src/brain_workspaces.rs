@@ -25,7 +25,17 @@ impl ProductionRuntime {
         &self,
         owner: &p::VerifiedPrincipal,
         workspace: &p::WorkspaceRef,
+        request: p::RunRequest,
+    ) -> p::Result<p::RunId> {
+        self.submit_composed_turn(owner, workspace, request, None)
+    }
+
+    pub fn submit_composed_turn(
+        &self,
+        owner: &p::VerifiedPrincipal,
+        workspace: &p::WorkspaceRef,
         mut request: p::RunRequest,
+        composer: Option<p::ComposerOptions>,
     ) -> p::Result<p::RunId> {
         let _guard = self.data_read_guard()?;
         self.require_brain_owner(owner)?;
@@ -37,7 +47,16 @@ impl ProductionRuntime {
         )?;
         request.source = p::Source::UserTurn;
         let h = self.harness();
-        match h.prepare_workspace_ingress(request, Vec::new(), None, workspace)? {
+        if let Some(options) = &composer {
+            options.validate(&h.composer_models())?;
+            if !options.images.is_empty() {
+                h.turn_images(options, &request.session, workspace)?;
+            }
+            if request.agent_profile != self.config().agent_profile {
+                return Err(p::Error("turn requires current workbench profile".into()));
+            }
+        }
+        match h.prepare_composed_ingress(request, Vec::new(), None, workspace, composer)? {
             PreparedSubmission::Existing(run) => Ok(run),
             PreparedSubmission::New {
                 run,
@@ -92,6 +111,13 @@ impl crate::ReactiveHarness {
         workspace: &p::WorkspaceRef,
         intent: &p::ActionIntent,
     ) -> p::Result<()> {
+        if intent.backend_hint == p::BackendKind::Remote
+            || matches!(intent.parameters, p::ActionParameters::Remote(_))
+        {
+            return Err(p::Error(
+                "remote execution requires a federated placement and lease".into(),
+            ));
+        }
         if self.brain_services.is_some()
             && (!p::charter_scope_contains(&p::Scope(workspace.0.clone()), &intent.scope)
                 || !p::charter_scope_contains(
