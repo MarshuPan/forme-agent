@@ -124,7 +124,7 @@ function App() {
   return <div className={brainOpen ? 'app-shell brain-open' : 'app-shell'}>
     {mobileNavOpen && <button className="mobile-scrim" aria-label="关闭导航" onClick={() => setMobileNavOpen(false)} />}
     <aside className={mobileNavOpen ? 'sidebar mobile-open' : 'sidebar'} aria-label="forme 导航">
-      <button className="brand" onClick={showWorkspaces}>forme<span>.</span></button>
+      <button className="brand" onClick={showWorkspaces}><img src="/forme-logo.png" alt="" width="36" height="36" />forme<span>.</span></button>
       <button className={section === 'brain' ? 'global-link active' : 'global-link'} onClick={() => { setSection('brain'); setProjectId(null); }}><Icon name="brain" />主脑</button>
       <button className={section === 'inbox' ? 'global-link active' : 'global-link'} onClick={() => { setSection('inbox'); setProjectId(null); }}><Icon name="inbox" />收件箱{allPending.length > 0 && <b>{allPending.length}</b>}</button>
       <div className="sidebar-divider" />

@@ -97,7 +97,7 @@ async function webInputs(root) {
   const inventory = JSON.parse(bytes);
   if (inventory.schema_version !== 1 || !Array.isArray(inventory.files) || inventory.files.length > 64) throw new Error('Invalid Web asset inventory');
   const names = new Set(['manifest.json']);
-  const webFile = /^(index\.html|favicon\.svg|LICENSES\.txt|dependencies\.json|assets\/[A-Za-z0-9_-]+\.(js|css))$/;
+  const webFile = /^(index\.html|forme-logo\.png|LICENSES\.txt|dependencies\.json|assets\/[A-Za-z0-9_-]+\.(js|css))$/;
   const ocrFile = /^assets\/(?:tesseract-core-lstm-[A-Za-z0-9_-]+\.wasm|(?:chi_sim|eng)\.traineddata-[A-Za-z0-9_-]+\.gz)$/;
   for (const file of inventory.files) {
     if (typeof file.path !== 'string' || !(webFile.test(file.path) || ocrFile.test(file.path)) || names.has(file.path)) {

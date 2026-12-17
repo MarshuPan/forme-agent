@@ -247,9 +247,9 @@ export const server = createServer(async (req, res) => {
   res.setHeader('Cache-Control','no-store');
   try {
     if (req.headers.host !== '127.0.0.1:' + port || (req.headers.origin && req.headers.origin !== 'http://127.0.0.1:' + port)) { res.writeHead(403).end(); return; }
-    if (/^\/(?:assets\/(?:[A-Za-z0-9_-]+\.(?:js|css|wasm)|(?:chi_sim|eng)\.traineddata-[A-Za-z0-9_-]+\.gz)|favicon\.svg|index\.html)?$/.test(pathname)) {
+    if (/^\/(?:assets\/(?:[A-Za-z0-9_-]+\.(?:js|css|wasm)|(?:chi_sim|eng)\.traineddata-[A-Za-z0-9_-]+\.gz)|forme-logo\.png|index\.html)?$/.test(pathname)) {
       const path = pathname === '/' ? '/index.html' : pathname;
-      res.setHeader('Content-Type', ({wasm:'application/wasm',gz:'application/gzip',js:'text/javascript',css:'text/css',svg:'image/svg+xml',html:'text/html'})[path.split('.').pop()] + ';charset=utf-8');
+      res.setHeader('Content-Type', ({wasm:'application/wasm',gz:'application/gzip',js:'text/javascript;charset=utf-8',css:'text/css;charset=utf-8',png:'image/png',html:'text/html;charset=utf-8'})[path.split('.').pop()]);
       return res.end(await readFile(new URL('../../dist' + path, import.meta.url)));
     }
     const path = decodeURIComponent(pathname.replace(/^\/api\/v1\//, ''));

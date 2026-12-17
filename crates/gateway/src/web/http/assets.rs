@@ -8,6 +8,9 @@ mod embedded;
 pub(super) async fn index() -> Response {
     respond("/index.html")
 }
+pub(super) async fn legacy_icon() -> axum::response::Redirect {
+    axum::response::Redirect::permanent("/forme-logo.png")
+}
 pub(super) async fn file(uri: Uri) -> Response {
     respond(uri.path())
 }

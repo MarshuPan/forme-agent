@@ -239,7 +239,7 @@ export function App() {
   const serviceLabel = runtime ? '主脑已连接' : coreConnecting ? '主脑启动中' : productStatus ? productStatusLabel(productStatus) : '已登录 · 主脑离线';
 
   return <><a href="#main-content" className="skip-link">跳到主要内容</a><header className="topbar">
-    <a className="brand" href="/" aria-label="forme 首页"><span className="brand-mark">f</span><span className="brand-word">forme</span></a>
+    <a className="brand" href="/" aria-label="forme 首页"><img className="brand-mark" src="/forme-logo.png" width="36" height="36" alt="" /><span className="brand-word">forme</span></a>
     <div className="topbar-context"><span className="context-label">默认范围</span><strong>{runtime?.workspace ?? '本机工作区'}</strong></div>
     <div className="topbar-actions">
       <span className="service-state" title={serviceLabel}><i data-ready={Boolean(runtime)} />{entry === 'ready' ? serviceLabel : entry === 'checking' ? '连接本机服务' : '持续任务工作台'}</span>

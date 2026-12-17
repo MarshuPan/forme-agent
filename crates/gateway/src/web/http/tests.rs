@@ -261,6 +261,19 @@ impl Reply {
 }
 
 #[test]
+fn web_logo_is_available_before_sign_in_and_replaces_the_old_icon() {
+    let fixture = Fixture::new(false);
+    let logo = fixture.request("HEAD", "/forme-logo.png", &[], "");
+    assert_eq!(logo.status, 200);
+    assert_eq!(logo.header("content-type"), "image/png");
+    assert_eq!(logo.header("x-content-type-options"), "nosniff");
+    let previous = fixture.request("GET", "/favicon.svg", &[], "");
+    assert_eq!(previous.status, 308);
+    assert_eq!(previous.header("location"), "/forme-logo.png");
+    assert_eq!(fixture.request("GET", "/other.png", &[], "").status, 404);
+}
+
+#[test]
 fn web_unclaimed_ingress_is_reachable_without_a_brain_and_never_exposes_owner() {
     let fixture = Fixture::new(false);
     let reply = fixture.request("GET", "/api/v1/bootstrap/status", &[], "");

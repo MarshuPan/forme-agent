@@ -12,7 +12,7 @@
   backdrop-filter: blur(18px);
 }
 .brand { display: inline-flex; align-items: center; gap: .55rem; min-width: 10rem; text-decoration: none; color: var(--text); }
-.brand-mark { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: .45rem; color: var(--accent-ink); background: var(--accent); font: 700 1.1rem/1 Georgia, serif; }
+.brand-mark { display: block; flex: none; width: 2.25rem; height: 2.25rem; object-fit: contain; }
 .brand-word { font: 650 1.15rem/1 Inter, ui-sans-serif, sans-serif; letter-spacing: 0; }
 .brand-dot { color: var(--muted); }
 .topbar-context { display: flex; align-items: baseline; gap: .65rem; color: var(--muted); font-size: .78rem; }

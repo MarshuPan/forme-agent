@@ -206,7 +206,8 @@ impl WebState {
 fn router(state: Arc<WebState>) -> Router {
     Router::new()
         .route("/", get(assets::index))
-        .route("/favicon.svg", get(assets::file))
+        .route("/forme-logo.png", get(assets::file))
+        .route("/favicon.svg", get(assets::legacy_icon))
         .route("/LICENSES.txt", get(assets::file))
         .route("/assets/{file}", get(assets::file))
         .route("/api/v1/bootstrap/status", get(auth::bootstrap))

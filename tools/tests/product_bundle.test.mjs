@@ -112,11 +112,14 @@ test('bundle never replaces an existing output or writes before preflight succee
   await assert.rejects(readFile(join(fresh, 'bundle-inventory.json')), { code: 'ENOENT' });
 });
 
-test('the real workbench inventory bundles both OCR languages and the engine byte for byte', async (t) => {
+test('the real workbench bundles the original logo, both OCR languages and the engine byte for byte', async (t) => {
   const { config } = await fixture(t);
   const inventory = await buildBundle(config, repositoryRoot);
   const directory = join(repositoryRoot, 'crates/gateway/assets/product/dist');
   const manifest = JSON.parse(await readFile(join(directory, 'manifest.json'), 'utf8'));
+  const logo = await readFile(join(repositoryRoot, 'frontend/public/forme-logo.png'));
+  assert.equal(manifest.sources.find(file => file.path === 'frontend/public/forme-logo.png')?.sha256, sha(logo));
+  assert.deepEqual(await readFile(join(config.output, 'share/forme/web/forme-logo.png')), logo);
   const ocr = manifest.files.filter(({ path }) => /\.(wasm|gz)$/.test(path));
   assert.equal(ocr.length, 3);
   for (const file of ocr) {

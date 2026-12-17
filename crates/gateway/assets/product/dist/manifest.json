@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "source_digest": "73901ec7fb0fdfadb2d81de5bf31f3d3d802953f0edcd4b885d886164be0cf96",
+  "source_digest": "7a91c98697d685d98846231f65c2e623d267c6792bd21d9fd767b825a8053e21",
   "sources": [
     {
       "path": "frontend/index.html",
-      "sha256": "c39d286e52ad15764455d9e671e22fd72579731d4612e4fe12025d743ad1756f"
+      "sha256": "85f94896faded304fa76cd2c3ee66ca6bb58602640be1b1dee05ce39395c8c2f"
     },
     {
       "path": "frontend/licenses/saxes-6.0.0.txt",
@@ -19,12 +19,12 @@
       "sha256": "b59e6e9ff21ca3403792f54009dbe47e1a43bf56d1a7cc87f9c0c447b9dd999f"
     },
     {
-      "path": "frontend/public/favicon.svg",
-      "sha256": "de45357caf662faa5afb8293477d3462c132015fffe67c5fdf88e916c519683e"
+      "path": "frontend/public/forme-logo.png",
+      "sha256": "82b4654e49ce255792b7c855e4cc7553c6bbe8217a55c5e228101f5c04d148df"
     },
     {
       "path": "frontend/src/App.tsx",
-      "sha256": "b13348b526328475d11321dd304612b8318d3b5e3c20ff189b3f3b11bd8b5a91"
+      "sha256": "bb24deaf152918f81acfac86a8b97039bd6885ab8f85a244ac839032247cb782"
     },
     {
       "path": "frontend/src/api/client.ts",
@@ -464,7 +464,7 @@
     },
     {
       "path": "frontend/src/styles/layout.css",
-      "sha256": "22b429e2f0b35046025ffe6b2032075088d1c08a7fd55fcad7ba5b551e95b2bb"
+      "sha256": "5c3bd6304211e1e508f9d9208af04a57fec6ae0a558846e98bca90ce99a039b5"
     },
     {
       "path": "frontend/src/styles/turn-flow.css",
@@ -708,7 +708,7 @@
     },
     {
       "path": "tools/build-web.mjs",
-      "sha256": "9dd8acff9dfa3617c447196117122e01c48e34e71632c9fd060944d4c89fd5fa"
+      "sha256": "8038cd68f4086b8fc3139221ae55bb99a746db00b571b75068339b623b788c57"
     }
   ],
   "files": [
@@ -728,14 +728,14 @@
       "bytes": 2952873
     },
     {
-      "path": "assets/index-DNJfWvc5.js",
-      "sha256": "e8a0054d2f19f8ece54dc17272c5e74e52f9e06bffb94138e0b6a742280976a3",
-      "bytes": 713948
+      "path": "assets/index-BLzscCg1.css",
+      "sha256": "65d4ff34e8be86424a7233cd7ff6952e0e354a8157d3b3131de8d903c619dc0b",
+      "bytes": 61789
     },
     {
-      "path": "assets/index-vbtjrIx_.css",
-      "sha256": "f4c3730fff1f028bf15b371aa7226c388e0dafdf5ecc7e26cb0bab08d2fc8aa6",
-      "bytes": 61880
+      "path": "assets/index-KApwUMPQ.js",
+      "sha256": "442f36e5f0cc53b53c514b30ecc3cfb12dec6d4f12780701227341cd76b75363",
+      "bytes": 713986
     },
     {
       "path": "assets/ocr-worker-CBLtvoMZ.js",
@@ -773,14 +773,14 @@
       "bytes": 33294
     },
     {
-      "path": "favicon.svg",
-      "sha256": "de45357caf662faa5afb8293477d3462c132015fffe67c5fdf88e916c519683e",
-      "bytes": 205
+      "path": "forme-logo.png",
+      "sha256": "82b4654e49ce255792b7c855e4cc7553c6bbe8217a55c5e228101f5c04d148df",
+      "bytes": 205594
     },
     {
       "path": "index.html",
-      "sha256": "a43fd4b62c547d62e553e5d83a453431f3741d2304708507bda46ae5355e9f28",
-      "bytes": 641
+      "sha256": "d35471adcafa96d508bbfa79baf9199f6e50f4787aee9a79fa493198c43d62cf",
+      "bytes": 699
     },
     {
       "path": "LICENSES.txt",
